@@ -28,6 +28,15 @@ export class RelayPublicDomainLabelTooLongError extends Schema.TaggedError<Relay
   }
 }
 
+class InvalidRelayProdTunnelDomainError extends Schema.TaggedError<
+  InvalidRelayProdTunnelDomainError,
+  { readonly brand: unique symbol }
+>()("InvalidRelayProdTunnelDomainError", { zone: Schema.String }) {
+  override get message(): string {
+    return `RELAY_PROD_TUNNEL_DOMAIN must be a DNS name in the Cloudflare zone '${this.zone}'.`;
+  }
+}
+
 function normalizeZoneName(zoneName: string): string {
   return zoneName
     .trim()
@@ -89,6 +98,16 @@ export function relayPublicDomainForStage(stage: string, zoneName: string): stri
     });
   }
   return `${relayLabel}.${normalizeZoneName(zoneName)}`;
+}
+
+export function resolveProdTunnelDomain(zoneName: string, override: string): string | undefined {
+  if (override.trim() === "") return undefined;
+  const domain = normalizeZoneName(override);
+  const zone = normalizeZoneName(zoneName);
+  if (!isDnsName(domain) || (domain !== zone && !domain.endsWith(`.${zone}`))) {
+    throw new InvalidRelayProdTunnelDomainError({ zone });
+  }
+  return domain;
 }
 
 export function managedEndpointDigestInput(
