@@ -67,7 +67,7 @@ jobs:
       T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
       T3CODE_DESKTOP_APP_ID: me.elsanna.t3code.desktop
       T3CODE_DESKTOP_PRODUCT_NAME: Overkite Code
-      T3CODE_RELAY_URL: https://relay.t3.elsanna.me
+      T3CODE_RELAY_URL: https://relay.elsanna.me
       T3CODE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
       T3CODE_CLERK_JWT_TEMPLATE: t3-relay
       T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
