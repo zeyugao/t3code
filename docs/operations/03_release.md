@@ -43,6 +43,22 @@ Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up 
 
 Windows packages the bundled server and its unpacked native modules in `resources/server.asar` (+ `server.asar.unpacked`) and embeds the matching-architecture Linux CLI archive as `resources/wsl-runtime.tar.gz` + SHA-256 sidecar (passed via `--wsl-runtime`). Avoid whole-package smart unpacking (keeps unpacked file counts and NSIS differential blockmaps bounded). `scripts/build-desktop-artifact.ts` enforces all structural, native-load, and WSL archive checks at build time.
 
+## Overkite Code fork releases
+
+Dispatch **Release Overkite Code desktop and CLI** from the fork's main branch with a stable
+version. Leave publish off to verify the signed macOS arm64 app and the macOS arm64 and Linux
+CLI archives without changing any update feed. Publishing attaches the installers, Electron update
+metadata, CLI archives, and checksums to the same GitHub Release, then dispatches TestFlight.
+Fork desktop builds and CLI binaries both update from zeyugao/t3code; the CLI's first install
+must also use the fork repository, not the upstream installer defaults.
+
+The GitHub desktop-release environment needs the production Clerk public key and CLI OAuth client
+ID. Use a Developer ID Application certificate and a matching provisioning profile for
+me.elsanna.t3code.desktop with Associated Domains. Set secrets CSC_LINK (base64 PKCS#12),
+CSC_KEY_PASSWORD, MACOS_PROVISIONING_PROFILE (base64), and APPLE_NOTARY_PRIVATE_KEY (raw key).
+Set APPLE_NOTARY_KEY_ID and APPLE_NOTARY_ISSUER_ID as variables. Keep the notary credentials
+separate from iOS distribution and APNs credentials.
+
 ## One-time credentials setup
 
 ### npm OIDC trusted publishing
