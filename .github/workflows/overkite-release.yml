@@ -110,6 +110,12 @@ jobs:
             vp run --filter t3 build
           fi
 
+      - name: Build CLI single-executable
+        shell: bash
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
       - name: Build native resource monitor
         shell: bash
         env:
