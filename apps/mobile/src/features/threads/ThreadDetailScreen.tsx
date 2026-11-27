@@ -1061,7 +1061,7 @@ function ThreadDetailBody(
   // History down to the message in one request; another page if it is not
   // there yet.
   const loadEarlierForJump = useEffectEvent(() => {
-    if (jumpMessageId !== null) historyForJump?.onLoadThrough(jumpMessageId);
+    if (jumpMessageId !== null) void historyForJump?.onLoadThrough(jumpMessageId);
   });
   // A message the feed lacks is above its top, in a gap an earlier jump left, or inside a deferred turn.
   const jumpHistoryUnloaded =
@@ -1903,6 +1903,7 @@ function ThreadDetailBody(
                     anchorMessageId={anchorMessageId}
                     resumePosition={resumePosition}
                     jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
+                    messageJumpPending={jumpMessageId !== null}
                     onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
                     contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                     keyboardOffset={composerKeyboardOffset}
@@ -2334,7 +2335,7 @@ function ThreadDetailBody(
                                 ? gt`Starting the task…`
                                 : rewinding
                                   ? gt`Rewinding conversation`
-                                : null
+                                  : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}

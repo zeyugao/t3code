@@ -81,6 +81,10 @@ Quoted text and comments count toward the message length limit and are preserved
 
 Use **Reply to this response** (the curved arrow) below a reply to reference it in your next message without changing the conversation history.
 
+## Return to your reading position
+
+When you switch threads on mobile, returning opens the conversation where you left off. If you left it at the end, it opens at the newest message.
+
 ## Recall a sent prompt
 
 On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
