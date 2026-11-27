@@ -1,0 +1,63 @@
+name: Overkite Code TestFlight
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overkite-testflight
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  testflight:
+    if: >-
+      github.repository == 'zeyugao/t3code' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: testflight
+    env:
+      T3CODE_OVERKITE_TESTFLIGHT: "1"
+      OVERKITE_EXPO_OWNER: ${{ vars.OVERKITE_EXPO_OWNER }}
+      OVERKITE_EXPO_PROJECT_ID: ${{ vars.OVERKITE_EXPO_PROJECT_ID }}
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+
+      - name: Install mobile dependencies
+        run: |
+          npm install --global corepack@latest
+          corepack enable
+          pnpm install --frozen-lockfile --filter=@t3tools/mobile...
+
+      - name: Set up EAS CLI
+        run: npm install --global eas-cli@27.11.0
+
+      - name: Build and submit to Internal Testers
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.OVERKITE_EXPO_TOKEN }}
+        run: |
+          for key in EXPO_TOKEN OVERKITE_EXPO_OWNER OVERKITE_EXPO_PROJECT_ID; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing $key in the fork's TestFlight environment."
+              exit 1
+            fi
+          done
+          eas build --platform ios --profile overkite-testflight --auto-submit --wait --non-interactive
