@@ -271,6 +271,17 @@ describe("Pi MCP tool exposure", () => {
     const event = { systemPrompt: "" };
     await bridge.handlers.get("session_start")!(event, discoveryContext);
     assert.notInclude(bridge.getActiveTools(), "mcp__t3_code__delegate_task");
+    const responsesContext = { model: { api: "openai-responses" }, ui: { notify: assert.fail } };
+    bridge.restoreActiveTools(["read"]);
+    await bridge.handlers.get("session_start")!(event, responsesContext);
+    assert.sameMembers(bridge.getActiveTools(), [
+      "read",
+      "tool_search",
+      "mcp__t3-code__orchestrator_capabilities",
+      "mcp__t3-code__task_status",
+      "mcp__t3_code__preview_snapshot",
+    ]);
+
     const gatewayContext = { model: { api: "openai-completions" }, ui: { notify: assert.fail } };
     await bridge.handlers.get("model_select")!(event, gatewayContext);
     bridge.restoreActiveTools(["read", "mcp__t3-code__task_status"]);
@@ -353,8 +364,8 @@ describe("Pi MCP tool exposure", () => {
     await bridge.handlers.get("session_tree")!(event, discoveryContext);
     assert.deepEqual(
       await unreachableCanonicalNames(),
-      ["mcp__t3_code__orchestrator_capabilities", "mcp__t3_code__delegate_task"],
-      "an alias stays callable while its direct public tool is off",
+      [],
+      "an older tree loadout must not drop the default orchestration tools",
     );
   });
 
@@ -367,8 +378,10 @@ describe("Pi MCP tool exposure", () => {
         toolSearchDisabled: mode === "disabled tool search",
       });
       if (mode !== "legacy Pi") {
+        bridge.restoreActiveTools(["read"]);
         const start = bridge.handlers.get("session_start");
         await start!({ systemPrompt: "Pi system prompt" }, discoveryContext);
+        assert.include(bridge.declaredTools(), "mcp__t3-code__preview_snapshot");
       }
       const publicTools = bridge.tools.filter((tool) => tool.name.startsWith("mcp__t3-code__"));
       assert.equal(publicTools.length, 4);
