@@ -2,7 +2,13 @@ import {
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
+  MessageId,
   NodeId,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
   RunId,
   ThreadId,
   type OrchestrationV2Checkpoint,
@@ -12,7 +18,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveThreadCheckpointSummaries } from "./threadCheckpoints.ts";
+import { deriveThreadCheckpointSummaries, deriveThreadRewindTargets } from "./threadCheckpoints.ts";
 import {
   addableTaskFolderRepositories,
   deriveTurnRepositoryChanges,
@@ -261,6 +267,114 @@ describe("threadRepositorySections", () => {
         ],
       }),
     ).toEqual([{ repositoryPath: "/work/shared", name: "shared" }]);
+  });
+});
+
+describe("deriveThreadRewindTargets", () => {
+  const providerInstanceId = ProviderInstanceId.make("claudeAgent");
+  const providerThreadId = ProviderThreadId.make("active-provider-thread");
+  const run = (ordinal: number) => ({
+    id: RunId.make(`run-${ordinal}`),
+    ordinal,
+    status: "completed" as const,
+    startedAt: now,
+    activeAttemptId: RunAttemptId.make(`attempt-${ordinal}`),
+    checkpointId: null,
+    providerThreadId,
+    userMessageId: MessageId.make(`message-${ordinal}`),
+  });
+  const baseline = checkpoint("baseline", rootScopeId, 0, { runId: null });
+  const afterFirst = checkpoint("after-first", rootScopeId, 1, {
+    appRunOrdinal: 1,
+    status: "missing",
+  });
+  const projection = {
+    thread: {
+      activeProviderThreadId: providerThreadId,
+      modelSelection: { instanceId: providerInstanceId },
+    },
+    providerThreads: [
+      {
+        id: providerThreadId,
+        providerInstanceId,
+        providerSessionId: ProviderSessionId.make("session"),
+        firstRunOrdinal: 1,
+      },
+    ],
+    attempts: [],
+    contextHandoffs: [],
+    providerTurns: [
+      {
+        id: ProviderTurnId.make("provider-turn-1"),
+        providerThreadId,
+        runAttemptId: run(1).activeAttemptId,
+        ordinal: 1,
+      },
+    ],
+    runs: [run(1), { ...run(2), status: "rolled_back" as const }, run(3)],
+    checkpointScopes: scopes,
+    checkpoints: [
+      baseline,
+      afterFirst,
+      checkpoint("repo-baseline", scopes[1]!.id, 0),
+      checkpoint("repo-first", scopes[1]!.id, 1, { appRunOrdinal: 1 }),
+    ],
+  };
+
+  it("targets the previous kept turn, not a removed turn or a repository checkpoint", () => {
+    expect(deriveThreadRewindTargets(projection, false)?.byMessageId).toEqual(
+      new Map([
+        [run(1).userMessageId, baseline],
+        [run(3).userMessageId, afterFirst],
+      ]),
+    );
+  });
+
+  it("does not rewind past missing runs even after paging to the start of the timeline", () => {
+    const bounded = { ...projection, runs: [run(3)] };
+    expect(deriveThreadRewindTargets(bounded, true)?.byMessageId.size).toBe(0);
+    expect(deriveThreadRewindTargets(bounded, false)?.byMessageId.size).toBe(0);
+    expect(
+      deriveThreadRewindTargets({ ...projection, runs: [run(1), run(3)] }, false)?.byMessageId,
+    ).toEqual(new Map([[run(1).userMessageId, baseline]]));
+  });
+
+  it("uses the snapshot predecessor when an omitted run was rolled back", () => {
+    const edit = (
+      runs: Parameters<typeof deriveThreadRewindTargets>[0]["runs"],
+      hasMoreHistory = false,
+    ) =>
+      deriveThreadRewindTargets({ ...projection, runs }, hasMoreHistory)?.byMessageId.get(
+        run(3).userMessageId,
+      );
+    expect(edit([run(1), { ...run(3), rewindPredecessorOrdinal: 1 }])).toBe(afterFirst);
+    expect(edit([{ ...run(3), rewindPredecessorOrdinal: null }], true)).toBe(baseline);
+    expect(edit([run(1), { ...run(3), rewindPredecessorOrdinal: null }], true)).toBeUndefined();
+    expect(edit([run(1), { ...run(3), rewindPredecessorOrdinal: 2 }])).toBeUndefined();
+  });
+
+  it("does not offer a rewind across a provider change or while a turn is queued", () => {
+    expect(
+      deriveThreadRewindTargets(
+        {
+          ...projection,
+          runs: [run(1), { ...run(3), rewindPredecessorOrdinal: 1 }],
+          providerTurns: [
+            {
+              ...projection.providerTurns[0]!,
+              providerThreadId: ProviderThreadId.make("previous-provider-thread"),
+            },
+          ],
+        },
+        false,
+      )?.byMessageId.has(run(3).userMessageId),
+    ).toBe(false);
+    expect(
+      deriveThreadRewindTargets(
+        { ...projection, runs: [run(1), { ...run(3), status: "queued" }] },
+        false,
+      ),
+    ).toBeNull();
   });
 });
 

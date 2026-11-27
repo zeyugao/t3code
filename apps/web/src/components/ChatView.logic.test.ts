@@ -1,5 +1,5 @@
 import { deriveRevertTurnCountByUserMessageId } from "../session-logic";
-import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { deriveAvailableRevertTurnCounts, findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
 import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
@@ -15,7 +15,6 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import {
   planComposerTurn,
-  deriveAvailableRevertTurnCounts,
   hasThreadStartCheckpoint,
   snapshotComposerSend,
   resolveProactiveSubagentsOfferRevision,
@@ -806,6 +805,7 @@ describe("deriveAvailableRevertTurnCounts", () => {
       id: RunId.make(`run-${ordinal}`),
       ordinal,
       activeAttemptId: `attempt-${ordinal}`,
+      status: "completed",
     });
     const turn = (ordinal: number, attempt: number, threadId: ProviderThreadId) => ({
       id: `turn-${attempt}-${ordinal}`,
