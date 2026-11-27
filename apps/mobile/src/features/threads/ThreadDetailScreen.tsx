@@ -993,7 +993,7 @@ function ThreadDetailBody(
   // History down to the message in one request; another page if it is not
   // there yet.
   const loadEarlierForJump = useEffectEvent(() => {
-    if (jumpMessageId !== null) historyForJump?.onLoadThrough(jumpMessageId);
+    if (jumpMessageId !== null) void historyForJump?.onLoadThrough(jumpMessageId);
   });
   // A message the feed lacks is above its top or in a gap an earlier jump left.
   const jumpHistoryUnloaded =
@@ -1796,6 +1796,7 @@ function ThreadDetailBody(
                     freeze={freeze}
                     anchorMessageId={anchorMessageId}
                     jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
+                    messageJumpPending={jumpMessageId !== null}
                     onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
                     contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                     keyboardOffset={composerKeyboardOffset}

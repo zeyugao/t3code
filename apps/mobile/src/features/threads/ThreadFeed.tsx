@@ -275,6 +275,10 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
   resolveThreadFeedReflowAnchor,
   type ThreadFeedReflowAnchor,
+  captureThreadFeedReadingPosition,
+  createThreadFeedReadingPositions,
+  resolveThreadFeedOpening,
+  type ThreadFeedReadingPosition,
   type ThreadWorkGroupScrollPosition,
 } from "./thread-feed-scroll-position";
 import {
@@ -395,12 +399,13 @@ function isFreshTimestamp(input: string): boolean {
 }
 
 export interface ThreadFeedHistoryControls {
+  readonly cursor: string | null;
   readonly hasMoreHistory: boolean;
   readonly loading: boolean;
   readonly error: string | null;
-  readonly onLoadEarlier: () => void;
-  /** Loads the entry: the history down to it, or the page around it when it is far back. */
-  readonly onLoadThrough: (entryId: string) => void;
+  readonly onLoadEarlier: () => Promise<boolean>;
+  /** Loads the entry, or the page around it when it is far back. */
+  readonly onLoadThrough: (entryId: string) => Promise<boolean>;
   readonly gaps: ReadonlyArray<ThreadHistoryGapSeam>;
   readonly onLoadGap: (seamItemId: string) => Promise<unknown>;
 }
@@ -436,6 +441,7 @@ export interface ThreadFeedProps {
   readonly anchorMessageId: MessageId | null;
   /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
   readonly jumpToMessageId?: MessageId | null;
+  readonly messageJumpPending?: boolean;
   readonly onJumpedToMessage?: () => void;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
@@ -3249,7 +3255,18 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
   return null;
 }
 
+type RememberedReadingPosition = ThreadFeedReadingPosition & {
+  readonly expandedWorkGroups: Record<string, boolean>;
+  readonly expandedWorkRows: Record<string, boolean>;
+  readonly expandedTurnIds: ReadonlySet<RunId>;
+  readonly revealedMessageId: MessageId | null;
+};
+
+const readingPositions = createThreadFeedReadingPositions<RememberedReadingPosition>();
+
 export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+  const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const [readingPosition] = useState(() => readingPositions.read(feedThreadKey));
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
@@ -3309,10 +3326,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     readonly revealedMessageId: MessageId | null;
   }>({
     copiedRowId: null,
-    expandedWorkGroups: {},
-    expandedWorkRows: {},
-    expandedTurnIds: new Set(),
-    revealedMessageId: null,
+    expandedWorkGroups: readingPosition?.expandedWorkGroups ?? {},
+    expandedWorkRows: readingPosition?.expandedWorkRows ?? {},
+    expandedTurnIds: readingPosition?.expandedTurnIds ?? new Set(),
+    revealedMessageId: readingPosition?.revealedMessageId ?? null,
   });
   const { copiedRowId, expandedWorkGroups, expandedWorkRows, expandedTurnIds, revealedMessageId } =
     interactionState;
@@ -3936,7 +3953,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     headerMaterialVisibleRef.current = visible;
     onHeaderMaterialVisibilityChange?.(visible);
   };
-  const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
@@ -3963,6 +3979,31 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
     );
     handleMetricsChange();
+    if (!focused || landedListKey !== feedThreadKey || props.messageJumpPending) return;
+    const list = listRef.current;
+    const state = list?.getState();
+    if (!list || !state || state.dataKey !== feedThreadKey) return;
+    const previous = readingPositions.read(feedThreadKey);
+    if (state.isFollowingEnd || state.distanceFromEnd <= 2) {
+      if (previous) readingPositions.remember(feedThreadKey, null);
+      return;
+    }
+    const anchor = list.anchorVisibleContent({ hold: false });
+    if (!anchor) return;
+    const index = state.indexByKey(anchor.key);
+    if (index === undefined || groupedFeed[index]?.id !== anchor.key) return;
+    const position =
+      previous?.rowId === anchor.key
+        ? { ...previous, offsetWithinRow: anchor.offset }
+        : captureThreadFeedReadingPosition(groupedFeed, index, anchor.offset);
+    if (!position) return;
+    readingPositions.remember(feedThreadKey, {
+      ...position,
+      expandedWorkGroups,
+      expandedWorkRows,
+      expandedTurnIds,
+      revealedMessageId,
+    });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state to report it to the parent
   useLayoutEffect(() => {
@@ -4059,6 +4100,81 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           .get(rowId)
           ?.map((seam) => <ThreadFeedGapControl key={seam} onLoad={() => onLoadGap(seam)} />)
       : null;
+  const history = props.historyControls;
+  const historyCursor = history?.cursor ?? null;
+  const [readingHistoryFailed, setReadingHistoryFailed] = useState(false);
+  const [workHistoryFailed, setWorkHistoryFailed] = useState(false);
+  const [opening, setOpening] = useState<Exclude<
+    ReturnType<typeof resolveThreadFeedOpening>,
+    { kind: "loading" | "history" | "work" }
+  > | null>(null);
+  const nextOpening =
+    opening ??
+    resolveThreadFeedOpening({
+      position: readingPosition,
+      rows: groupedFeed,
+      presentation: props.contentPresentation.kind,
+      nativeTopInset: usesNativeAutomaticInsets ? anchorTopInset : 0,
+      hasMoreHistory: history?.hasMoreHistory === true && historyCursor !== null,
+      historyLoading: history?.loading === true,
+      historyFailed: readingHistoryFailed || history?.error != null,
+      workHistoryFailed,
+      messageJumpPending: props.messageJumpPending === true,
+    });
+  const waitingForReadingPosition =
+    nextOpening.kind === "loading" || nextOpening.kind === "history" || nextOpening.kind === "work";
+  if (
+    opening === null &&
+    !waitingForReadingPosition &&
+    (props.contentPresentation.kind === "ready" || props.queuedMessages.length > 0)
+  )
+    setOpening(nextOpening);
+  const loadReadingHistory = useEffectEvent(async (entryId: string | undefined) => {
+    if (!props.historyControls) return false;
+    return entryId
+      ? props.historyControls.onLoadThrough(entryId)
+      : props.historyControls.onLoadEarlier();
+  });
+  const readingHistoryEntryId = nextOpening.kind === "history" ? nextOpening.messageId : undefined;
+  const loadingReadingHistory = nextOpening.kind === "history";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reloads paged history before the native list can restore an older reading position
+  useEffect(() => {
+    if (!loadingReadingHistory || historyCursor === null || history?.loading !== false) return;
+    let cancelled = false;
+    void loadReadingHistory(readingHistoryEntryId).then((loaded) => {
+      if (!loaded && !cancelled) setReadingHistoryFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadingReadingHistory, historyCursor, history?.loading, readingHistoryEntryId]);
+  const loadWorkHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
+    reportFailure: false,
+  });
+  const readingWorkFoldId = nextOpening.kind === "work" ? nextOpening.rowId : null;
+  const loadReadingWork = useEffectEvent(async () => {
+    if (nextOpening.kind !== "work") return false;
+    const results = await Promise.all(
+      nextOpening.anchorIds.map((workAnchorId) =>
+        loadWorkHistory({
+          environmentId: props.environmentId,
+          input: { threadId: props.threadId, workAnchorId },
+        }),
+      ),
+    );
+    return results.every((result) => result._tag === "Success" && result.value._tag === "loaded");
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the hidden list cannot mount its expanded fold to request deferred work
+  useEffect(() => {
+    if (readingWorkFoldId === null) return;
+    let cancelled = false;
+    void loadReadingWork().then((loaded) => {
+      if (!loaded && !cancelled) setWorkHistoryFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [readingWorkFoldId]);
   const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
     listRef.current = list;
@@ -4567,6 +4683,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     );
   }
 
+  if (waitingForReadingPosition) {
+    return (
+      <View style={{ flex: 1, marginLeft: contentLeftInset, marginRight: contentRightInset }}>
+        <ThreadFeedPlaceholder
+          title={gt("Loading messages…")}
+          detail=""
+          topInset={topContentInset}
+          bottomInset={bottomContentInset}
+          horizontalPadding={horizontalPadding}
+        />
+      </View>
+    );
+  }
+
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View className="flex-1" onLayout={handleViewportLayout}>
@@ -4636,12 +4766,29 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             scrollToOverflowEnabled
             estimatedItemSize={180}
             alignItemsAtEnd
-            initialScrollAtEnd
+            initialScrollAtEnd={nextOpening.kind === "end"}
+            initialScrollIndex={nextOpening.kind === "row" ? nextOpening : undefined}
             onReady={() => {
-              setLoadedListKey(feedThreadKey);
-              reportMetrics(true);
-              // Never leave the feed hidden if end following stalls short of the end.
-              landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
+              const list = listRef.current;
+              const land = () => {
+                if (!list || listRef.current !== list) return;
+                setLoadedListKey(feedThreadKey);
+                reportMetrics(true);
+                // Never leave the feed hidden if end following stalls short of the end.
+                landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
+              };
+              if (list && nextOpening.kind === "row") {
+                // The native header can finish measuring after the initial index scroll commits.
+                const anchor = list.anchorVisibleContent({ key: nextOpening.rowId, hold: false });
+                const delta = anchor ? nextOpening.offsetWithinRow - anchor.offset : 0;
+                if (Math.abs(delta) > 1) {
+                  void list
+                    .scrollToOffset({ offset: list.getState().scroll + delta, animated: false })
+                    .then(land, land);
+                  return;
+                }
+              }
+              land();
             }}
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
@@ -4775,7 +4922,7 @@ function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
             tone="secondary"
             accessibilityLabel={gt`Load earlier activity`}
             disabled={props.loading}
-            onPress={props.onLoadEarlier}
+            onPress={() => void props.onLoadEarlier()}
             icon="chevron.up"
             loading={props.loading}
           />

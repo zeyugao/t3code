@@ -693,7 +693,21 @@ function ThreadRouteContent(
     if (!history.hasMoreHistory && history.error === null && gaps.length === 0) {
       return undefined;
     }
+    const load = async (throughEntryId?: string) => {
+      const result = await loadEarlierHistory({
+        environmentId: selectedThread.environmentId,
+        input: {
+          threadId: selectedThread.id,
+          ...(throughEntryId === undefined ? {} : { throughEntryId, detach: true }),
+        },
+      });
+      return (
+        result._tag === "Success" &&
+        (result.value._tag === "loaded" || result.value._tag === "busy")
+      );
+    };
     return {
+      cursor: history.historyCursor,
       hasMoreHistory: history.hasMoreHistory,
       loading: history.loading,
       error: history.error === null ? null : threadErrorText(history.error, m),
@@ -703,19 +717,8 @@ function ThreadRouteContent(
           environmentId: selectedThread.environmentId,
           input: { threadId: selectedThread.id, gapSeamItemId },
         }),
-      onLoadEarlier: () => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id },
-        });
-      },
-      onLoadThrough: (throughEntryId: string) => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          // The feed draws gaps, so a message far back loads as the page around it.
-          input: { threadId: selectedThread.id, throughEntryId, detach: true },
-        });
-      },
+      onLoadEarlier: () => load(),
+      onLoadThrough: load,
     };
   })();
   const navigation = useNavigation();
