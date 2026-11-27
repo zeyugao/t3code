@@ -292,10 +292,10 @@ export function uploadedComposerContext(
 export function reidentifyComposerContext(
   text: string,
   records: readonly ComposerContextRecord[],
-  createId: () => string,
+  createId: (sourceId: ComposerContextId) => string,
 ) {
   const ids = new Map(
-    records.map((record) => [record.contextId, ComposerContextId.make(createId())]),
+    records.map((record) => [record.contextId, ComposerContextId.make(createId(record.contextId))]),
   );
   return {
     text: replaceComposerContextReferences(text, (ref) =>
