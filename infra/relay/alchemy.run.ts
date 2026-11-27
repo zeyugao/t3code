@@ -4,8 +4,10 @@ import * as Output from "alchemy/Output";
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Planetscale from "@alchemy.run/planetscale";
 
 import { PublishClientConfig, tokenDigest } from "./src/clientConfig.ts";
@@ -30,7 +32,8 @@ export default Alchemy.Stack(
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
-    const db = yield* RelayDb.PlanetscaleDatabase;
+    const externalDb = yield* Config.option(Config.Redacted("RELAY_DATABASE_URL"));
+    const db = Option.isNone(externalDb) ? yield* RelayDb.PlanetscaleDatabase : undefined;
     const hyperdrive = yield* RelayDb.RelayHyperdrive;
     const managedEndpointZone = yield* ManagedEndpointZone.pipe(Effect.orDie);
     const relayApiZone = yield* RelayApiZone.pipe(Effect.orDie);
@@ -60,8 +63,7 @@ export default Alchemy.Stack(
     });
 
     return {
-      databaseName: db.database.name,
-      databaseBranchName: db.branch?.name ?? "main",
+      ...(db && { databaseName: db.database.name, databaseBranchName: db.branch?.name ?? "main" }),
       hyperdriveName: hyperdrive.name,
       workerName: api.workerName,
       url: api.url,

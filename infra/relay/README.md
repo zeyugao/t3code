@@ -107,13 +107,29 @@ DNS-safe sanitization as Alchemy physical resource names, so `prod` uses
 `relay-dev-julius.<RELAY_API_ZONE_NAME>`. Managed environment endpoints are provisioned below
 `RELAY_TUNNEL_ZONE_NAME`, which may be a different Cloudflare zone. Production tunnel hostnames use
 `prod-<digest>.<RELAY_TUNNEL_ZONE_NAME>`; personal stages use
-`<stage>-<digest>.<RELAY_TUNNEL_ZONE_NAME>`. `RELAY_DOMAIN` remains available as an explicit API
-domain override.
+`<stage>-<digest>.<RELAY_TUNNEL_ZONE_NAME>`. `RELAY_TUNNEL_HOSTNAME_PREFIX` replaces the stage
+prefix for new hostnames without renaming Cloudflare tunnel resources. For a nested suffix in
+production, set `RELAY_PROD_TUNNEL_DOMAIN` to a subdomain of the tunnel zone and ensure the
+Cloudflare edge certificate covers its children. `RELAY_DOMAIN` overrides the API domain.
 
 The stack's `PublishClientConfig` action ([`src/clientConfig.ts`](./src/clientConfig.ts)) writes the
 deployed relay URL and tracing configuration into the repository-root `.env`, so subsequent source
 builds point at the relay that was just deployed without copying values manually. It runs only when
 one of those outputs changed, and `T3CODE_RELAY_CLIENT_CONFIG_ENV` redirects it to another file.
+
+### Existing Postgres
+
+For a dedicated external Postgres database, set `RELAY_DATABASE_URL` to the direct TLS connection
+for a runtime role with read/write access to the relay tables but no DDL privileges. Set
+`RELAY_MIGRATION_DATABASE_URL` to a separate role that owns the relay schema and run
+`node scripts/migrate-postgres.ts` from `infra/relay` before deploying. The migration connection may
+use a Supabase session pooler from an IPv4-only runner; Hyperdrive should use the direct origin.
+Disable Supabase's Data API on a dedicated relay project so its public schema is not exposed.
+Do not switch an existing deployment to this mode without migrating its data first.
+
+The fork's `overkite-relay.yml` workflow reads both connection strings from GitHub's `production`
+secrets and applies migrations before deploying. It uses the same Clerk, Cloudflare, Axiom and APNs
+configuration as the normal relay.
 
 ### Deployment CI
 

@@ -1,0 +1,76 @@
+name: Deploy Overkite Relay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overkite-relay-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'zeyugao/t3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
+      RELAY_DOMAIN: ${{ vars.RELAY_DOMAIN }}
+      RELAY_API_ZONE_NAME: ${{ vars.RELAY_API_ZONE_NAME }}
+      RELAY_TUNNEL_ZONE_NAME: ${{ vars.RELAY_TUNNEL_ZONE_NAME }}
+      RELAY_PROD_TUNNEL_DOMAIN: ${{ vars.RELAY_PROD_TUNNEL_DOMAIN }}
+      RELAY_TUNNEL_HOSTNAME_PREFIX: ${{ vars.RELAY_TUNNEL_HOSTNAME_PREFIX }}
+      CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+      CLERK_JWT_AUDIENCE: ${{ vars.CLERK_JWT_AUDIENCE }}
+      APNS_ENVIRONMENT: ${{ vars.APNS_ENVIRONMENT }}
+      APNS_TEAM_ID: ${{ vars.APNS_TEAM_ID }}
+      APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
+      APNS_BUNDLE_ID: ${{ vars.APNS_BUNDLE_ID }}
+      RELAY_DATABASE_CA_PEM: ${{ vars.RELAY_DATABASE_CA_PEM }}
+      ALCHEMY_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --filter=t3code-relay...
+
+      - name: Apply Postgres migrations
+        working-directory: infra/relay
+        env:
+          RELAY_MIGRATION_DATABASE_URL: ${{ secrets.RELAY_MIGRATION_DATABASE_URL }}
+        run: node scripts/migrate-postgres.ts
+
+      - name: Deploy Relay
+        env:
+          T3CODE_RELAY_CLIENT_CONFIG_ENV: ${{ runner.temp }}/relay-client-config.env
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELAY_DATABASE_URL: ${{ secrets.RELAY_DATABASE_URL }}
+          AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          CLERK_WEBHOOK_SIGNING_SECRET: ${{ secrets.CLERK_WEBHOOK_SIGNING_SECRET }}
+          APNS_PRIVATE_KEY: ${{ secrets.APNS_PRIVATE_KEY }}
+        run: |
+          for key in RELAY_DATABASE_URL CLOUDFLARE_API_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY APNS_PRIVATE_KEY CLERK_PUBLISHABLE_KEY APNS_KEY_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing production configuration: $key"
+              exit 1
+            fi
+          done
+          vp run --filter t3code-relay deploy --stage prod --yes --no-input
+
+      - name: Verify Relay and database
+        run: curl --fail-with-body --silent --show-error --max-time 20 --retry 5 "https://$RELAY_DOMAIN/health"
