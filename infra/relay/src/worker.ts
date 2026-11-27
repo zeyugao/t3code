@@ -56,10 +56,12 @@ import * as WebCrypto from "./WebCrypto.ts";
 import * as FcmAssertionSigner from "./agentActivity/FcmAssertionSigner.ts";
 import * as FcmClient from "./agentActivity/FcmClient.ts";
 import * as FcmDeliveryQueueSender from "./agentActivity/FcmDeliveryQueueSender.ts";
+import { sendMobileDeliveryJob } from "./agentActivity/completionAlerts.ts";
 import * as FcmDeliveries from "./agentActivity/FcmDeliveries.ts";
 import * as FcmDeliveryQueueConsumer from "./agentActivity/FcmDeliveryQueueConsumer.ts";
 import * as RelayConfiguration from "./Config.ts";
 import * as AgentActivityPublisher from "./agentActivity/AgentActivityPublisher.ts";
+import * as DesktopCompletionPresence from "./agentActivity/DesktopCompletionPresence.ts";
 import * as ApnsClient from "./agentActivity/ApnsClient.ts";
 import * as ApnsProviderTokens from "./agentActivity/ApnsProviderTokens.ts";
 import * as ApnsDeliveryQueue from "./agentActivity/ApnsDeliveryQueue.ts";
@@ -140,7 +142,12 @@ export const layer = Api.make(
     Effect.orDie,
   ),
   Effect.gen(function* () {
-    const { relayPublicOrigin, stage, relayApiZoneName } = yield* RelayDeploymentConfig;
+    const { relayPublicOrigin, stage, prodTunnelDomain, relayApiZoneName } =
+      yield* RelayDeploymentConfig;
+    const managedEndpointHostnamePrefix = yield* Config.String("RELAY_TUNNEL_HOSTNAME_PREFIX").pipe(
+      Config.withDefault(""),
+      Config.map((value) => value.trim() || undefined),
+    );
     const apnsDeliveryQueue = yield* RelayApnsDeliveryQueue;
     const apnsDeliveryDeadLetterQueue = yield* RelayApnsDeliveryDeadLetterQueue;
     const fcmDeliveryQueue = yield* RelayFcmDeliveryQueue;
@@ -308,8 +315,9 @@ export const layer = Api.make(
         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
         cloudMintPrivateKey: yield* cloudMintPrivateKey,
         cloudMintPublicKey: yield* cloudMintPublicKey,
-        managedEndpointBaseDomain: yield* managedEndpointZoneName,
+        managedEndpointBaseDomain: prodTunnelDomain ?? (yield* managedEndpointZoneName),
         managedEndpointNamespace: stage,
+        managedEndpointHostnamePrefix,
         managedEndpointCleanupMode,
         legacyManagedEndpointCleanupMode,
         ...(legacyTunnelGraceMinutes === undefined ? {} : { legacyTunnelGraceMinutes }),
@@ -396,8 +404,8 @@ export const layer = Api.make(
           Layer.provide(
             Layer.succeed(FcmDeliveryQueueSender.FcmDeliveryQueueSender, {
               send: Effect.fn("FcmDeliveryQueueSender.send")(
-                function* (body) {
-                  return yield* fcmDeliveryQueueSender.send(body);
+                function* (body, delaySeconds) {
+                  return yield* sendMobileDeliveryJob(fcmDeliveryQueueSender, body, delaySeconds);
                 },
                 Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
               ),
@@ -417,7 +425,14 @@ export const layer = Api.make(
       Layer.provideMerge(
         ApnsDeliveryQueue.layerCloudflareQueues(apnsDeliveryQueueSender, alchemyRuntimeContext),
       ),
-      Layer.provideMerge(Layer.mergeAll(AgentActivityRows.layer, Devices.layer, layerHookInbox)),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          AgentActivityRows.layer,
+          DesktopCompletionPresence.layer,
+          Devices.layer,
+          layerHookInbox,
+        ),
+      ),
       Layer.provideMerge(EnvironmentCredentials.layer),
       Layer.provideMerge(
         Layer.mergeAll(

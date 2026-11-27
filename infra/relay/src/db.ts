@@ -5,11 +5,16 @@ import * as Planetscale from "@alchemy.run/planetscale";
 import * as Alchemy from "alchemy";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 
 import { relayDatabaseMode } from "./dbConfig.ts";
+import { postgresOrigin } from "./externalPostgres.ts";
 
 export class RelayDb extends Context.Service<
   RelayDb,
@@ -75,15 +80,40 @@ export const PlanetscaleDatabase = Effect.gen(function* () {
 
 export const RelayHyperdrive = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
-  const { runtimeRole } = yield* PlanetscaleDatabase;
+  const external = yield* Config.option(Config.Redacted("RELAY_DATABASE_URL"));
+  const origin = Option.isSome(external)
+    ? yield* postgresOrigin(external.value).pipe(
+        Effect.mapError(
+          (error) =>
+            new Config.ConfigError(
+              new Schema.SchemaError(new SchemaIssue.InvalidValue({ message: error.message })),
+            ),
+        ),
+      )
+    : (yield* PlanetscaleDatabase).runtimeRole.origin;
+  const ca = yield* Config.option(Config.NonEmptyString("RELAY_DATABASE_CA_PEM"));
+  const originCa =
+    Option.isSome(external) && Option.isSome(ca)
+      ? yield* Cloudflare.MtlsCertificate.MtlsCertificate("RelayDatabaseCa", {
+          ca: true,
+          certificates: ca.value,
+        })
+      : undefined;
   return yield* Cloudflare.Hyperdrive.Connection("RelayHyperdrive", {
-    // Hyperdrive pools connections itself, so a PgBouncer in front of Postgres only adds work.
-    // Hyperdrive opens every connection the limit allows, and Postgres burns more CPU per query
-    // as backends grow: 150 cost ~10 points of CPU, while about 54 were busy at peak.
-    origin: runtimeRole.origin,
+    origin,
+    ...(Option.isSome(external) && {
+      mtls: {
+        sslmode: "verify-full",
+        ...(originCa && { caCertificateId: originCa.mtlsCertificateId }),
+      },
+    }),
     caching: {
       disabled: true,
     },
-    originConnectionLimit: relayDatabaseMode(stage) === "shared-database" ? 80 : 40,
+    originConnectionLimit: Option.isSome(external)
+      ? 20
+      : relayDatabaseMode(stage) === "shared-database"
+        ? 80
+        : 40,
   });
 });
