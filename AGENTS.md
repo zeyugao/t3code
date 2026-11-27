@@ -96,6 +96,12 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 - One request is one PR. Split only when asked. Outside contributions follow [CONTRIBUTING.md](CONTRIBUTING.md#one-problem).
 - When babysitting: call `watch_pull_request` and end your turn. Do not poll or sleep. Verify each bot finding against the source, fix real ones, dismiss false positives with a written reason. Stay quiet when nothing is new; stop when bots are green on the latest commit.
 
+## Fork commit history
+
+- Keep the fork delta from `upstream/main` to one commit per independent feature or fix. Keep its code, tests, and docs together, and order commits so prerequisites come first.
+- Fold follow-up fixes, compatibility work, and conflict resolution into the commit that owns the behavior. Amend `HEAD` or use an interactive rebase for earlier commits. Rewrite the commit message to describe the final change, not the sequence of edits.
+- When only reorganizing commits, verify that the final tree is unchanged. Keep upstream history and published release branches and tags intact. Rewriting local history does not authorize a force push.
+
 ## Documentation
 
 Most code changes do not need an internal documentation change. Agents can read the code.
