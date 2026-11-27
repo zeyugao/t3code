@@ -9,6 +9,7 @@ import {
   MANAGED_ENDPOINT_ZONE_OWNER_STAGE,
   relayOwnsManagedEndpointZone,
   relayPublicDomainForStage,
+  resolveProdTunnelDomain,
 } from "./deploymentConfig.ts";
 
 function withLogicalId<Resource extends object>(resource: Resource, logicalId: string): Resource {
@@ -23,6 +24,12 @@ export const RelayDeploymentConfig = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
   const relayApiZoneName = yield* Config.NonEmptyString("RELAY_API_ZONE_NAME");
   const managedEndpointZoneName = yield* Config.NonEmptyString("RELAY_TUNNEL_ZONE_NAME");
+  const prodTunnelDomain = relayOwnsManagedEndpointZone(stage)
+    ? yield* Config.String("RELAY_PROD_TUNNEL_DOMAIN").pipe(
+        Config.withDefault(""),
+        Config.map((domain) => resolveProdTunnelDomain(managedEndpointZoneName, domain)),
+      )
+    : undefined;
   const relayPublicDomainOverride = yield* Config.String("RELAY_DOMAIN").pipe(
     Config.option,
     Config.map(
@@ -42,6 +49,7 @@ export const RelayDeploymentConfig = Effect.gen(function* () {
     relayPublicOrigin: `https://${relayPublicDomain}`,
     relayApiZoneName,
     managedEndpointZoneName,
+    prodTunnelDomain,
   };
 });
 
