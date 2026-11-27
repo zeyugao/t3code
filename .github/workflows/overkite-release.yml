@@ -220,7 +220,7 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Publish the signed release and dispatch TestFlight
+      - name: Publish the signed release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -245,5 +245,12 @@ jobs:
             tag_args=(--verify-tag)
           fi
           gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" --title "Overkite Code $VERSION" --generate-notes --latest
-          # A release created with GITHUB_TOKEN does not start release-event workflows.
-          gh workflow run overkite-testflight.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+
+      - name: Submit a manually published tag to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # Tags created with GITHUB_TOKEN do not start push workflows.
+          gh workflow run overkite-testflight.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
