@@ -1,8 +1,25 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
 
 describe("cliRelease", () => {
+  it("uses the packaged release repository for both index and downloads", async () => {
+    vi.stubGlobal("__T3CODE_BUILD_RELEASE_REPOSITORY__", "zeyugao/t3code");
+    vi.resetModules();
+    try {
+      const fork = await import("./cliRelease.ts");
+      expect(fork.cliReleaseIndexPageUrl(1)).toBe(
+        "https://api.github.com/repos/zeyugao/t3code/releases?per_page=100&page=1",
+      );
+      expect(fork.cliReleaseAssetUrl("1.2.3", "SHA256SUMS")).toBe(
+        "https://github.com/zeyugao/t3code/releases/download/v1.2.3/SHA256SUMS",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("parses sha256sum output including binary-mode markers", () => {
     const checksums = parseChecksums(
       [

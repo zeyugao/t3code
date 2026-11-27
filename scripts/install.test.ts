@@ -17,22 +17,28 @@ const nightlies = Array.from({ length: 100 }, (_, index) => ({
 }));
 
 // regression: #22490
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer channel lookup", () => {
+describe.skipIf(
+  HostProcess.Platform.defaultValue() !== "linux" &&
+    !(
+      HostProcess.Platform.defaultValue() === "darwin" &&
+      HostProcess.Architecture.defaultValue() === "arm64"
+    ),
+)("installer channel lookup", () => {
   it.each([
     // regression: #32897
-    ["stable", "1.2.3", 1],
-    ["preview", "1.2.4-preview.20261019.50", 0],
-  ])("finds %s %s behind nightlies and %i HTTP 504s", async (channel, version, failures) => {
+    ["stable", "1.2.3", 1, "pingdotgg/t3code"],
+    ["stable", "1.2.3-build.2", 0, "zeyugao/t3code"],
+    ["preview", "1.2.4-preview.20261019.50", 0, "pingdotgg/t3code"],
+  ])("finds %s %s behind nightlies and %i HTTP 504s", async (channel, version, failures, repo) => {
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-index-"));
     const target = NodePath.join(root, "home/runtime/versions", version);
     const server = NodeHttp.createServer((request, response) => {
       if (failures-- > 0) return response.writeHead(504).end();
       const url = new URL(request.url ?? "/", "http://fixture");
       const body =
-        url.pathname === "/pingdotgg/t3code/releases/latest" &&
-        request.headers.accept === "application/json"
-          ? { tag_name: "v1.2.3" }
-          : url.pathname === "/repos/pingdotgg/t3code/releases"
+        url.pathname === `/${repo}/releases/latest` && request.headers.accept === "application/json"
+          ? { tag_name: `v${version}` }
+          : url.pathname === `/repos/${repo}/releases`
             ? { "1": nightlies, "2": [{ tag_name: `v${version}` }, { tag_name: "v1.2.3" }] }[
                 url.searchParams.get("page") ?? ""
               ]
@@ -62,6 +68,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
               ...process.env,
               T3CODE_VERSION: "",
               T3CODE_CHANNEL: channel,
+              T3CODE_RELEASE_REPOSITORY: repo,
               T3CODE_HOME: NodePath.join(root, "home"),
               T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
               // A wrong version must fail here instead of downloading a real release.
