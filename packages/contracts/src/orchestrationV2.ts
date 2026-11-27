@@ -821,6 +821,8 @@ export const OrchestrationV2Run = Schema.Struct({
   id: RunId,
   threadId: ThreadId,
   ordinal: PositiveInt,
+  // A bounded snapshot can omit earlier run records; null proves there is no predecessor.
+  rewindPredecessorOrdinal: Schema.optional(Schema.NullOr(PositiveInt)),
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
   providerThreadId: Schema.NullOr(ProviderThreadId),
