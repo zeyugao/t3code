@@ -23273,5 +23273,25 @@
         ]
       }
     ]
-  ]
+  ],
+  "7b4c5b2f6a7cacd3": "The thread has changed. Select a message to rewind again.",
+  "b4166372ce095fd6": "Timed out waiting for the thread to rewind.",
+  "980cff31e6185c9d": "Make room for this message's attachments in the composer before rewinding.",
+  "c7b7ceb884664b8e": "This message has an attachment that cannot be restored.",
+  "df8851caf9987a0c": "Could not rewind conversation",
+  "102105bfd68eab6e": "Some repositories were not rewound",
+  "e76beb2588dc1109": [
+    "No earlier snapshot was available for: ",
+    [
+      "repositories"
+    ]
+  ],
+  "610f839389fc092f": "Edit from here?",
+  "1d06c93ac16ae779": "This removes this message and everything after it. Your prompt and attachments return to the composer.",
+  "75beb0745e8088e9": "This removes this message and everything after it. Your prompt and attachments return to the composer. Restoring files also undoes your own edits.",
+  "50929c5aabf537e6": "Revert and keep changes",
+  "0548d03c9b20dae3": "Revert repositories too",
+  "578c5e17788600b9": "Revert files too",
+  "0d6d366bbbfd7ebe": "Rewinding conversation",
+  "6e597eeb80483dda": "Edit from here"
 }

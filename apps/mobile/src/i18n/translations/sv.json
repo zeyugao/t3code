@@ -23254,5 +23254,25 @@
         ]
       }
     ]
-  ]
+  ],
+  "7b4c5b2f6a7cacd3": "Tråden har ändrats. Välj ett meddelande för att spola tillbaka igen.",
+  "b4166372ce095fd6": "Tidsgränsen nåddes i väntan på att tråden skulle spolas tillbaka.",
+  "980cff31e6185c9d": "Gör plats för meddelandets bilagor i inmatningsfältet innan du spolar tillbaka.",
+  "c7b7ceb884664b8e": "Det här meddelandet har en bilaga som inte kan återställas.",
+  "df8851caf9987a0c": "Det gick inte att spola tillbaka konversationen",
+  "102105bfd68eab6e": "Vissa repon spolades inte tillbaka",
+  "e76beb2588dc1109": [
+    "Ingen tidigare ögonblicksbild finns för: ",
+    [
+      "repositories"
+    ]
+  ],
+  "610f839389fc092f": "Redigera härifrån?",
+  "1d06c93ac16ae779": "Det här meddelandet och allt efter det tas bort. Texten och bilagorna återställs till skrivfältet.",
+  "75beb0745e8088e9": "Det här meddelandet och allt efter det tas bort. Texten och bilagorna återställs till skrivfältet. Om du återställer filerna försvinner även dina egna ändringar.",
+  "50929c5aabf537e6": "Spola tillbaka och behåll ändringarna",
+  "0548d03c9b20dae3": "Återställ även repon",
+  "578c5e17788600b9": "Återställ även filer",
+  "0d6d366bbbfd7ebe": "Spolar tillbaka konversationen",
+  "6e597eeb80483dda": "Redigera härifrån"
 }

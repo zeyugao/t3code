@@ -101,12 +101,12 @@ Enable **Settings → Labs → Suggest next prompt** (web and desktop) to show a
 
 ## Edit an earlier prompt
 
-On web and desktop, select **Edit from here** under a sent message to rewind the conversation to before that message and return it to the composer:
+Select **Edit from here** under a sent message to rewind the conversation to before that message and return its prompt and attachments to the composer. On mobile, use the pencil next to the message timestamp.
 
 - **Revert and keep changes**: Rewinds the conversation only.
 - **Revert files too**: Restores workspace files to the checkpoint before that message (including your own edits). Only available for worktree threads when no other thread or active session shares that directory.
 
-Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory.
+Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory. On mobile, the restored prompt and attachments stay in the draft if the connection drops during the rewind.
 
 ## Prompt stash
 
