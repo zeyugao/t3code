@@ -815,7 +815,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     const eagerSchemas = ctx?.model?.api === "openai-completions";
     const required = [
       ...(hasToolSearch ? ["tool_search"] : []),
-      ...(eagerSchemas ? catalog.map((tool) => "mcp__t3-code__" + tool.name) : []),
+      ...catalog.filter((tool) => eagerSchemas || !isDeferred(tool.name)).map((tool) => "mcp__t3-code__" + tool.name),
     ];
     const current = pi.getActiveTools();
     const missing = required.filter((name) => !current.includes(name));
@@ -858,14 +858,13 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   pi.on("session_tree", (_event, ctx) => reconcileDiscovery(ctx));
   pi.on("model_select", (_event, ctx) => reconcileDiscovery(ctx));
   pi.on("session_start", async (_event, ctx) => {
-    // T3 selects the thread's model over RPC after session_start. Eager tools
-    // loaded for Pi's default model would stay active after that switch.
-    reconcileDiscovery();
     try {
       await ensureStarted();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       ctx.ui.notify(\`t3-code MCP unavailable: \${message}\`, "warning");
+    } finally {
+      reconcileDiscovery();
     }
   });
 
