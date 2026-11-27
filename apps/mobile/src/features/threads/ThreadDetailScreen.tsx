@@ -7,6 +7,7 @@ import { watchShownPage } from "./threadForkNavigation";
 import { useForkFromRun } from "./useForkFromRun";
 import { deriveThreadRewindTargets } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import { resolveResponseSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
@@ -167,12 +168,20 @@ import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
+  captureComposerDraftInsertion,
   getComposerDraftSnapshot,
   setFreshSessionPending,
   insertComposerCitation,
+  insertComposerDraftContext,
 } from "../../state/use-composer-drafts";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
+import { assistantMessageOpening } from "@t3tools/shared/assistantCitations";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+  responseContextRecord,
+} from "@t3tools/shared/composerContextReferences";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -183,7 +192,6 @@ import { editPendingThreadMessage } from "../../state/edit-pending-thread-messag
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { rewindThreadMessage, rewindingThreadAtom } from "../../state/rewind-thread-message";
-import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
@@ -1850,6 +1858,56 @@ function ThreadDetailBody(
     return true;
   });
 
+  const canReplyToResponse = canCiteAssistantText && props.canOperateThread && !rewinding;
+  const handleReplyToResponse = useStableCallback((message: ThreadFeedMessage) => {
+    const draftKey = props.composerDraftKey;
+    const threadRef = props.selectedThreadDetailRef;
+    const itemId = message.projectedItem?.sourceItemId;
+    if (!canReplyToResponse || draftKey === null || threadRef === null || itemId === undefined)
+      return;
+    const opening = assistantMessageOpening(message.text);
+    if (!opening) return;
+    const projection = appAtomRegistry.get(
+      environmentThreadDetails.quietThreadAtom(threadRef),
+    )?.projection;
+    const record = responseContextRecord({
+      citation: { version: 1, ...threadRef, messageId: message.id, ...opening },
+      itemId,
+      subagents: projection
+        ? resolveResponseSubagents(
+            threadRef,
+            projection,
+            itemId,
+            (child) =>
+              appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom(child))?.title,
+          )
+        : [],
+    });
+    const target = captureComposerDraftInsertion(draftKey, { start: 0, end: 0 });
+    if (
+      !collectComposerContextReferences(target.text).some(
+        (ref) => ref.contextId === record.contextId,
+      )
+    ) {
+      const inserted = insertComposerDraftContext(
+        draftKey,
+        {
+          text: formatComposerContextReference(record),
+          context: { version: 1, records: [record] },
+        },
+        target,
+      );
+      if (!inserted) {
+        Dialog.alert(
+          gt`Could not reply to this response`,
+          gt`Remove some context items from the draft and try again.`,
+        );
+        return;
+      }
+    }
+    composerEditorRef.current?.focus();
+  });
+
   const handleUseArtifactTemplate = useStableCallback((template: CodexArtifactTemplate) => {
     const draftMessage =
       props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
@@ -1977,7 +2035,9 @@ function ThreadDetailBody(
     dispatchingMessageId: props.dispatchingMessageId,
     // A native subagent has no composer to edit a pending message in;
     // Cancel on the edit banner would discard it.
-    rewind: rewindTargets ? { targets: rewindTargets.byMessageId, onEdit: handleRewindMessage } : null,
+    rewind: rewindTargets
+      ? { targets: rewindTargets.byMessageId, onEdit: handleRewindMessage }
+      : null,
     onEditPendingMessage:
       isProviderSubagent || pendingMessageEditBlocked ? null : handleEditPendingMessage,
     contentPresentation: props.contentPresentation,
@@ -2018,6 +2078,7 @@ function ThreadDetailBody(
       props.composerDraftKey !== null
         ? props.onAttachPreviewFile
         : undefined,
+    onReplyToResponse: canReplyToResponse ? handleReplyToResponse : undefined,
     onUseArtifactTemplate: handleUseArtifactTemplate,
   } satisfies Omit<ComponentProps<typeof ThreadFeed>, "feed">;
 
@@ -2488,7 +2549,7 @@ function ThreadDetailBody(
                                 ? gt`Starting the task…`
                                 : rewinding
                                   ? gt`Rewinding conversation`
-                                : null
+                                  : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}

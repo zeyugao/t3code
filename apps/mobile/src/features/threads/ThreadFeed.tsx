@@ -563,6 +563,7 @@ export interface ThreadFeedProps {
   readonly canCiteInThread?: boolean;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => boolean;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
+  readonly onReplyToResponse?: (message: ThreadFeedMessage) => void;
 }
 
 const USER_MESSAGE_COPY_MENU_ACTIONS = [
@@ -2220,6 +2221,7 @@ type AssistantMessageRowProps = {
   readonly workspaceRoot: string | null | undefined;
   readonly threadTitle: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly onReplyToResponse?: (message: ThreadFeedMessage) => void;
   readonly showAssistantMeta: boolean;
   readonly failedRun: boolean;
   readonly markdownContentWidth: number;
@@ -2320,6 +2322,25 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
               sourceTitle={props.threadTitle}
             />
           ) : null}
+          {props.onReplyToResponse && message.projectedItem && renderedText.trim() ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={m(msg("Reply to this response"))}
+              className="items-center justify-center"
+              style={{
+                width: props.replyActionSize.button,
+                height: props.replyActionSize.button,
+              }}
+              onPress={() => props.onReplyToResponse?.(message)}
+            >
+              <SymbolView
+                name="arrowshape.turn.up.left"
+                size={props.replyActionSize.icon}
+                tintColor={iconSubtleColor}
+                type="monochrome"
+              />
+            </Pressable>
+          ) : null}
           <ReadAloudButton
             id={readAloudId}
             text={renderedText}
@@ -2360,6 +2381,7 @@ function renderFeedEntry(
     | "onUseArtifactTemplate"
     | "canCiteInThread"
     | "onCiteAssistantText"
+    | "onReplyToResponse"
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
@@ -3227,6 +3249,7 @@ function renderFeedEntry(
         workspaceRoot={props.workspaceRoot}
         threadTitle={props.threadTitle}
         attachments={attachments}
+        onReplyToResponse={props.onReplyToResponse}
         showAssistantMeta={showAssistantMeta}
         failedRun={entry.failedRun}
         markdownContentWidth={props.markdownContentWidth}
@@ -4613,6 +4636,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     disclosureLayout,
     canCiteInThread: props.canCiteInThread,
     onCiteAssistantText: props.onCiteAssistantText,
+    onReplyToResponse: props.onReplyToResponse,
     rewind: props.rewind,
     formatMessageTime,
     worktreeSetup: props.worktreeSetup,
@@ -5519,6 +5543,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             canCiteInThread: props.canCiteInThread === true,
             onCiteAssistantText: props.onCiteAssistantText,
+            onReplyToResponse: props.onReplyToResponse,
             threadId: props.threadId,
             copiedRowId,
             expandedWorkRows,
