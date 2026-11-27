@@ -445,22 +445,26 @@ function ThreadRouteContent(
     if (!history.hasMoreHistory && history.error === null) {
       return undefined;
     }
+    const load = async (throughEntryId?: string) => {
+      const result = await loadEarlierHistory({
+        environmentId: selectedThread.environmentId,
+        input: {
+          threadId: selectedThread.id,
+          ...(throughEntryId === undefined ? {} : { throughEntryId }),
+        },
+      });
+      return (
+        result._tag === "Success" &&
+        (result.value._tag === "loaded" || result.value._tag === "busy")
+      );
+    };
     return {
+      cursor: history.historyCursor,
       hasMoreHistory: history.hasMoreHistory,
       loading: history.loading,
       error: history.error === null ? null : threadErrorText(history.error, m),
-      onLoadEarlier: () => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id },
-        });
-      },
-      onLoadThrough: (throughEntryId: string) => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, throughEntryId },
-        });
-      },
+      onLoadEarlier: () => load(),
+      onLoadThrough: load,
     };
   })();
   const navigation = useNavigation();
