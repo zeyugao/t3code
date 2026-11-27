@@ -1261,7 +1261,7 @@ const make = Effect.gen(function* () {
           ),
         );
       const requestedHostname = managedEndpointHostname(
-        cf.namespace,
+        config.managedEndpointHostnamePrefix ?? cf.namespace,
         cf.baseDomain,
         environmentHash,
       );

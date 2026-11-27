@@ -397,10 +397,13 @@ function layerProvider(
   dnsClient = makeDnsClient(),
   allocations = makeAllocations(),
   tunnelLimits = makeTunnelLimits(),
+  hostnamePrefix?: string,
 ) {
   return ManagedEndpointProvider.layer.pipe(
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-    Layer.provide(RelayConfiguration.layer(config)),
+    Layer.provide(
+      RelayConfiguration.layer({ ...config, managedEndpointHostnamePrefix: hostnamePrefix }),
+    ),
     Layer.provide(ManagedEndpointProvider.layerTunnelClient(tunnelClient)),
     Layer.provide(ManagedEndpointProvider.layerDnsClient(dnsClient)),
     Layer.provide(
@@ -431,13 +434,15 @@ function expectedManagedTunnelName(environmentId: string, userId = "user_ABC"): 
 }
 
 describe("ManagedEndpointProvider", () => {
-  it.effect("provisions a Cloudflare tunnel endpoint and connector token", () => {
+  it.effect.each([undefined, "t3-relay-prod"])("provisions with prefix %s", (hostnamePrefix) => {
     const tunnelCalls: TunnelCall[] = [];
     const dnsCalls: DnsCall[] = [];
     const allocationCalls: AllocationCall[] = [];
 
     return Effect.gen(function* () {
-      const hostname = expectedManagedHostname("env_ABC");
+      const hostname = hostnamePrefix
+        ? `${hostnamePrefix}-${expectedManagedEndpointHash("env_ABC", "user_ABC")}.t3code.test`
+        : expectedManagedHostname("env_ABC");
       const provider = yield* ManagedEndpointProvider.ManagedEndpointProvider;
       const result = yield* provider.provision({
         userId: "user_ABC",
@@ -504,6 +509,8 @@ describe("ManagedEndpointProvider", () => {
           makeTunnelClient(tunnelCalls),
           makeDnsClient(dnsCalls),
           makeAllocations(allocationCalls),
+          undefined,
+          hostnamePrefix,
         ),
       ),
     );
