@@ -1,0 +1,43 @@
+# Overkite Code releases
+
+Overkite Code is the `zeyugao/t3code` fork of `pingdotgg/t3code`. The fork publishes its own macOS desktop and CLI binaries on [GitHub Releases](https://github.com/zeyugao/t3code/releases) and its iOS beta through TestFlight. It does not publish to npm, the public App Store, or Google Play. The upstream release runbook does not apply to the fork.
+
+## Choose a version and release
+
+Keep the upstream `X.Y.Z` version that the fork build is based on. Append `-build.N`, starting at `1` for each upstream version and incrementing `N` for fork-only changes. For example, an upstream `0.1.12` base ships as `v0.1.12-build.1`, then `v0.1.12-build.2`. When you adopt a new upstream base, start its build count at `1`. Do not increment the upstream patch version to ship a fork fix, and do not move a published tag.
+
+Use `-build.N`, not `+build.N`: SemVer ignores `+` metadata when comparing versions, so successive builds would not be offered as desktop updates. The fork publishes these tags as normal GitHub Releases despite the SemVer suffix.
+
+Push the release commit to the fork's `main` first. Then push one new tag for that commit:
+
+```sh
+git fetch origin main
+git tag -a v0.1.12-build.1 -m "Overkite Code 0.1.12-build.1" origin/main
+git push origin refs/tags/v0.1.12-build.1
+```
+
+Pushing the tag starts two independent workflows on the same commit:
+
+- [Release Overkite Code desktop and CLI](../../.github/workflows/overkite-release.yml) signs and notarizes the Apple Silicon desktop app, smoke-tests the macOS arm64 and Linux x64/arm64 CLI archives, and publishes the installers, Electron update metadata, and CLI archives with checksums in one GitHub Release.
+- [Overkite Code TestFlight](../../.github/workflows/overkite-testflight.yml) builds iOS and submits it to **Internal Testers** without waiting for GitHub publication. iOS retains the upstream mobile marketing version; EAS increments the iOS build number independently. If submission fails, retry just **Overkite Code TestFlight** at the same tag.
+
+A push to `main` alone or a plain upstream `vX.Y.Z` tag starts neither workflow. For a dry run, manually dispatch **Release Overkite Code desktop and CLI** on `main` with `version=0.1.12-build.1` (no `v`) and `publish=false`. Download its Actions artifacts to verify the build without changing the update feed or submitting to TestFlight. A manual run with `publish=true` creates the tag when it publishes the GitHub Release and then dispatches TestFlight explicitly.
+
+## Install and update
+
+Install the desktop DMG from the fork's GitHub Release. For the first CLI install on Apple Silicon macOS or Linux, point the installer at the fork:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zeyugao/t3code/main/scripts/install.sh |
+  T3CODE_RELEASE_REPOSITORY=zeyugao/t3code sh
+```
+
+Set `T3CODE_VERSION=0.1.12-build.1` on `sh` to select an exact published build. After installing the fork CLI, use `t3 update` for subsequent releases. The fork's desktop and packaged CLI both update from `zeyugao/t3code`. Do not use `npx t3`, `npm install t3`, or the upstream installer defaults: those install upstream binaries, not Overkite.
+
+A legacy install without a suffix sorts above `-build.N` on the same base (`0.1.12` is newer than `0.1.12-build.1` in SemVer). Use a higher upstream base for a normal automatic upgrade from those installs, or install the new build explicitly if staying on the same base.
+
+## Deployment configuration
+
+- **Desktop and CLI:** The GitHub `desktop-release` environment allows `main` for manual builds and version tags for releases. Set `CLERK_PUBLISHABLE_KEY` and `CLERK_CLI_OAUTH_CLIENT_ID`. The macOS bundle ID is `me.elsanna.t3code.desktop`; sign with a Developer ID Application certificate and its matching Associated Domains profile. Use signing secrets `CSC_LINK` (base64 PKCS#12), `CSC_KEY_PASSWORD`, `MACOS_PROVISIONING_PROFILE` (base64), and `APPLE_NOTARY_PRIVATE_KEY` (raw key), and vars `APPLE_NOTARY_KEY_ID` and `APPLE_NOTARY_ISSUER_ID`.
+- **TestFlight:** The GitHub `testflight` environment allows version tags. See [Overkite Code TestFlight](../../apps/mobile/README.md#overkite-code-testflight) for EAS project and App Store Connect signing and submission settings.
+- **Relay:** [Deploy Overkite Relay](../../.github/workflows/overkite-relay.yml) is a separate manual workflow on `main`. It applies [the fork's Postgres migrations](../../infra/relay/README.md#existing-postgres), deploys the production Worker to `t3-relay.elsanna.me`, and checks `/health`. Client release tags do not deploy the relay or the hosted website.
