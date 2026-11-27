@@ -13948,5 +13948,20 @@
   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "7b4c5b2f6a7cacd3": "Le fil a changé. Sélectionnez un message pour revenir en arrière à nouveau.",
+  "b4166372ce095fd6": "Délai dépassé en attendant le retour en arrière du fil.",
+  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
+  "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
+  "df8851caf9987a0c": "Impossible de revenir en arrière dans la conversation",
+  "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
+  "e76beb2588dc1109": ["Aucun instantané antérieur pour : ", ["repositories"]],
+  "610f839389fc092f": "Modifier à partir d’ici ?",
+  "1d06c93ac16ae779": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie.",
+  "75beb0745e8088e9": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie. Restaurer les fichiers annule aussi vos propres modifications.",
+  "50929c5aabf537e6": "Revenir en arrière et garder les modifications",
+  "0548d03c9b20dae3": "Restaurer aussi les dépôts",
+  "578c5e17788600b9": "Restaurer aussi les fichiers",
+  "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
+  "6e597eeb80483dda": "Modifier à partir d’ici"
 }

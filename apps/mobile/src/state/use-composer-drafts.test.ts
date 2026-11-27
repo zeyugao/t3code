@@ -177,7 +177,7 @@ vi.mock("../features/sharing/incoming-share-storage", () => ({
 }));
 
 import type { DraftComposerAttachment } from "../lib/composerImages";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { appAtomRegistry } from "./atom-registry";
 import { moveQuestionAttachmentsToThread } from "./question-attachment-preparation";
 import { threadOutboxManager } from "./thread-outbox";
@@ -202,6 +202,7 @@ import {
   findNewTaskDraftKeys,
   flushComposerDrafts,
   getComposerDraftSnapshot,
+  mergeComposerDraftContent,
   mergeComposerDraftContentState,
   migrateLegacyNewTaskDraft,
   modelOptionMemoryAtom,
@@ -218,6 +219,8 @@ import {
   setComposerDraftAttachmentUpload,
   waitForComposerDraftsLoaded,
   stickyComposerModelSelectionAtom,
+  restoreComposerDraftSnapshotState,
+  undoComposerDraftMerge,
   undoComposerDraftMergeState,
   updateComposerDraftSettings,
 } from "./use-composer-drafts";
@@ -1663,6 +1666,133 @@ describe("mobile composer drafts", () => {
 
     expect(merged.context?.records).toHaveLength(1);
     expect(composerContextSendBlockReason(merged.context)).toBeNull();
+  });
+
+  it("preserves existing images when shared content exceeds the draft attachment limit", () => {
+    const draftKey = "new-task:environment-1:project-1";
+    const image = (id: string) => ({
+      id,
+      type: "image" as const,
+      name: `${id}.png`,
+      mimeType: "image/png",
+      sizeBytes: 3,
+      dataUrl: "data:image/png;base64,YWJj",
+      previewUri: "data:image/png;base64,YWJj",
+    });
+    const existingImage = image("existing");
+    const sharedImages = Array.from({ length: 100 }, (_, index) => image(`shared-${index}`));
+
+    const merged = mergeComposerDraftContentState(
+      { [draftKey]: { text: "", attachments: [existingImage] } },
+      draftKey,
+      { text: "", attachments: sharedImages },
+    );
+
+    expect(merged[draftKey]?.attachments).toHaveLength(100);
+    expect(merged[draftKey]?.attachments[0]).toEqual(existingImage);
+    expect(merged[draftKey]?.attachments.at(-1)?.id).toBe("shared-98");
+
+    const rewound = mergeComposerDraftContentState(
+      merged,
+      draftKey,
+      { text: "Restore this message", attachments: [sharedImages[99]!] },
+      { restoreAttachments: true },
+    );
+    expect(rewound[draftKey]?.attachments).toEqual([
+      ...merged[draftKey]!.attachments,
+      sharedImages[99],
+    ]);
+  });
+
+  it("does not duplicate the restored prompt or generated file chip on a rewind retry", () => {
+    const key = "environment:thread";
+    const restored = {
+      text: "Restore this prompt",
+      attachments: [
+        {
+          id: "rewind-file",
+          type: "file" as const,
+          name: "notes.txt",
+          mimeType: "text/plain",
+          sizeBytes: 10,
+          fileUri: "file:///documents/notes.txt",
+        },
+      ],
+    };
+    const previous = { [key]: { text: "Existing draft", attachments: [] } };
+    const once = mergeComposerDraftContentState(previous, key, restored, {
+      restoreAttachments: true,
+    });
+    expect(collectComposerContextReferences(once[key]!.text)).toHaveLength(1);
+    expect(
+      mergeComposerDraftContentState(once, key, restored, { restoreAttachments: true }),
+    ).toEqual(once);
+    const withNote = { [key]: { ...once[key]!, text: once[key]!.text + "My note" } };
+    expect(
+      mergeComposerDraftContentState(withNote, key, restored, { restoreAttachments: true }),
+    ).toEqual(withNote);
+  });
+
+  it("restores a text-only prompt even when it prefixes the current draft", () => {
+    const key = "environment:thread";
+    const draft = { [key]: { text: "Review later", attachments: [] } };
+    const result = mergeComposerDraftContentState(
+      draft,
+      key,
+      { text: "Review", attachments: [] },
+      { restoreAttachments: true },
+    );
+    expect(result[key]?.text).toBe("Review later\n\nReview");
+  });
+
+  it("undoes the published rewind merge against the hydrated draft and disk", async () => {
+    const key = "environment:thread";
+    composerDraftFileMocks.setDocument({
+      schemaVersion: 1,
+      drafts: { [key]: { text: "Existing draft", attachments: [] } },
+    });
+    await waitForComposerDraftsLoaded();
+    let undo: (() => Promise<void>) | undefined;
+    await mergeComposerDraftContent(
+      key,
+      { text: "Restore this prompt", attachments: [] },
+      {
+        restoreAttachments: true,
+        onPublished(before, after) {
+          undo = () => undoComposerDraftMerge(key, before, after);
+        },
+      },
+    );
+    expect(getComposerDraftSnapshot(key).text).toBe("Existing draft\n\nRestore this prompt");
+    await undo!();
+    expect(getComposerDraftSnapshot(key).text).toBe("Existing draft");
+    expect(JSON.parse(composerDraftFileMocks.getDocument()).drafts[key].text).toBe(
+      "Existing draft",
+    );
+  });
+
+  it("restores the exact draft captured before an interrupted share import", () => {
+    const draftKey = "new-task:environment-1:project-1";
+    const beforeImport: ComposerDraft = {
+      text: "Existing context",
+      attachments: [],
+      runtimeMode: "approval-required",
+    };
+    const imported: ComposerDraft = {
+      ...beforeImport,
+      text: "Existing context\n\nShared note",
+      importedShareIds: ["share-1"],
+    };
+
+    expect(
+      restoreComposerDraftSnapshotState({ [draftKey]: imported }, draftKey, beforeImport),
+    ).toEqual({ [draftKey]: beforeImport });
+    expect(
+      restoreComposerDraftSnapshotState({ [draftKey]: imported }, draftKey, {
+        text: "",
+        attachments: [],
+      }),
+    ).toEqual({});
   });
 
   it("removes only drafts owned by the selected environment", () => {

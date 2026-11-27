@@ -3,7 +3,6 @@ import { msg, plural, part } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import {
   type AssetResource,
-  type OrchestrationV2Checkpoint,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2ProjectedTurnItem,
@@ -31,7 +30,10 @@ import {
   contextCompactionLabel,
   workEntryIndicatesToolFailure,
 } from "@t3tools/client-runtime/work-log/presentation";
-import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
+import {
+  isRewindableCheckpoint,
+  type ThreadCheckpointSummary,
+} from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type {
   ThreadPendingApproval,
@@ -1202,12 +1204,6 @@ export function deriveRevertTurnCountByUserMessageId(input: {
     if (target !== undefined) byUserMessageId.set(message.id, target);
   }
   return byUserMessageId;
-}
-
-// A missing or failed snapshot (no git, a side chat, a capture error) still pins a
-// conversation position; only restoring files needs a ready one.
-function isRewindableCheckpoint(checkpoint: Pick<OrchestrationV2Checkpoint, "status">) {
-  return checkpoint.status !== "stale";
 }
 
 export function derivePhase(runtime: ThreadStructureRuntime | null): SessionPhase {

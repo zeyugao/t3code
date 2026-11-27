@@ -14990,5 +14990,20 @@
   "ee904ce2d9eb12e8": "Nie udało się wczytać tego obrazu.",
   "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "7b4c5b2f6a7cacd3": "Wątek się zmienił. Ponownie wybierz wiadomość, do której chcesz się cofnąć.",
+  "b4166372ce095fd6": "Upłynął limit czasu oczekiwania na cofnięcie wątku.",
+  "980cff31e6185c9d": "Zwolnij miejsce na załączniki tej wiadomości w edytorze przed cofnięciem.",
+  "c7b7ceb884664b8e": "Ta wiadomość zawiera załącznik, którego nie można przywrócić.",
+  "df8851caf9987a0c": "Nie udało się cofnąć rozmowy",
+  "102105bfd68eab6e": "Nie udało się przywrócić niektórych repozytoriów",
+  "e76beb2588dc1109": ["Brak wcześniejszej migawki dla: ", ["repositories"]],
+  "610f839389fc092f": "Edytować od tego miejsca?",
+  "1d06c93ac16ae779": "Spowoduje to usunięcie tej wiadomości i wszystkich kolejnych. Treść wiadomości i załączniki wrócą do edytora.",
+  "75beb0745e8088e9": "Spowoduje to usunięcie tej wiadomości i wszystkich kolejnych. Przywrócenie plików cofnie także Twoje zmiany.",
+  "50929c5aabf537e6": "Cofnij i zachowaj zmiany",
+  "0548d03c9b20dae3": "Przywróć także repozytoria",
+  "578c5e17788600b9": "Przywróć także pliki",
+  "0d6d366bbbfd7ebe": "Cofanie rozmowy",
+  "6e597eeb80483dda": "Edytuj od tego miejsca"
 }

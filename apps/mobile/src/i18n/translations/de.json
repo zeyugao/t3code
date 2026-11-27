@@ -13941,5 +13941,20 @@
   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+  "7b4c5b2f6a7cacd3": "Der Thread hat sich geändert. Wähle eine Nachricht, um erneut zurückzuspulen.",
+  "b4166372ce095fd6": "Zeitüberschreitung beim Warten auf das Zurückspulen des Threads.",
+  "980cff31e6185c9d": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
+  "c7b7ceb884664b8e": "Diese Nachricht hat einen Anhang, der nicht wiederhergestellt werden kann.",
+  "df8851caf9987a0c": "Unterhaltung konnte nicht zurückgesetzt werden",
+  "102105bfd68eab6e": "Einige Repositorys wurden nicht zurückgespult",
+  "e76beb2588dc1109": ["Kein früherer Snapshot für: ", ["repositories"]],
+  "610f839389fc092f": "Ab hier bearbeiten?",
+  "1d06c93ac16ae779": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld.",
+  "75beb0745e8088e9": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld. Das Wiederherstellen der Dateien macht auch deine eigenen Änderungen rückgängig.",
+  "50929c5aabf537e6": "Zurücksetzen und Änderungen behalten",
+  "0548d03c9b20dae3": "Auch Repositories zurücksetzen",
+  "578c5e17788600b9": "Auch Dateien zurücksetzen",
+  "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
+  "6e597eeb80483dda": "Ab hier bearbeiten"
 }

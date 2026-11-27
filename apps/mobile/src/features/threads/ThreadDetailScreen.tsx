@@ -1,5 +1,7 @@
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { deriveThreadRewindTargets } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
@@ -166,6 +168,10 @@ import {
   type LayoutVariant,
 } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
+import { filesystemEnvironment } from "../../state/filesystem";
+import { useEnvironmentQuery } from "../../state/query";
+import { rewindThreadMessage, rewindingThreadAtom } from "../../state/rewind-thread-message";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
@@ -199,6 +205,7 @@ import type {
   PendingUserInput,
   ThreadFeedEntry,
   ThreadFeedLatestRun,
+  ThreadFeedMessage,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { threadFeedEntryMatchesSource } from "@t3tools/client-runtime/work-log/thread-feed";
 import { PendingApprovalCard } from "./PendingApprovalCard";
@@ -1404,6 +1411,110 @@ function ThreadDetailBody(
       : [];
   })();
 
+  const rewindProjection = useQuietThreadStructure(props.selectedThreadDetailRef)?.projection;
+  const rewindProvider = props.serverConfig?.providers.find(
+    (provider) => provider.instanceId === rewindProjection?.thread.modelSelection.instanceId,
+  );
+  const rewinding = useAtomValue(rewindingThreadAtom(selectedThreadKey));
+  const rewindTargets =
+    !rewinding &&
+    props.canOperateThread &&
+    props.connectionStateLabel === "connected" &&
+    contentPresentationKind === "ready" &&
+    !props.draftMode &&
+    !isProviderSubagent &&
+    !composerSlotHidden &&
+    !props.activeThreadBusy &&
+    !props.runlessWorkActive &&
+    props.queuedRunEdit === null &&
+    props.selectedThreadQueueCount === 0 &&
+    props.queuedMessages.length === 0 &&
+    rewindProvider &&
+    rewindProvider.supportsConversationRollback !== false &&
+    rewindProjection
+      ? deriveThreadRewindTargets(rewindProjection, props.historyControls?.hasMoreHistory ?? false)
+      : null;
+  const rewindWorktree = rewindProjection?.thread.worktreePath ?? null;
+  const rewindTaskFolder = useEnvironmentQuery(
+    rewindWorktree !== null &&
+      rewindTargets &&
+      [...rewindTargets.byMessageId.values()].some((checkpoint) => checkpoint.status === "missing")
+      ? filesystemEnvironment.taskFolder({
+          environmentId: props.environmentId,
+          input: { worktreePath: rewindWorktree },
+        })
+      : null,
+  );
+  const handleRewindMessage = (message: ThreadFeedMessage) => {
+    const threadRef = props.selectedThreadDetailRef;
+    if (!threadRef || !rewindTargets || !rewindProjection) return;
+    const scope = threadScope.current.signal;
+    const fileRestore =
+      rewindWorktree === null
+        ? null
+        : rewindFileRestore({
+            projection: rewindProjection,
+            checkpoint: rewindTargets.byMessageId.get(message.id),
+            taskFolder: rewindTaskFolder.data?.taskFolder,
+          });
+    const rewind = async (restoreFiles: boolean) => {
+      const result = await settlePromise(() =>
+        rewindThreadMessage({
+          threadRef,
+          message,
+          expected: rewindTargets,
+          restoreFiles,
+          signal: scope,
+        }),
+      );
+      if (scope.aborted) return;
+      if (AsyncResult.isFailure(result)) {
+        Dialog.alert(
+          gt("Could not rewind conversation"),
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt("Please try again."),
+        );
+        return;
+      }
+      if (result.value === null) return;
+      if (result.value.length > 0) {
+        Dialog.alert(
+          gt("Some repositories were not rewound"),
+          gt("No earlier snapshot was available for: {repositories}", {
+            repositories: result.value.join(", "),
+          }),
+        );
+      } else {
+        composerEditorRef.current?.focus();
+      }
+    };
+    Dialog.alert(
+      gt("Edit from here?"),
+      fileRestore === null
+        ? gt(
+            "This removes this message and everything after it. Your prompt and attachments return to the composer.",
+          )
+        : gt(
+            "This removes this message and everything after it. Your prompt and attachments return to the composer. Restoring files also undoes your own edits.",
+          ),
+      [
+        { text: gt("Cancel"), style: "cancel" },
+        { text: gt("Revert and keep changes"), onPress: () => void rewind(false) },
+        ...(fileRestore === null
+          ? []
+          : [
+              {
+                text:
+                  fileRestore === "repositories"
+                    ? gt("Revert repositories too")
+                    : gt("Revert files too"),
+                style: "destructive" as const,
+                onPress: () => void rewind(true),
+              },
+            ]),
+      ],
+    );
+  };
+
   const currentPendingApprovals = () =>
     props.selectedThreadDetailRef === null
       ? []
@@ -1415,6 +1526,7 @@ function ThreadDetailBody(
     stillSendable?: () => boolean,
   ) => {
     const scope = threadScope.current.signal;
+    if (appAtomRegistry.get(rewindingThreadAtom(selectedThreadKey))) return null;
     const targetThreadKey = selectedThreadKey;
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
@@ -1715,6 +1827,11 @@ function ThreadDetailBody(
                       isProviderSubagent || pendingMessageEditBlocked
                         ? null
                         : handleEditPendingMessage
+                    }
+                    rewind={
+                      rewindTargets
+                        ? { targets: rewindTargets.byMessageId, onEdit: handleRewindMessage }
+                        : null
                     }
                     contentPresentation={props.contentPresentation}
                     threadTitle={props.selectedThread.title}
@@ -2154,6 +2271,8 @@ function ThreadDetailBody(
                               : props.creationState?.kind === "preparing" &&
                                   !props.creationState.serverOwned
                                 ? gt`Starting the task…`
+                                : rewinding
+                                  ? gt`Rewinding conversation`
                                 : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}

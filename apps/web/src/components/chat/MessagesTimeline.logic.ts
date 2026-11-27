@@ -1795,6 +1795,7 @@ export function deriveMessagesTimelineRows(
     threadStartCheckpointAvailable?: boolean;
     historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
     availableRevertTurnCounts?: ReadonlyMap<RunId | null, number> | undefined;
+    rewindTurnCountsByMessageId?: ReadonlyMap<MessageId, number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
     revealedMessageId?: MessageId | null;
@@ -1817,14 +1818,15 @@ export function deriveMessagesTimelineRows(
   };
   const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
   const revertTurnCountByUserMessageId = input.supportsConversationRollback
-    ? deriveRevertTurnCountByUserMessageId({
+    ? (input.rewindTurnCountsByMessageId ??
+      deriveRevertTurnCountByUserMessageId({
         timelineEntries: input.timelineEntries,
         checkpoints: input.turnDiffSummaries,
         historyGaps: input.historyGaps,
         threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
         unsettledRunId,
         availableRevertTurnCounts: input.availableRevertTurnCounts,
-      })
+      }))
     : new Map<MessageId, number>();
   const nextRows: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
@@ -2548,7 +2550,10 @@ export function deriveMessagesTimelineRows(
       showAssistantCopyButton: showAssistantMeta,
       assistantCopyStreaming: timelineEntry.message.streaming || assistantResponseStillInProgress,
       revertTurnCount:
-        timelineEntry.message.role === "user"
+        timelineEntry.message.role === "user" &&
+        timelineEntry.projectedItem?.visibility !== "inherited" &&
+        (timelineEntry.message.inputIntent === "turn_start" ||
+          timelineEntry.message.inputIntent === "queued_turn")
           ? revertTurnCountByUserMessageId.get(timelineEntry.message.id)
           : undefined,
     });
@@ -2813,6 +2818,7 @@ function replaceStreamingMessageRows(
     expandedWorkGroupIds: previousExpandedGroups,
     pendingApprovalRequestIds: previousPendingApprovalRequestIds,
     availableRevertTurnCounts: previousAvailableRevertTurnCounts,
+    rewindTurnCountsByMessageId: previousRewindTurnCountsByMessageId,
     ...previousContext
   } = previous.input;
   const {
@@ -2824,6 +2830,7 @@ function replaceStreamingMessageRows(
     expandedWorkGroupIds,
     pendingApprovalRequestIds,
     availableRevertTurnCounts,
+    rewindTurnCountsByMessageId,
     ...context
   } = input;
   // Shell/checkpoint selectors rebuild summaries per event; compare contents.
@@ -2836,6 +2843,7 @@ function replaceStreamingMessageRows(
     !shallow(previousExpandedGroups, expandedWorkGroupIds) ||
     !shallow(previousPendingApprovalRequestIds, pendingApprovalRequestIds) ||
     !shallow(previousAvailableRevertTurnCounts, availableRevertTurnCounts) ||
+    !shallow(previousRewindTurnCountsByMessageId, rewindTurnCountsByMessageId) ||
     !sameCheckpointSummaries(previousCheckpoints, turnDiffSummaries)
   ) {
     return null;

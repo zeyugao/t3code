@@ -281,6 +281,7 @@ import {
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
   type WorkRowCopyRequest,
+  type ThreadFeedMessage,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -448,6 +449,10 @@ export interface ThreadFeedProps {
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
+  readonly rewind?: {
+    readonly targets: Pick<ReadonlyMap<MessageId, unknown>, "has">;
+    readonly onEdit: (message: ThreadFeedMessage) => void;
+  } | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
@@ -2103,6 +2108,7 @@ function renderFeedEntry(
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
+    | "rewind"
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
@@ -2793,6 +2799,22 @@ function renderFeedEntry(
                       props.onEditPendingMessage(entry.pendingMessage);
                     }
                   }}
+                >
+                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+                </Pressable>
+              ) : null}
+              {props.rewind &&
+              message.visibility === "local" &&
+              (message.inputIntent === "turn_start" || message.inputIntent === "queued_turn") &&
+              props.rewind.targets.has(message.id) ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Edit from here"))}
+                  className={cn(
+                    "items-center justify-center",
+                    Platform.OS === "ios" ? "size-7" : "size-[44px]",
+                  )}
+                  onPress={() => props.rewind?.onEdit(message)}
                 >
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
@@ -4031,6 +4053,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     disclosureLayout,
     reduceMotion,
     onCiteAssistantText: props.onCiteAssistantText,
+    rewind: props.rewind,
     formatMessageTime,
     worktreeSetup: props.worktreeSetup,
     preparingWorktree: props.preparingWorktree,
@@ -4872,6 +4895,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            rewind: props.rewind,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,

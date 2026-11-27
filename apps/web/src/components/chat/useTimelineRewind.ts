@@ -48,6 +48,7 @@ interface TimelineRewindInput {
   readonly isSendBusy: boolean;
   readonly isRevertingCheckpoint: boolean;
   readonly supportsConversationRollback: boolean;
+  readonly rewindTurnCountsByMessageId?: ReadonlyMap<MessageId, number> | undefined;
   readonly activeEnvironmentUnavailable: boolean;
   readonly activeEnvironmentUnavailableLabel: string | null;
   readonly promptRef: { current: string };
@@ -73,6 +74,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     isSendBusy,
     isRevertingCheckpoint,
     supportsConversationRollback,
+    rewindTurnCountsByMessageId,
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableLabel,
     promptRef,
@@ -134,6 +136,16 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       setThreadError(
         activeThread.id,
         m(msg("Interrupt the current turn before reverting checkpoints.")),
+      );
+      return;
+    }
+    if (
+      rewindTurnCountsByMessageId !== undefined &&
+      rewindTurnCountsByMessageId.get(messageId) !== turnCount
+    ) {
+      setThreadError(
+        activeThread.id,
+        m(msg("The thread has changed. Select a message to rewind again.")),
       );
       return;
     }

@@ -898,6 +898,8 @@ export const OrchestrationV2Run = Schema.Struct({
   id: RunId,
   threadId: ThreadId,
   ordinal: PositiveInt,
+  // A bounded snapshot can omit earlier run records; null proves there is no predecessor.
+  rewindPredecessorOrdinal: Schema.optional(Schema.NullOr(PositiveInt)),
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
   providerThreadId: Schema.NullOr(ProviderThreadId),
@@ -1742,8 +1744,10 @@ export function isIntermediateCheckpointBaseline(
 }
 
 export function findProviderHandoffAtRewindBoundary(
-  providerThread: OrchestrationV2ProviderThread,
-  predecessor: OrchestrationV2Run | undefined,
+  providerThread: Pick<OrchestrationV2ProviderThread, "id" | "firstRunOrdinal">,
+  predecessor:
+    | Pick<OrchestrationV2Run, "ordinal" | "status" | "checkpointId" | "providerThreadId">
+    | undefined,
   handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
 ): OrchestrationV2ContextHandoff | undefined {
   if (

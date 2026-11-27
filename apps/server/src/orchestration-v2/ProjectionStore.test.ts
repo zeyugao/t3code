@@ -5727,6 +5727,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const interruptSnapshot = yield* projectionStore.getThreadSnapshotWindow(threadId, {
         rowLimit: sqlPageLimit,
       });
+      assert.strictEqual(
+        interruptSnapshot.projection.runs.find((run) => run.id === interruptRunId)
+          ?.rewindPredecessorOrdinal,
+        1000,
+      );
       assert.isTrue(
         interruptSnapshot.projection.turnItems.some((item) => item.id === interruptRequestId),
       );

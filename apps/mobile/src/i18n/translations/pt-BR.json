@@ -13891,5 +13891,20 @@
   "ee904ce2d9eb12e8": "Não foi possível carregar esta imagem.",
   "3b4425712658dc07": "Permita que o T3 Code adicione fotos nos Ajustes.",
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+  "7b4c5b2f6a7cacd3": "A thread mudou. Selecione uma mensagem para voltar novamente.",
+  "b4166372ce095fd6": "Tempo esgotado ao aguardar a thread voltar.",
+  "980cff31e6185c9d": "Abra espaço para os anexos desta mensagem no editor de mensagens antes de voltar.",
+  "c7b7ceb884664b8e": "Esta mensagem tem um anexo que não pode ser restaurado.",
+  "df8851caf9987a0c": "Não foi possível voltar na conversa",
+  "102105bfd68eab6e": "Alguns repositórios não foram revertidos",
+  "e76beb2588dc1109": ["Não há um snapshot anterior para: ", ["repositories"]],
+  "610f839389fc092f": "Editar a partir daqui?",
+  "1d06c93ac16ae779": "Esta mensagem e todas as seguintes serão removidas. O texto e os anexos voltam para o campo de edição.",
+  "75beb0745e8088e9": "Esta mensagem e todas as seguintes serão removidas. O texto e os anexos voltam para o campo de edição. Restaurar os arquivos também desfaz suas edições.",
+  "50929c5aabf537e6": "Voltar e manter as alterações",
+  "0548d03c9b20dae3": "Restaurar também os repositórios",
+  "578c5e17788600b9": "Restaurar também os arquivos",
+  "0d6d366bbbfd7ebe": "Voltando a conversa",
+  "6e597eeb80483dda": "Editar a partir daqui"
 }

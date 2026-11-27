@@ -1852,6 +1852,20 @@ function mergeComposerDraftText(existing: string, incoming: string): string {
   return `${existing}\n\n${incoming}`;
 }
 
+function containsRestoredPrompt(text: string, incoming: string): boolean {
+  const prompt = incoming.trimEnd();
+  if (prompt.length === 0) return true;
+  for (let start = text.indexOf(prompt); start >= 0; start = text.indexOf(prompt, start + 1)) {
+    const end = start + prompt.length;
+    if (
+      (start === 0 || text.slice(start - 2, start) === "\n\n") &&
+      (end === text.length || /\s/.test(text[end]!))
+    )
+      return true;
+  }
+  return false;
+}
+
 function mergeReferencedComposerContext(
   text: string,
   first?: OrchestrationMessageContext,
@@ -1867,6 +1881,7 @@ export function mergeComposerDraftContentState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
   content: ComposerDraftContent,
+  options?: { readonly restoreAttachments?: boolean },
 ): Record<string, ComposerDraft> {
   const existing = normalizeDraft(current[draftKey]);
   if (content.sourceShareId && existing.importedShareIds?.includes(content.sourceShareId)) {
@@ -1880,12 +1895,22 @@ export function mergeComposerDraftContentState(
     attachmentIds.add(attachment.id);
     return true;
   });
-  const attachments = [...existing.attachments, ...incomingAttachments].slice(
-    0,
-    PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  );
-  const text = mergeComposerDraftText(existing.text, content.text);
-  const context = mergeReferencedComposerContext(text, existing.context, content.context);
+  const mergedAttachments = [...existing.attachments, ...incomingAttachments];
+  // A rewind may remove the server copies; the draft must keep every restored file.
+  const attachments = options?.restoreAttachments
+    ? mergedAttachments
+    : mergedAttachments.slice(0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS);
+  // Build the complete restored prompt before merging, so retrying also deduplicates its file chips.
+  const restored = options?.restoreAttachments
+    ? restoreMissingComposerFileReferences(content)
+    : content;
+  const text =
+    options?.restoreAttachments &&
+    containsRestoredPrompt(existing.text, restored.text) &&
+    referencedComposerContext(restored.text, restored.context) !== undefined
+      ? existing.text
+      : mergeComposerDraftText(existing.text, restored.text);
+  const context = mergeReferencedComposerContext(text, existing.context, restored.context);
   const importedShareIds = content.sourceShareId
     ? [...(existing.importedShareIds ?? []), content.sourceShareId]
     : existing.importedShareIds;
@@ -1920,6 +1945,10 @@ export function mergeComposerDraftContentState(
 export async function mergeComposerDraftContent(
   draftKey: string,
   content: ComposerDraftContent,
+  options?: {
+    readonly restoreAttachments?: boolean;
+    readonly onPublished?: (before: ComposerDraft, after: ComposerDraft) => void;
+  },
 ): Promise<{ readonly skippedAttachmentCount: number }> {
   ensureComposerDraftsLoaded();
   if (loadPromise !== null) {
@@ -1930,13 +1959,11 @@ export async function mergeComposerDraftContent(
     persistTimer = null;
   }
   const current = appAtomRegistry.get(composerDraftsAtom);
-  const next = mergeComposerDraftContentState(current, draftKey, content);
-  const currentAttachmentIds = new Set(
-    normalizeDraft(current[draftKey]).attachments.map((attachment) => attachment.id),
-  );
-  const nextAttachmentIds = new Set(
-    normalizeDraft(next[draftKey]).attachments.map((attachment) => attachment.id),
-  );
+  const next = mergeComposerDraftContentState(current, draftKey, content, options);
+  const before = normalizeDraft(current[draftKey]);
+  const after = normalizeDraft(next[draftKey]);
+  const currentAttachmentIds = new Set(before.attachments.map((attachment) => attachment.id));
+  const nextAttachmentIds = new Set(after.attachments.map((attachment) => attachment.id));
   const skippedAttachmentCount = content.attachments.filter(
     (attachment) =>
       !currentAttachmentIds.has(attachment.id) && !nextAttachmentIds.has(attachment.id),
@@ -1944,6 +1971,7 @@ export async function mergeComposerDraftContent(
   // Publish content and receipt before awaiting disk; concurrent typing then preserves the receipt in later serialized writes.
   if (next !== current) {
     appAtomRegistry.set(composerDraftsAtom, next);
+    options?.onPublished?.(before, after);
   }
   await persistenceQueue.run(() =>
     writePersistedComposerState(next, appAtomRegistry.get(stickyComposerModelSelectionAtom)),

@@ -11,7 +11,6 @@ import {
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import {
   planComposerTurn,
-  deriveAvailableRevertTurnCounts,
   deriveThreadPendingBackgroundTasks,
   snapshotComposerSend,
 } from "./ChatView.logic";
@@ -726,6 +725,7 @@ describe("deriveAvailableRevertTurnCounts", () => {
       id: RunId.make(`run-${ordinal}`),
       ordinal,
       activeAttemptId: `attempt-${ordinal}`,
+      status: "completed",
     });
     const turn = (ordinal: number, attempt: number, threadId: ProviderThreadId) => ({
       id: `turn-${attempt}-${ordinal}`,
