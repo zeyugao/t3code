@@ -2,6 +2,7 @@ import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { deriveThreadRewindTargets } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import { resolveResponseSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
@@ -154,12 +155,21 @@ import {
   captureComposerDraftInsertion,
   getComposerDraftSnapshot,
   setFreshSessionPending,
+  insertComposerDraftContext,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
 import { assistantCitationDraftWithinLimit } from "../../lib/composerContext";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import {
+  assistantMessageOpening,
+  serializeAssistantCitation,
+} from "@t3tools/shared/assistantCitations";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+  responseContextRecord,
+} from "@t3tools/shared/composerContextReferences";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
@@ -1668,6 +1678,56 @@ function ThreadDetailBody(
     composerEditorRef.current?.focus();
   };
 
+  const canReplyToResponse = canCiteAssistantText && props.canOperateThread && !rewinding;
+  const handleReplyToResponse = (message: ThreadFeedMessage) => {
+    const draftKey = props.composerDraftKey;
+    const threadRef = props.selectedThreadDetailRef;
+    const itemId = message.projectedItem?.sourceItemId;
+    if (!canReplyToResponse || draftKey === null || threadRef === null || itemId === undefined)
+      return;
+    const opening = assistantMessageOpening(message.text);
+    if (!opening) return;
+    const projection = appAtomRegistry.get(
+      environmentThreadDetails.quietThreadAtom(threadRef),
+    )?.projection;
+    const record = responseContextRecord({
+      citation: { version: 1, ...threadRef, messageId: message.id, ...opening },
+      itemId,
+      subagents: projection
+        ? resolveResponseSubagents(
+            threadRef,
+            projection,
+            itemId,
+            (child) =>
+              appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom(child))?.title,
+          )
+        : [],
+    });
+    const target = captureComposerDraftInsertion(draftKey, { start: 0, end: 0 });
+    if (
+      !collectComposerContextReferences(target.text).some(
+        (ref) => ref.contextId === record.contextId,
+      )
+    ) {
+      const inserted = insertComposerDraftContext(
+        draftKey,
+        {
+          text: formatComposerContextReference(record),
+          context: { version: 1, records: [record] },
+        },
+        target,
+      );
+      if (!inserted) {
+        Dialog.alert(
+          gt("Could not reply to this response"),
+          gt("Remove some context items from the draft and try again."),
+        );
+        return;
+      }
+    }
+    composerEditorRef.current?.focus();
+  };
+
   const handleUseArtifactTemplate = (template: CodexArtifactTemplate) => {
     const draftMessage =
       props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
@@ -1872,6 +1932,7 @@ function ThreadDetailBody(
                         ? props.onAttachPreviewFile
                         : undefined
                     }
+                    onReplyToResponse={canReplyToResponse ? handleReplyToResponse : undefined}
                     onUseArtifactTemplate={handleUseArtifactTemplate}
                   />
                 </McpServerIconsProvider>
