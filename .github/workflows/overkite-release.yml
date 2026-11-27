@@ -1,0 +1,256 @@
+name: Release Overkite Code desktop and CLI
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+-build.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream version with Overkite build number (e.g. 0.1.12-build.1)
+        required: true
+        type: string
+      publish:
+        description: Publish a GitHub Release and send the iOS build to TestFlight
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overkite-release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'zeyugao/t3code' &&
+      ((github.event_name == 'push' && github.event.created) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-build\.[1-9][0-9]*$ ]]; then
+            echo '::error::Use the upstream version with an Overkite build number, such as 0.1.12-build.1.'
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            platform: mac
+            arch: arm64
+            rust: aarch64-apple-darwin
+            monitor: darwin-arm64
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+            rust: x86_64-unknown-linux-gnu
+            monitor: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            rust: aarch64-unknown-linux-gnu
+            monitor: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    environment: desktop-release
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      T3CODE_RELEASE_REPOSITORY: ${{ github.repository }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      T3CODE_DESKTOP_APP_ID: me.elsanna.t3code.desktop
+      T3CODE_DESKTOP_PRODUCT_NAME: Overkite Code
+      T3CODE_RELAY_URL: https://t3-relay.elsanna.me
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+      T3CODE_CLERK_JWT_TEMPLATE: t3-relay
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
+      T3CODE_HOSTED_APP_URL: https://t3.elsanna.me
+      VITE_HOSTED_APP_URL: https://t3.elsanna.me
+      T3CODE_TELEMETRY_CHANNEL: dev
+    steps:
+      - name: Checkout
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - name: Install build dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Install Linux packaging dependencies
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y patchelf
+
+      - name: Build release bundles
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          if [ -z "$T3CODE_CLERK_PUBLISHABLE_KEY" ] || [ -z "$T3CODE_CLERK_CLI_OAUTH_CLIENT_ID" ]; then
+            echo '::error::Configure the fork Clerk publishable key and CLI OAuth client ID.'
+            exit 1
+          fi
+          node scripts/update-release-package-versions.ts "$VERSION"
+          if [ "$PLATFORM" = mac ]; then
+            vp run build:desktop:bundle
+          else
+            vp run --filter t3 build
+          fi
+
+      - name: Build CLI single-executable
+        shell: bash
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build native resource monitor
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust }}
+          PLATFORM_KEY: ${{ matrix.monitor }}
+        run: |
+          rustup target add "$RUST_TARGET"
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$RUST_TARGET"
+          mkdir -p "$RUNNER_TEMP/cli-monitor/$PLATFORM_KEY"
+          cp "native/resource-monitor/target/$RUST_TARGET/release/t3-resource-monitor" \
+            "$RUNNER_TEMP/cli-monitor/$PLATFORM_KEY/t3-resource-monitor"
+
+      - name: Build macOS, sign, and notarize
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          MACOS_PROVISIONING_PROFILE: ${{ secrets.MACOS_PROVISIONING_PROFILE }}
+          APPLE_NOTARY_PRIVATE_KEY: ${{ secrets.APPLE_NOTARY_PRIVATE_KEY }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
+          T3CODE_APPLE_TEAM_ID: ZB269V8J92
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+        run: |
+          set -euo pipefail
+          for name in CSC_LINK CSC_KEY_PASSWORD MACOS_PROVISIONING_PROFILE APPLE_NOTARY_PRIVATE_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then echo "::error::Missing desktop-release configuration: $name"; exit 1; fi
+          done
+          umask 077
+          keys=$(mktemp -d "$RUNNER_TEMP/overkite-sign.XXXXXXXX")
+          keychain="$keys/signing.keychain-db"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || :; rm -rf "$keys"' EXIT
+          printf '%s' "$CSC_LINK" | base64 -D > "$keys/certificate.p12"
+          printf '%s' "$MACOS_PROVISIONING_PROFILE" | base64 -D > "$keys/overkite.provisionprofile"
+          printf '%s' "$APPLE_NOTARY_PRIVATE_KEY" > "$keys/AuthKey.p8"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security import "$keys/certificate.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ { print $2; exit }')
+          test -n "$identity"
+          export T3CODE_CLI_MAC_SIGN_IDENTITY="$identity"
+          export APPLE_API_KEY="$keys/AuthKey.p8"
+          export T3CODE_MACOS_PROVISIONING_PROFILE="$keys/overkite.provisionprofile"
+          unset APPLE_NOTARY_PRIVATE_KEY MACOS_PROVISIONING_PROFILE
+          node scripts/build-cli-archive.ts --platform mac --arch arm64 --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-monitor" --output-dir artifacts \
+            --notary-submission-file "$keys/cli-notarization"
+          vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 --build-version "$VERSION" \
+            --output-dir artifacts --skip-build --signed
+          node scripts/build-cli-archive.ts await-notarization --submission-file "$keys/cli-notarization"
+
+      - name: Build Linux CLI
+        if: matrix.platform == 'linux'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          node scripts/build-cli-archive.ts --platform linux --arch "$ARCH" --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-monitor" --output-dir artifacts
+
+      - name: Smoke-test CLI archive
+        run: node scripts/smoke-cli-archive.ts --archive artifacts/t3-*.tar.gz --expect-version "$VERSION"
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overkite-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            artifacts/*.dmg
+            artifacts/*.zip
+            artifacts/*.blockmap
+            artifacts/*.tar.gz
+            artifacts/latest-mac.yml
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [prepare, build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: overkite-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd artifacts
+          tag="v$VERSION"
+          test -s latest-mac.yml
+          for target in darwin-arm64 linux-x64 linux-arm64; do test -s "t3-$VERSION-$target.tar.gz"; done
+          sha256sum t3-*.tar.gz > SHA256SUMS
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null); then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag already points to a different commit."
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::error::Could not resolve the pushed tag $tag."
+            exit 1
+          fi
+          tag_args=(--target "$GITHUB_SHA")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag_args=(--verify-tag)
+          fi
+          gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" --title "Overkite Code $VERSION" --generate-notes --latest
+
+      - name: Submit a manually published tag to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # Tags created with GITHUB_TOKEN do not start push workflows.
+          gh workflow run overkite-testflight.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
