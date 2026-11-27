@@ -22,9 +22,9 @@ repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 
 ## Overkite Code TestFlight
 
-The fork's **Overkite Code TestFlight** workflow builds the published `v*` GitHub Release tag
-(non-prerelease) and submits it to `Internal Testers`. Run it manually from `main` for the first
-upload or a retry. It does not publish an App Store release or an OTA update.
+The [Overkite release workflow](../../docs/operations/overkite-release.md) dispatches TestFlight
+at the desktop/CLI release tag. For an iOS-only retry, dispatch **Overkite Code TestFlight** at
+that tag. It submits to **Internal Testers** without publishing an App Store release or OTA update.
 
 Use an Expo project with slug `overkite-code`. Set `OVERKITE_EXPO_OWNER` and
 `OVERKITE_EXPO_PROJECT_ID` in the GitHub `testflight` environment and in that project's EAS
