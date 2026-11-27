@@ -82,6 +82,8 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
 
+Use **Reply to this response** (the curved arrow) below a reply to reference it in your next message without changing the conversation history.
+
 ## Recall a sent prompt
 
 Press `ArrowUp` in an empty composer to cycle backward through earlier prompts in the thread, and `ArrowDown` to move forward. Only prompt text is restored (not attachments or context chips). Editing a recalled prompt turns it into a normal draft.

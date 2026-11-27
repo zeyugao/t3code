@@ -425,6 +425,7 @@ export interface ThreadFeedProps {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
+  readonly onReplyToResponse?: (message: ThreadFeedMessage) => void;
 }
 
 const USER_MESSAGE_COPY_MENU_ACTIONS = [
@@ -1973,6 +1974,7 @@ function renderFeedEntry(
     | "environmentId"
     | "onUseArtifactTemplate"
     | "onCiteAssistantText"
+    | "onReplyToResponse"
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
@@ -2741,6 +2743,25 @@ function renderFeedEntry(
                 projectedItem={message.projectedItem}
                 sourceTitle={props.threadTitle}
               />
+            ) : null}
+            {props.onReplyToResponse && message.projectedItem && renderedText.trim() ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={m(msg("Reply to this response"))}
+                className="items-center justify-center"
+                style={{
+                  width: props.replyActionSize.button,
+                  height: props.replyActionSize.button,
+                }}
+                onPress={() => props.onReplyToResponse?.(message)}
+              >
+                <SymbolView
+                  name="arrowshape.turn.up.left"
+                  size={props.replyActionSize.icon}
+                  tintColor={iconSubtleColor}
+                  type="monochrome"
+                />
+              </Pressable>
             ) : null}
             <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
               {timestampLabel}
@@ -3775,6 +3796,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     disclosureLayout,
     reduceMotion,
     onCiteAssistantText: props.onCiteAssistantText,
+    onReplyToResponse: props.onReplyToResponse,
     rewind: props.rewind,
     formatMessageTime,
     worktreeSetup: props.worktreeSetup,
@@ -4263,6 +4285,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             rewind: props.rewind,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
+            onReplyToResponse: props.onReplyToResponse,
             threadId: props.threadId,
             copiedRowId,
             expandedWorkRows,
