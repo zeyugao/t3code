@@ -134,7 +134,11 @@ export const layer = Api.make(
     Effect.orDie,
   ),
   Effect.gen(function* () {
-    const { relayPublicOrigin, stage } = yield* RelayDeploymentConfig;
+    const { relayPublicOrigin, stage, prodTunnelDomain } = yield* RelayDeploymentConfig;
+    const managedEndpointHostnamePrefix = yield* Config.String("RELAY_TUNNEL_HOSTNAME_PREFIX").pipe(
+      Config.withDefault(""),
+      Config.map((value) => value.trim() || undefined),
+    );
     const apnsDeliveryQueue = yield* RelayApnsDeliveryQueue;
     const apnsDeliveryDeadLetterQueue = yield* RelayApnsDeliveryDeadLetterQueue;
     const fcmDeliveryQueue = yield* RelayFcmDeliveryQueue;
@@ -249,8 +253,9 @@ export const layer = Api.make(
         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
         cloudMintPrivateKey: yield* cloudMintPrivateKey,
         cloudMintPublicKey: yield* cloudMintPublicKey,
-        managedEndpointBaseDomain: yield* managedEndpointZoneName,
+        managedEndpointBaseDomain: prodTunnelDomain ?? (yield* managedEndpointZoneName),
         managedEndpointNamespace: stage,
+        managedEndpointHostnamePrefix,
         managedEndpointCleanupMode,
         legacyManagedEndpointCleanupMode,
         ...(legacyTunnelGraceMinutes === undefined ? {} : { legacyTunnelGraceMinutes }),
