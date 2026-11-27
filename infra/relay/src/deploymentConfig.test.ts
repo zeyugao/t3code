@@ -5,6 +5,7 @@ import {
   isManagedEndpointHostname,
   relayOwnsManagedEndpointZone,
   RELAY_WORKER_OBSERVABILITY,
+  resolveProdTunnelDomain,
 } from "./deploymentConfig.ts";
 
 describe("relay Worker observability", () => {
@@ -25,6 +26,17 @@ describe("relayOwnsManagedEndpointZone", () => {
 });
 
 describe("managed endpoint names", () => {
+  it("uses a nested production tunnel domain without changing the DNS zone", () => {
+    const zone = "elsanna.me";
+    const baseDomain = resolveProdTunnelDomain(zone, " T3.Elsanna.me. ");
+    expect(managedEndpointHostname("prod", baseDomain ?? zone, "a".repeat(64))).toBe(
+      "prod-aaaaaaaaaaaaaaaa.t3.elsanna.me",
+    );
+    expect(resolveProdTunnelDomain(zone, "")).toBeUndefined();
+    expect(() => resolveProdTunnelDomain(zone, "t3.elsanna.me.example.net")).toThrow();
+    expect(() => resolveProdTunnelDomain(zone, "*.elsanna.me")).toThrow();
+  });
+
   it("keeps the DNS label within the provider limit for long stage names", () => {
     const hostname = managedEndpointHostname(
       "dev_" + "x".repeat(100),
