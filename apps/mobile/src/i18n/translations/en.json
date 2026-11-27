@@ -23292,6 +23292,9 @@
   "50929c5aabf537e6": "Revert and keep changes",
   "0548d03c9b20dae3": "Revert repositories too",
   "578c5e17788600b9": "Revert files too",
+  "6d5f581f1b7f7260": "Could not reply to this response",
+  "8fdc0885636efadc": "Remove some context items from the draft and try again.",
   "0d6d366bbbfd7ebe": "Rewinding conversation",
-  "6e597eeb80483dda": "Edit from here"
+  "6e597eeb80483dda": "Edit from here",
+  "11fc20f20336b19a": "Reply to this response"
 }

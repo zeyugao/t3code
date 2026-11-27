@@ -246,6 +246,14 @@ export function createAssistantTextSelector(
   };
 }
 
+/** A reply carries just the opening, not the whole response. */
+export function assistantMessageOpening(text: string): AssistantTextSelector | null {
+  const rawStart = text.length - text.trimStart().length;
+  let rawEnd = Math.min(text.trimEnd().length, rawStart + 300);
+  if (splitsSurrogatePair(text, rawEnd)) rawEnd -= 1;
+  return createAssistantTextSelector(text, rawStart, rawEnd);
+}
+
 /** Offsets use normalized UTF-16 units. Saved offsets may drift, so they cannot break context ties. */
 export function findAssistantCitationText(
   text: string,
