@@ -5441,7 +5441,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ${filter?.scheduledRunMessageId === undefined ? sql`` : sql`LIMIT 1`}
           `
               : sql<PayloadRow>`
-            SELECT payload_json FROM orchestration_v2_projection_runs
+            SELECT json_set(payload_json, '$.rewindPredecessorOrdinal', (
+              SELECT prior.ordinal FROM orchestration_v2_projection_runs AS prior
+              WHERE prior.thread_id = run.thread_id AND prior.ordinal < run.ordinal
+                AND prior.status <> 'rolled_back'
+                AND (prior.status <> 'cancelled' OR json_extract(prior.payload_json, '$.startedAt') IS NOT NULL)
+              ORDER BY prior.ordinal DESC LIMIT 1
+            )) AS payload_json
+            FROM orchestration_v2_projection_runs AS run
             WHERE rowid IN (
               SELECT rowid FROM orchestration_v2_projection_runs
                 INDEXED BY orchestration_v2_projection_runs_thread_status_idx

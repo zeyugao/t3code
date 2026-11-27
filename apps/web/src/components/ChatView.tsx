@@ -18,6 +18,10 @@ import {
 } from "@t3tools/client-runtime/state/thread-activity-announcement";
 import {
   deriveAvailableRevertTurnCounts,
+  deriveThreadRewindTargets,
+  rewindCheckpointTurnCount,
+} from "@t3tools/client-runtime/state/thread-checkpoints";
+import {
   hasThreadStartCheckpoint,
   deriveThreadPendingBackgroundTasks,
   presentThreadShellFromProjection,
@@ -1669,12 +1673,12 @@ export default function ChatView(props: ChatViewProps) {
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
       activeThread?.modelSelection,
     ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
-  const conversationProviderStatus =
-    providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
-    activeProviderStatus;
+  const conversationProviderStatus = providerStatuses.find(
+    (status) => status.instanceId === serverProjection?.thread.modelSelection.instanceId,
+  );
   const supportsConversationRollback =
     canOperateThread &&
-    conversationProviderStatus !== null &&
+    conversationProviderStatus !== undefined &&
     conversationProviderStatus.supportsConversationRollback !== false;
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
@@ -1993,7 +1997,22 @@ export default function ChatView(props: ChatViewProps) {
   // The revert dialog reads only checkpoints, which keep their identity through tool updates.
   const checkpoints = serverProjection?.checkpoints;
   const checkpointScopes = serverProjection?.checkpointScopes;
-  const availableRevertTurnCounts = deriveAvailableRevertTurnCounts(serverProjection);
+  const rewindTurnCountsByMessageId =
+    supportsConversationRollback &&
+    serverProjection?.runs.some((run) => run.rewindPredecessorOrdinal !== undefined)
+      ? new Map(
+          Array.from(
+            deriveThreadRewindTargets(serverProjection, serverThreadHistory.hasMoreHistory)
+              ?.byMessageId ?? [],
+            ([messageId, checkpoint]) =>
+              [messageId, rewindCheckpointTurnCount(checkpoint)] as const,
+          ),
+        )
+      : undefined;
+  const availableRevertTurnCounts =
+    supportsConversationRollback && rewindTurnCountsByMessageId === undefined
+      ? deriveAvailableRevertTurnCounts(serverProjection)
+      : undefined;
   const threadStartCheckpointAvailable = hasThreadStartCheckpoint(
     serverProjection,
     serverThreadHistory.hasMoreHistory,
@@ -3449,6 +3468,7 @@ export default function ChatView(props: ChatViewProps) {
       isSendBusy,
       isRevertingCheckpoint,
       supportsConversationRollback,
+      rewindTurnCountsByMessageId,
       activeEnvironmentUnavailable,
       activeEnvironmentUnavailableLabel,
       promptRef,
@@ -4225,6 +4245,7 @@ export default function ChatView(props: ChatViewProps) {
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}
+                  rewindTurnCountsByMessageId={rewindTurnCountsByMessageId}
                   onRevertToTurnCount={onRevertTimelineTurnStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}

@@ -6500,7 +6500,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             ),
           );
           const boundedRunsQuery = turnFoldStatements.find(([text]) =>
-            text.includes("SELECT payload_json FROM orchestration_v2_projection_runs"),
+            text.includes("FROM orchestration_v2_projection_runs AS run"),
           );
           assert.isDefined(boundedRunsQuery);
           const boundedRunsPlan = copy
@@ -7058,6 +7058,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const interruptSnapshot = yield* projectionStore.getThreadSnapshotWindow(threadId, {
         rowLimit: sqlPageLimit,
       });
+      assert.strictEqual(
+        interruptSnapshot.projection.runs.find((run) => run.id === interruptRunId)
+          ?.rewindPredecessorOrdinal,
+        1000,
+      );
       assert.isTrue(
         interruptSnapshot.projection.turnItems.some((item) => item.id === interruptRequestId),
       );
