@@ -6,7 +6,13 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({
+    APP_VARIANT: process.env.APP_VARIANT,
+    T3CODE_OVERKITE_TESTFLIGHT: process.env.T3CODE_OVERKITE_TESTFLIGHT,
+    OVERKITE_EXPO_OWNER: process.env.OVERKITE_EXPO_OWNER,
+    OVERKITE_EXPO_PROJECT_ID: process.env.OVERKITE_EXPO_PROJECT_ID,
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  }),
 }));
 
 afterEach(() => {
@@ -42,4 +48,23 @@ it.each([
     { scheme: "https", host, pathPrefix: "/threads/" },
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+});
+
+it("builds Overkite TestFlight under its own signing and Expo identities", async () => {
+  vi.stubEnv("T3CODE_OVERKITE_TESTFLIGHT", "1");
+  vi.stubEnv("OVERKITE_EXPO_OWNER", "fork-owner");
+  vi.stubEnv("OVERKITE_EXPO_PROJECT_ID", "36b69791-e4ef-4ca5-bbea-c0a463456fea");
+  vi.stubEnv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", `pk_live_${btoa("clerk.example.com$")}`);
+  const config = await loadConfig("production");
+
+  expect(config.ios).toMatchObject({
+    appleTeamId: "ZB269V8J92",
+    bundleIdentifier: "me.elsanna.t3code",
+    entitlements: { "keychain-access-groups": ["$(AppIdentifierPrefix)me.elsanna.t3code"] },
+    associatedDomains: ["applinks:clerk.example.com", "webcredentials:clerk.example.com"],
+  });
+  expect(config.platforms).toEqual(["ios"]);
+  expect(config.owner).toBe("fork-owner");
+  expect(config.extra?.eas.projectId).toBe("36b69791-e4ef-4ca5-bbea-c0a463456fea");
+  expect(config.updates).toEqual({ enabled: false });
 });

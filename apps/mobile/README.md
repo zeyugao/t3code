@@ -20,6 +20,18 @@ T3 Connect is optional and disabled in a fresh clone. Public configuration belon
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).
 
+## Overkite Code TestFlight
+
+The fork's **Overkite Code TestFlight** workflow builds the published `v*` GitHub Release tag
+(non-prerelease) and submits it to `Internal Testers`. Run it manually from `main` for the first
+upload or a retry. It does not publish an App Store release or an OTA update.
+
+Use an Expo project with slug `overkite-code`. Set `OVERKITE_EXPO_OWNER` and
+`OVERKITE_EXPO_PROJECT_ID` in the GitHub `testflight` environment and in that project's EAS
+`production` environment. Add `OVERKITE_EXPO_TOKEN` as a GitHub `testflight` secret. In EAS,
+configure iOS distribution signing for the app and its extensions, and an App Store Connect API
+key for submission. Set `T3CODE_CLERK_PUBLISHABLE_KEY` in EAS `production` to enable Connect sign-in.
+
 ## Development
 
 For simulator, emulator, or Android phone development, boot or connect a device, then install the
