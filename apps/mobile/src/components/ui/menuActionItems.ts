@@ -32,7 +32,7 @@ export function appBarMenuItemsFromActions(
 export function menuActionsFromAppBarItems(items: ReadonlyArray<AppBarMenuItem>): MenuAction[] {
   return items.flatMap((item): MenuAction[] =>
     "items" in item
-      ? item.inline && !item.title
+      ? item.inline && item.title === undefined
         ? menuActionsFromAppBarItems(item.items)
         : [
             {
