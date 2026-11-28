@@ -32,6 +32,9 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   private val onPressLine by EventDispatcher()
   private val onToggleComment by EventDispatcher()
   private val onPressNotice by EventDispatcher()
+  private val onViewportAnchor by EventDispatcher()
+  internal var onViewportDetach: ((Map<String, Any>) -> Unit)? = null
+  private var viewportSequence = 0
   private var rows: List<DiffRow> = emptyList()
   private var visibleRows: List<DiffRow> = emptyList()
   private var visibleRowIndices = IntArray(0)
@@ -41,6 +44,10 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   private var collapsedCommentIds: Set<String> = emptySet()
   private var initialRowIndex = 0
   private var pendingInitialScroll = false
+  private var initialRowAnchor: ViewportRowAnchor? = null
+  private var hasAppliedInitialRowAnchor = false
+  private var lastViewportAnchor: ViewportRowAnchor? = null
+  private var isVerticalGestureActive = false
   private var initialFileId: String? = null
   private var pendingScrollFileId: String? = null
   private var lastVisibleFileId: String? = null
@@ -112,6 +119,9 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     canvasView.rows = emptyList()
     canvasView.tokensByRowId = emptyMap()
     lastVisibleFileId = null
+    lastViewportAnchor = null
+    isVerticalGestureActive = false
+    hasAppliedInitialRowAnchor = false
     pendingInitialScroll = true
     pendingScrollFileId = initialFileId
     canvasView.setVerticalOffset(0)
@@ -168,6 +178,16 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     pendingInitialScroll = value.isFinite() && value >= 0
     canvasView.setViewportEventsPaused(true)
     applyPendingInitialScroll()
+  }
+
+  fun setInitialRowAnchorJson(value: String) {
+    initialRowAnchor = runCatching {
+      val anchor = JSONObject(value)
+      ViewportRowAnchor(
+        anchor.getInt("rowIndex").coerceAtLeast(0),
+        dp(anchor.getDouble("offset").toFloat()).toInt().coerceAtLeast(0),
+      )
+    }.getOrNull()
   }
 
   fun setInitialFileId(value: String) {
@@ -271,6 +291,7 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        if (isVerticalGestureActive) finishVerticalGesture()
         verticalScroller.forceFinished(true)
         horizontalScroller.forceFinished(true)
         dragAxis = null
@@ -324,7 +345,6 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     return handled
   }
 
-  @Suppress("NestedBlockDepth")
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val axis = dragAxis ?: return false
     when (event.actionMasked) {
@@ -332,6 +352,7 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
         val deltaX = (lastTouchX - event.x).toInt()
         val deltaY = (lastTouchY - event.y).toInt()
         if (axis == DragAxis.VERTICAL) {
+          if (initialRowAnchor != null) isVerticalGestureActive = true
           canvasView.scrollByVertical(deltaY)
         } else {
           horizontalDragTarget?.let { canvasView.scrollByHorizontal(deltaX, it) }
@@ -340,40 +361,8 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
         lastTouchY = event.y
       }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-          velocityTracker?.computeCurrentVelocity(1000)
-          if (axis == DragAxis.VERTICAL) {
-            val velocity = -(velocityTracker?.yVelocity ?: 0f).toInt()
-            if (abs(velocity) >= minimumFlingVelocity) {
-              verticalScroller.fling(
-                0,
-                canvasView.verticalOffset(),
-                0,
-                velocity,
-                0,
-                0,
-                0,
-                canvasView.maxVerticalOffset(),
-              )
-              postInvalidateOnAnimation()
-            }
-          } else if (horizontalDragTarget?.kind == HorizontalPanKind.CODE) {
-            val velocity = -(velocityTracker?.xVelocity ?: 0f).toInt()
-            if (abs(velocity) >= minimumFlingVelocity) {
-              horizontalScroller.fling(
-                canvasView.horizontalOffset(),
-                0,
-                velocity,
-                0,
-                0,
-                canvasView.maxHorizontalOffset(),
-                0,
-                0,
-              )
-              postInvalidateOnAnimation()
-            }
-          }
-        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) startFling(axis)
+        if (axis == DragAxis.VERTICAL && verticalScroller.isFinished) finishVerticalGesture()
         dragAxis = null
         horizontalDragTarget = null
         velocityTracker?.recycle()
@@ -384,11 +373,49 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     return true
   }
 
+  private fun startFling(axis: DragAxis) {
+    velocityTracker?.computeCurrentVelocity(1000)
+    if (axis == DragAxis.VERTICAL) {
+      val velocity = -(velocityTracker?.yVelocity ?: 0f).toInt()
+      if (abs(velocity) >= minimumFlingVelocity) {
+        verticalScroller.fling(
+          0,
+          canvasView.verticalOffset(),
+          0,
+          velocity,
+          0,
+          0,
+          0,
+          canvasView.maxVerticalOffset(),
+        )
+        postInvalidateOnAnimation()
+      }
+    } else if (horizontalDragTarget?.kind == HorizontalPanKind.CODE) {
+      val velocity = -(velocityTracker?.xVelocity ?: 0f).toInt()
+      if (abs(velocity) >= minimumFlingVelocity) {
+        horizontalScroller.fling(
+          canvasView.horizontalOffset(),
+          0,
+          velocity,
+          0,
+          0,
+          canvasView.maxHorizontalOffset(),
+          0,
+          0,
+        )
+        postInvalidateOnAnimation()
+      }
+    }
+  }
+
   override fun computeScroll() {
     var animating = false
     if (verticalScroller.computeScrollOffset()) {
       canvasView.setVerticalOffset(verticalScroller.currY)
       animating = true
+    }
+    if (isVerticalGestureActive && dragAxis != DragAxis.VERTICAL && verticalScroller.isFinished) {
+      finishVerticalGesture()
     }
     if (horizontalScroller.computeScrollOffset()) {
       canvasView.setHorizontalOffset(horizontalScroller.currX)
@@ -397,6 +424,40 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     if (animating) {
       postInvalidateOnAnimation()
     }
+  }
+
+  override fun onDetachedFromWindow() {
+    onViewportDetach?.let { save -> captureViewportAnchor()?.let(save) }
+    if (isVerticalGestureActive) finishVerticalGesture()
+    super.onDetachedFromWindow()
+  }
+
+  private fun finishVerticalGesture() {
+    isVerticalGestureActive = false
+    emitViewportAnchorIfNeeded()
+  }
+
+  internal fun captureViewportAnchor(): Map<String, Any>? =
+    if (hasAppliedInitialRowAnchor) currentViewportAnchor()?.let(::viewportSample) else null
+
+  private fun currentViewportAnchor(): ViewportRowAnchor? {
+    if (initialRowAnchor == null) return null
+    return canvasView.viewportRowAnchor()?.let {
+      it.copy(rowIndex = visibleRowIndices[it.rowIndex])
+    }
+  }
+
+  private fun viewportSample(anchor: ViewportRowAnchor): Map<String, Any> = mapOf(
+    "rowIndex" to anchor.rowIndex,
+    "offset" to anchor.offsetPx / resources.displayMetrics.density,
+    "sequence" to ++viewportSequence,
+  )
+
+  private fun emitViewportAnchorIfNeeded() {
+    val anchor = currentViewportAnchor() ?: return
+    if (anchor == lastViewportAnchor) return
+    lastViewportAnchor = anchor
+    onViewportAnchor(viewportSample(anchor))
   }
 
   private fun rebuildVisibleRows() {
@@ -473,10 +534,23 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
       pendingScrollFileId = null
       pendingInitialScroll = false
       canvasView.setVerticalOffset(canvasView.rowTop(index))
-    } else if (pendingInitialScroll) {
-      pendingInitialScroll = false
-      val index = initialRowIndex.coerceIn(0, visibleRows.lastIndex)
-      canvasView.setVerticalOffset(canvasView.rowTop(index))
+    } else {
+      val anchor = initialRowAnchor
+      if (pendingInitialScroll) {
+        pendingInitialScroll = false
+        val index = initialRowIndex.coerceIn(0, visibleRows.lastIndex)
+        if (anchor == null) {
+          canvasView.setVerticalOffset(canvasView.rowTop(index))
+        } else if (initialRowIndex >= 0) {
+          hasAppliedInitialRowAnchor = true
+          canvasView.setVerticalOffset(canvasView.rowTop(index) - (canvasView.height * 0.3).toInt())
+          emitViewportAnchorIfNeeded()
+        }
+      }
+      if (anchor != null && !hasAppliedInitialRowAnchor) {
+        hasAppliedInitialRowAnchor = true
+        canvasView.setVerticalOffset(canvasView.offsetForViewportAnchor(anchor))
+      }
     }
     canvasView.setViewportEventsPaused(false)
   }
@@ -505,6 +579,8 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     HORIZONTAL
   }
 }
+
+private data class ViewportRowAnchor(val rowIndex: Int, val offsetPx: Int)
 
 private enum class RowTapTarget {
   ROW,
@@ -753,8 +829,7 @@ internal data class DiffStyle(
 private class DiffCanvasView(context: Context) : View(context) {
   private val density = resources.displayMetrics.density
   private val drawing = ReviewDiffCanvasDrawing(context)
-  private val backgroundPaint = drawing.backgroundPaint
-  private val borderPaint = drawing.borderPaint
+  private val annotations = ReviewDiffAnnotationDrawing(drawing, density, { width }, { style })
   private val textPaint = drawing.textPaint
   private val boldTextPaint = drawing.uiPaint
   private val gestureDetector = GestureDetector(
@@ -909,6 +984,30 @@ private class DiffCanvasView(context: Context) : View(context) {
 
   fun rowTop(index: Int): Int = rowOffsets[index.coerceIn(0, max(0, rowOffsets.size - 2))]
 
+  fun viewportRowAnchor(): ViewportRowAnchor? {
+    if (rows.isEmpty()) return null
+    val index = rowIndexAt(verticalOffset)
+    return ViewportRowAnchor(index, verticalOffset - rowOffsets[index])
+  }
+
+  fun offsetForViewportAnchor(anchor: ViewportRowAnchor): Int {
+    val index = anchor.rowIndex.coerceIn(0, rows.lastIndex)
+    val offset = if (index ==
+      anchor.rowIndex
+    ) {
+      anchor.offsetPx.coerceIn(
+        0,
+        max(
+          0,
+          rowOffsets[index + 1] - rowOffsets[index] - 1
+        )
+      )
+    } else {
+      0
+    }
+    return rowOffsets[index] + offset
+  }
+
   fun setVerticalOffset(value: Int) {
     val maxOffset = maxVerticalOffset()
     val nextOffset = value.coerceIn(0, maxOffset)
@@ -1053,14 +1152,27 @@ private class DiffCanvasView(context: Context) : View(context) {
     when (row.kind) {
       "file" -> drawFileRow(canvas, row, top, bottom)
       "hunk" -> drawHunkRow(canvas, row, top, bottom)
-      "notice" -> drawNoticeRow(canvas, row, top, bottom)
-      "comment" -> drawCommentRow(canvas, row, top, bottom)
+      "notice" -> annotations.drawNotice(canvas, row, top, bottom)
+      "comment" -> annotations.drawComment(
+        canvas,
+        row,
+        top,
+        bottom,
+        row.id in collapsedCommentIds
+      )
       else -> drawLineRow(canvas, row, top, bottom)
     }
   }
 
   private fun drawFileRow(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
-    fill(canvas, theme.headerBackground, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
+    drawing.fill(
+      canvas,
+      theme.headerBackground,
+      0f,
+      top.toFloat(),
+      width.toFloat(),
+      bottom.toFloat()
+    )
 
     val chevronRect = drawing.fileHeaderChevronRect(top, bottom, style)
     val iconRect = drawing.fileHeaderIconRect(top, bottom, style)
@@ -1114,7 +1226,7 @@ private class DiffCanvasView(context: Context) : View(context) {
       pathOffset,
       maxPathOffset,
     )
-    drawBottomBorder(canvas, bottom)
+    drawing.drawBottomBorder(canvas, bottom, width)
   }
 
   private fun fileHeaderPathLayout(
@@ -1190,7 +1302,7 @@ private class DiffCanvasView(context: Context) : View(context) {
   }
 
   private fun drawHunkRow(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
-    fill(canvas, theme.hunkBackground, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
+    drawing.fill(canvas, theme.hunkBackground, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
     drawing.configureMonospacePaint(
       color = theme.hunkText,
       size = style.hunkFontSizePx,
@@ -1206,85 +1318,6 @@ private class DiffCanvasView(context: Context) : View(context) {
     }
   }
 
-  private fun drawNoticeRow(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
-    fill(canvas, drawing.noticeFill(row), 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
-    val iconSize = 16f * density
-    val iconRect = RectF(
-      style.fileHeaderHorizontalPaddingPx + 2f * density,
-      (top + bottom - iconSize) / 2f,
-      style.fileHeaderHorizontalPaddingPx + 2f * density + iconSize,
-      (top + bottom + iconSize) / 2f,
-    )
-    drawing.drawNoticeIcon(canvas, iconRect, drawing.noticeColor(row))
-    drawing.configureUiPaint(
-      paint = textPaint,
-      color = drawing.noticeColor(row),
-      size = style.fileHeaderSubtextFontSizePx,
-      weight = style.fileHeaderSubtextFontWeight,
-    )
-    val textX = iconRect.right + 10f * density
-    canvas.drawText(
-      ellipsize(row.text, textPaint, width - textX - style.fileHeaderHorizontalPaddingPx),
-      textX,
-      centeredBaseline(top, bottom, textPaint),
-      textPaint,
-    )
-    drawBottomBorder(canvas, bottom)
-  }
-
-  private fun drawCommentRow(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
-    fill(canvas, theme.background, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
-    val cardRect = RectF(
-      8f * density,
-      top + 5f * density,
-      width - 8f * density,
-      bottom - 5f * density,
-    )
-    backgroundPaint.color = theme.headerBackground
-    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, backgroundPaint)
-    borderPaint.style = Paint.Style.STROKE
-    borderPaint.color = withAlpha(theme.border, 217)
-    borderPaint.strokeWidth = density
-    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, borderPaint)
-    borderPaint.style = Paint.Style.FILL
-
-    val collapsed = collapsedCommentIds.contains(row.id)
-    val chevronRect = RectF(
-      cardRect.left + 10f * density,
-      cardRect.top + 11f * density,
-      cardRect.left + 26f * density,
-      cardRect.top + 27f * density,
-    )
-    drawing.drawDisclosureChevron(canvas, chevronRect, theme.mutedText, collapsed)
-    drawing.configureUiPaint(
-      paint = textPaint,
-      color = theme.mutedText,
-      size = style.fileHeaderSubtextFontSizePx,
-      weight = style.fileHeaderSubtextFontWeight,
-    )
-    val title = "Comment on ${row.commentRangeLabel.ifEmpty { "line" }}"
-    canvas.drawText(
-      ellipsize(title, textPaint, cardRect.right - chevronRect.right - 20f * density),
-      chevronRect.right + 10f * density,
-      cardRect.top + 22f * density,
-      textPaint,
-    )
-    if (!collapsed) {
-      textPaint.color = theme.text
-      val bodyX = cardRect.left + 18f * density
-      canvas.drawText(
-        ellipsize(
-          row.commentText.ifEmpty { "Comment" },
-          textPaint,
-          cardRect.right - bodyX - 18f * density
-        ),
-        bodyX,
-        cardRect.top + 58f * density,
-        textPaint,
-      )
-    }
-  }
-
   @Suppress("CyclomaticComplexMethod")
   private fun drawLineRow(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
     val background = when (row.change) {
@@ -1292,10 +1325,10 @@ private class DiffCanvasView(context: Context) : View(context) {
       "delete" -> theme.deleteBackground
       else -> theme.background
     }
-    fill(canvas, background, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
+    drawing.fill(canvas, background, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
     if (style.changeBarWidthPx > 0) {
       when (row.change) {
-        "add" -> fill(
+        "add" -> drawing.fill(
           canvas,
           theme.addBar,
           0f,
@@ -1315,7 +1348,7 @@ private class DiffCanvasView(context: Context) : View(context) {
     val selected = selectedRowIds.contains(row.id)
     if (selected) {
       // Source files hide the change bar (width 0); the selection marker still needs to show.
-      fill(
+      drawing.fill(
         canvas,
         withAlpha(theme.hunkText, 242),
         0f,
@@ -1399,7 +1432,7 @@ private class DiffCanvasView(context: Context) : View(context) {
     val thumbWidth = max(24f * density, trackWidth * trackWidth / contentWidthPx)
     val thumbTravel = trackWidth - thumbWidth
     val left = thumbTravel * horizontalOffset / maxOffset
-    fill(
+    drawing.fill(
       canvas,
       withAlpha(theme.mutedText, 110),
       left,
@@ -1407,25 +1440,6 @@ private class DiffCanvasView(context: Context) : View(context) {
       left + thumbWidth,
       height.toFloat(),
     )
-  }
-
-  @Suppress("LongParameterList")
-  private fun fill(
-    canvas: Canvas,
-    color: Int,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float
-  ) {
-    backgroundPaint.color = color
-    canvas.drawRect(left, top, right, bottom, backgroundPaint)
-  }
-
-  private fun drawBottomBorder(canvas: Canvas, bottom: Int) {
-    borderPaint.color = theme.border
-    borderPaint.strokeWidth = density
-    canvas.drawLine(0f, bottom - density / 2f, width.toFloat(), bottom - density / 2f, borderPaint)
   }
 
   private data class StickyFileHeader(
@@ -1444,6 +1458,113 @@ private class DiffCanvasView(context: Context) : View(context) {
     val displayPath: String,
     val rect: RectF
   )
+}
+
+private class ReviewDiffAnnotationDrawing(
+  private val drawing: ReviewDiffCanvasDrawing,
+  private val density: Float,
+  private val viewportWidth: () -> Int,
+  private val viewportStyle: () -> DiffStyle
+) {
+  private val theme get() = drawing.theme
+  private val backgroundPaint = drawing.backgroundPaint
+  private val borderPaint = drawing.borderPaint
+  private val textPaint = drawing.textPaint
+
+  fun drawNotice(canvas: Canvas, row: DiffRow, top: Int, bottom: Int) {
+    val width = viewportWidth()
+    val style = viewportStyle()
+    drawing.fill(
+      canvas,
+      drawing.noticeFill(row),
+      0f,
+      top.toFloat(),
+      width.toFloat(),
+      bottom.toFloat()
+    )
+    val iconSize = 16f * density
+    val iconRect = RectF(
+      style.fileHeaderHorizontalPaddingPx + 2f * density,
+      (top + bottom - iconSize) / 2f,
+      style.fileHeaderHorizontalPaddingPx + 2f * density + iconSize,
+      (top + bottom + iconSize) / 2f,
+    )
+    drawing.drawNoticeIcon(canvas, iconRect, drawing.noticeColor(row))
+    drawing.configureUiPaint(
+      paint = textPaint,
+      color = drawing.noticeColor(row),
+      size = style.fileHeaderSubtextFontSizePx,
+      weight = style.fileHeaderSubtextFontWeight,
+    )
+    val textX = iconRect.right + 10f * density
+    canvas.drawText(
+      ellipsize(row.text, textPaint, width - textX - style.fileHeaderHorizontalPaddingPx),
+      textX,
+      centeredBaseline(top, bottom, textPaint),
+      textPaint,
+    )
+    drawing.drawBottomBorder(canvas, bottom, width)
+  }
+
+  fun drawComment(
+    canvas: Canvas,
+    row: DiffRow,
+    top: Int,
+    bottom: Int,
+    collapsed: Boolean
+  ) {
+    val width = viewportWidth()
+    val style = viewportStyle()
+    drawing.fill(canvas, theme.background, 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
+    val cardRect = RectF(
+      8f * density,
+      top + 5f * density,
+      width - 8f * density,
+      bottom - 5f * density,
+    )
+    backgroundPaint.color = theme.headerBackground
+    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, backgroundPaint)
+    borderPaint.style = Paint.Style.STROKE
+    borderPaint.color = withAlpha(theme.border, 217)
+    borderPaint.strokeWidth = density
+    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, borderPaint)
+    borderPaint.style = Paint.Style.FILL
+
+    val chevronRect = RectF(
+      cardRect.left + 10f * density,
+      cardRect.top + 11f * density,
+      cardRect.left + 26f * density,
+      cardRect.top + 27f * density,
+    )
+    drawing.drawDisclosureChevron(canvas, chevronRect, theme.mutedText, collapsed)
+    drawing.configureUiPaint(
+      paint = textPaint,
+      color = theme.mutedText,
+      size = style.fileHeaderSubtextFontSizePx,
+      weight = style.fileHeaderSubtextFontWeight,
+    )
+    val title = "Comment on ${row.commentRangeLabel.ifEmpty { "line" }}"
+    canvas.drawText(
+      ellipsize(title, textPaint, cardRect.right - chevronRect.right - 20f * density),
+      chevronRect.right + 10f * density,
+      cardRect.top + 22f * density,
+      textPaint,
+    )
+    if (!collapsed) {
+      textPaint.color = theme.text
+      val bodyX = cardRect.left + 18f * density
+      canvas.drawText(
+        ellipsize(
+          row.commentText.ifEmpty { "Comment" },
+          textPaint,
+          cardRect.right - bodyX - 18f * density
+        ),
+        bodyX,
+        cardRect.top + 58f * density,
+        textPaint,
+      )
+    }
+  }
 }
 
 private fun centeredBaseline(top: Int, bottom: Int, paint: Paint): Float {

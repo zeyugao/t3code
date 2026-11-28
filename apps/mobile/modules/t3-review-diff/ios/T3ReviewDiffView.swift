@@ -350,6 +350,9 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   private var tokensResetKey = ""
   private var contentResetKey = ""
   private var initialRowIndex: Int?
+  private var initialRowAnchor: ReviewDiffViewportRowAnchor?
+  private var lastViewportAnchor: ReviewDiffViewportRowAnchor?
+  private var hasAppliedInitialRowAnchor = false
   private var initialFileId: String?
   private var hasAppliedInitialRowIndex = false
   private var lastVisibleFileId: String?
@@ -369,6 +372,9 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   let onToggleComment = EventDispatcher()
   let onPressNotice = EventDispatcher()
   let onPullToRefresh = EventDispatcher()
+  let onViewportAnchor = EventDispatcher()
+  var onViewportDetach: (([String: Any]) -> Void)?
+  private var viewportSequence = 0
 
   private let pullRefreshControl = UIRefreshControl()
 
@@ -422,6 +428,15 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     updateContentMetrics(rowAnchor: anchor)
   }
 
+  public override func willMove(toWindow newWindow: UIWindow?) {
+    if newWindow == nil && window != nil { saveViewportOnDetach() }
+    super.willMove(toWindow: newWindow)
+  }
+
+  func saveViewportOnDetach() {
+    if let onViewportDetach, let sample = captureViewportAnchor() { onViewportDetach(sample) }
+  }
+
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
     if scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating {
       contentView.isVerticalScrollActive = true
@@ -452,6 +467,10 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     finishVerticalScroll()
   }
 
+  public func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+    if initialRowAnchor != nil { finishVerticalScroll() }
+  }
+
   func setRowsJson(_ rowsJson: String) {
     contentView.cancelRowPreparation()
     rowsDecodeCancellation?.cancel()
@@ -477,15 +496,16 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
             generation == self?.rowsDecodeGeneration
           }, completion: { [weak self] in
             guard let self, generation == self.rowsDecodeGeneration else { return }
+            let viewport = self.initialRowAnchor != nil ? self.contentView.viewportRowAnchor() : nil
             self.rows = decodedRows
             self.contentView.rows = decodedRows
-            self.hasAppliedInitialRowIndex = false
+            if self.initialRowAnchor == nil { self.hasAppliedInitialRowIndex = false }
             self.lastVisibleFileId = nil
             self.emitDebug("rows-decoded", [
               "rows": decodedRows.count,
               "firstKind": decodedRows.first?.kind ?? "none",
             ])
-            self.updateContentMetrics()
+            self.updateContentMetrics(rowAnchor: viewport)
             self.applyPendingScrollIfNeeded()
           })
         }
@@ -497,7 +517,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
           }
           self.rows = []
           self.contentView.rows = []
-          self.hasAppliedInitialRowIndex = false
+          if self.initialRowAnchor == nil { self.hasAppliedInitialRowIndex = false }
           self.lastVisibleFileId = nil
           self.pendingScrollFileId = nil
           self.updateContentMetrics()
@@ -648,6 +668,8 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     rows = []
     contentView.rows = []
     hasAppliedInitialRowIndex = false
+    hasAppliedInitialRowAnchor = false
+    lastViewportAnchor = nil
     pendingScrollFileId = initialFileId
     isProgrammaticScrollActive = false
     scrollView.setContentOffset(CGPoint(x: 0, y: -scrollView.contentInset.top), animated: false)
@@ -763,6 +785,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     contentView.invalidateVisibleViewport()
     contentView.setNeedsDisplay()
     applyInitialRowIndexIfNeeded()
+    applyInitialRowAnchorIfNeeded()
     applyPendingScrollIfNeeded()
     emitVisibleFileIfNeeded()
     emitVisibleRange(reason: "layout")
@@ -788,11 +811,30 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     onDebug(payload)
   }
 
-  private func finishVerticalScroll() {
+  private func finishVerticalScroll(reportAnchor: Bool = true) {
     isProgrammaticScrollActive = false
     contentView.isVerticalScrollActive = false
     updateViewportFrame()
     emitVisibleRange(reason: "scroll-end")
+    if reportAnchor { emitViewportAnchorIfNeeded() }
+  }
+
+  func captureViewportAnchor() -> [String: Any]? {
+    guard initialRowAnchor != nil, hasAppliedInitialRowAnchor,
+          let anchor = contentView.viewportRowAnchor() else { return nil }
+    return viewportSample(anchor)
+  }
+
+  private func viewportSample(_ anchor: ReviewDiffViewportRowAnchor) -> [String: Any] {
+    viewportSequence += 1
+    return ["rowIndex": anchor.rowIndex, "offset": Double(anchor.intraRowOffset), "sequence": viewportSequence]
+  }
+
+  private func emitViewportAnchorIfNeeded() {
+    guard initialRowAnchor != nil,
+          let anchor = contentView.viewportRowAnchor(), anchor != lastViewportAnchor else { return }
+    lastViewportAnchor = anchor
+    onViewportAnchor(viewportSample(anchor))
   }
 
   private func emitVisibleFileIfNeeded() {
@@ -895,6 +937,11 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     applyInitialRowIndexIfNeeded()
   }
 
+  func setInitialRowAnchorJson(_ json: String) {
+    initialRowAnchor = (try? JSONDecoder().decode(ReviewDiffViewportRowAnchor.Payload.self, from: Data(json.utf8)))?.anchor
+    setNeedsLayout()
+  }
+
   func scrollToFile(_ fileId: String, animated: Bool) {
     pendingScrollFileId = fileId
     pendingScrollAnimated = animated
@@ -984,7 +1031,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     setVerticalContentOffset(headerOffset, animated: animated)
   }
 
-  private func setVerticalContentOffset(_ targetOffset: CGFloat, animated: Bool) {
+  private func setVerticalContentOffset(_ targetOffset: CGFloat, animated: Bool, reportAnchor: Bool = true) {
     let topInset = scrollView.contentInset.top
     let maxOffset = max(
       scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom,
@@ -996,21 +1043,34 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     contentView.isVerticalScrollActive = shouldAnimate
     scrollView.setContentOffset(CGPoint(x: 0, y: clampedOffset), animated: shouldAnimate)
     if !shouldAnimate {
-      finishVerticalScroll()
+      finishVerticalScroll(reportAnchor: reportAnchor)
     }
   }
 
+  private func applyInitialRowAnchorIfNeeded() {
+    guard !hasAppliedInitialRowAnchor, initialRowIndex == nil, initialFileId == nil,
+          let anchor = initialRowAnchor, bounds.height > 0, !rows.isEmpty else { return }
+    let clamped = ReviewDiffViewportRowAnchor(
+      rowIndex: min(anchor.rowIndex, rows.count - 1),
+      intraRowOffset: anchor.rowIndex < rows.count ? anchor.intraRowOffset : 0
+    )
+    guard let offset = contentView.offset(for: clamped) else { return }
+    hasAppliedInitialRowAnchor = true
+    setVerticalContentOffset(offset, animated: false, reportAnchor: false)
+  }
+
   private func applyInitialRowIndexIfNeeded() {
-    guard !hasAppliedInitialRowIndex,
-          let initialRowIndex,
-          bounds.height > 0,
-          let rowFrame = contentView.frameForRow(at: initialRowIndex) else {
+    guard !hasAppliedInitialRowIndex, let initialRowIndex, bounds.height > 0 else { return }
+    let sourceOpening = initialRowAnchor != nil
+    let index = sourceOpening ? min(initialRowIndex, rows.count - 1) : initialRowIndex
+    guard let rowFrame = contentView.frameForRow(at: index) else {
       return
     }
 
     let visibleHeight = bounds.height - scrollView.contentInset.top - scrollView.contentInset.bottom
     let targetScreenY = max(0, (visibleHeight - rowFrame.height) * 0.3)
     hasAppliedInitialRowIndex = true
+    hasAppliedInitialRowAnchor = true
     setVerticalContentOffset(rowFrame.minY - targetScreenY, animated: false)
   }
 }
@@ -1043,9 +1103,18 @@ private struct ReviewDiffStickyFileHeaderTarget {
   let rect: CGRect
 }
 
-private struct ReviewDiffViewportRowAnchor {
+private struct ReviewDiffViewportRowAnchor: Equatable {
   let rowIndex: Int
   let intraRowOffset: CGFloat
+
+  struct Payload: Decodable {
+    let rowIndex: Int
+    let offset: CGFloat
+
+    var anchor: ReviewDiffViewportRowAnchor {
+      ReviewDiffViewportRowAnchor(rowIndex: max(0, rowIndex), intraRowOffset: max(0, offset))
+    }
+  }
 }
 
 private struct ReviewDiffScrollAnchor {

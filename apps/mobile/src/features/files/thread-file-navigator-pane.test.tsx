@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { act, type ReactNode } from "react";
+import { act, createContext, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -18,11 +18,30 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
 }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
 vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: () => null }));
-vi.mock("./useFileTreeEntries", () => ({
-  useFileTreeEntries: (input: { cwd: string | null; searchQuery: string }) => {
-    queries.push({ cwd: input.cwd, searchQuery: input.searchQuery });
-    return { refresh: () => {}, selectPath: () => {} };
-  },
+vi.mock("./useFileTreeEntries", async () => {
+  const { fileViewerStore, useTreeViewState } = await import("./file-viewer-store");
+  const { treeScope } = await import("./file-viewer-state");
+  await fileViewerStore.hydrate();
+  return {
+    useFileTreeEntries: (input: { cwd: string; environmentId: EnvironmentId }) => {
+      const scope = treeScope(input.environmentId, input.cwd);
+      const { searchQuery } = useTreeViewState(scope);
+      queries.push({ cwd: input.cwd, searchQuery });
+      return {
+        searchQuery,
+        refresh: () => {},
+        setSearchQuery: (query: string) =>
+          fileViewerStore.updateTree(scope, (current) => ({ ...current, searchQuery: query })),
+      };
+    },
+  };
+});
+vi.mock("react-native", () => ({ AppState: { addEventListener: () => ({ remove() {} }) } }));
+vi.mock("../layout/workspace-inspector-sheet", () => ({
+  InspectorSheetContext: createContext(null),
+}));
+vi.mock("../../persistence/file-viewer-persistence", () => ({
+  fileViewerPersistence: { load: async () => [], write: async () => {}, clear: async () => {} },
 }));
 vi.mock("../../components/ui/SheetPane", () => ({
   SheetPane: ({ children }: { children: ReactNode }) => children,
@@ -72,6 +91,10 @@ it("starts unfiltered when the mounted pane switches to another workspace", () =
     render("/second");
     expect(queries.at(-1)).toEqual({ cwd: "/second", searchQuery: "" });
     expect(container.querySelector("input")!.value).toBe("");
+
+    act(() => root.render(null));
+    render("/first");
+    expect(container.querySelector("input")!.value).toBe("alpha");
   } finally {
     act(() => root.unmount());
     container.remove();

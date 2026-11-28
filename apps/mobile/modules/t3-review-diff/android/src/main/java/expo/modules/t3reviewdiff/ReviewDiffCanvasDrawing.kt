@@ -43,6 +43,25 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     uiPaint.typeface = Typeface.DEFAULT_BOLD
   }
 
+  @Suppress("LongParameterList")
+  fun fill(
+    canvas: Canvas,
+    color: Int,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float
+  ) {
+    backgroundPaint.color = color
+    canvas.drawRect(left, top, right, bottom, backgroundPaint)
+  }
+
+  fun drawBottomBorder(canvas: Canvas, bottom: Int, width: Int) {
+    borderPaint.color = theme.border
+    borderPaint.strokeWidth = density
+    canvas.drawLine(0f, bottom - density / 2f, width.toFloat(), bottom - density / 2f, borderPaint)
+  }
+
   fun fileHeaderChevronRect(top: Int, bottom: Int, style: DiffStyle): RectF {
     val centerY = (top + bottom) / 2f
     val left = style.fileHeaderHorizontalPaddingPx
