@@ -15,7 +15,14 @@ import {
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { deriveProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  countRunningThreadAgents,
+  isPreviousThreadAgentStatus,
+  resolveCurrentSubagentRun,
+} from "@t3tools/client-runtime/state/thread-subagents";
+import {
   deriveThreadRelationshipGraph,
+  THREAD_RELATIONSHIP_INITIAL_COUNT,
+  THREAD_RELATIONSHIP_PAGE_SIZE,
   immediateThreadRelationships,
   isParentThreadRelationship,
   threadRelationshipRowStatus,
@@ -29,7 +36,6 @@ import {
   resolveLatestMergeBackRun,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import {
-  isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   NodeId,
   type EnvironmentId,
@@ -105,9 +111,6 @@ import {
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
 
-const THREAD_LINEAGE_INITIAL_COUNT = 6;
-const THREAD_LINEAGE_PAGE_COUNT = 12;
-
 function resolveThreadLineageWindow<Row>(
   rows: ReadonlyArray<Row>,
   visibleCount: number,
@@ -124,7 +127,7 @@ function ThreadLineageRowList(props: {
   const gt = useGT();
   const listRef = useRef<HTMLUListElement>(null);
   const showMore = () => {
-    const exhausting = props.hiddenCount <= THREAD_LINEAGE_PAGE_COUNT;
+    const exhausting = props.hiddenCount <= THREAD_RELATIONSHIP_PAGE_SIZE;
     props.onShowMore();
     // The button unmounts on the final page; focus the list so focus isn't dropped.
     if (exhausting) listRef.current?.focus({ preventScroll: true });
@@ -148,7 +151,7 @@ function ThreadLineageRowList(props: {
         >
           <PlusIcon aria-hidden className="size-4 shrink-0" />
           <T>
-            Show <Var>{Math.min(props.hiddenCount, THREAD_LINEAGE_PAGE_COUNT)}</Var> more
+            Show <Var>{Math.min(props.hiddenCount, THREAD_RELATIONSHIP_PAGE_SIZE)}</Var> more
           </T>
         </button>
       ) : null}
@@ -166,9 +169,6 @@ type LineageRow = ThreadRelationshipWalkRow | { readonly remote: RemoteSubagent 
 const lineageRowStatus = (row: LineageRow) =>
   "remote" in row ? row.remote.status : row.edge.status;
 
-const isFinishedAgentStatus = (status: string | null | undefined) =>
-  ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(status ?? "");
-
 function ThreadLineageGroup<Row extends LineageRow>(props: {
   readonly label: string | null;
   readonly rows: ReadonlyArray<Row>;
@@ -176,7 +176,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
   readonly children: (rows: ReadonlyArray<Row>) => ReactNode;
 }) {
   const [expanded, setExpanded] = useState(props.expanded);
-  const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
+  const [visibleCount, setVisibleCount] = useState(THREAD_RELATIONSHIP_INITIAL_COUNT);
   const { visibleRows, hiddenCount } = resolveThreadLineageWindow(props.rows, visibleCount);
   const failedCount = props.rows.filter((row) => {
     const status = lineageRowStatus(row);
@@ -216,7 +216,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
       {expanded ? (
         <ThreadLineageRowList
           hiddenCount={hiddenCount}
-          onShowMore={() => setVisibleCount((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
+          onShowMore={() => setVisibleCount((count) => count + THREAD_RELATIONSHIP_PAGE_SIZE)}
         >
           {props.children(visibleRows)}
         </ThreadLineageRowList>
@@ -265,27 +265,18 @@ function currentSubagent<Agent extends RuntimeSubagent>(
   agent: Agent | undefined,
   childThread: OrchestrationV2ThreadShell | null | undefined,
 ): Agent | undefined {
-  if (!agent || !childThread || isOrchestrationV2WorkActive(agent.status)) return agent;
-  const liveStatus =
-    childThread.activityRunStatus ?? (childThread.status === "queued" ? "queued" : null);
-  const newerRun =
-    childThread.latestRunRequestedAt &&
-    DateTime.toEpochMillis(childThread.latestRunRequestedAt) >
-      Date.parse(agent.completedAt ?? agent.startedAt ?? agent.updatedAt);
-  if (!liveStatus && !newerRun) return agent;
-  const status = liveStatus ?? childThread.status;
-  const startedAt = liveStatus ? childThread.activityRunStartedAt : childThread.latestRunStartedAt;
-  const completedAt = liveStatus ? null : childThread.latestRunCompletedAt;
+  if (!agent) return agent;
+  const run = resolveCurrentSubagentRun(
+    agent.status,
+    Date.parse(agent.completedAt ?? agent.startedAt ?? agent.updatedAt),
+    childThread,
+  );
+  if (!run) return agent;
   return {
     ...agent,
-    status:
-      status === "preparing" || status === "starting" || status === "queued"
-        ? "pending"
-        : status === "rolled_back"
-          ? "interrupted"
-          : status,
-    startedAt: startedAt ? DateTime.formatIso(startedAt) : null,
-    completedAt: completedAt ? DateTime.formatIso(completedAt) : null,
+    status: run.status,
+    startedAt: run.startedAt ? DateTime.formatIso(run.startedAt) : null,
+    completedAt: run.completedAt ? DateTime.formatIso(run.completedAt) : null,
     progress: null,
     result: null,
     error: null,
@@ -646,13 +637,14 @@ export function ThreadRelationshipsPanel(props: {
     if (!isParent && graph.nodes.get(threadId)?.thread?.lineage.sideChat === true)
       return "sideChats";
     if (edge.kind !== "subagent" || isParent) return "related";
-    return isFinishedAgentStatus(edge.status) ? "previous" : "active";
+    return isPreviousThreadAgentStatus(edge.status) ? "previous" : "active";
   });
   const { remoteActive = [], remotePrevious = [] } = groupBy(
     (projection?.subagents ?? [])
       .filter((agent): agent is RemoteSubagent => agent.remoteChild !== undefined)
       .map((remote) => ({ remote })),
-    ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
+    ({ remote }) =>
+      isPreviousThreadAgentStatus(remote.status) ? "remotePrevious" : "remoteActive",
   );
   const groups: ReadonlyArray<{
     id: string;
@@ -669,10 +661,10 @@ export function ThreadRelationshipsPanel(props: {
       expanded: false,
     },
   ];
-  const runningCount =
-    (projection?.subagents.filter(
-      (agent) => agent.childThreadId === null && agent.status === "running",
-    ).length ?? 0) + active.filter(({ edge }) => edge.status === "running").length;
+  const runningCount = countRunningThreadAgents(
+    active.map(({ edge }) => edge),
+    projected,
+  );
 
   // A linked environment's agent may have delegated this thread from there.
   const delegatedFrom = currentThread?.delegatedFrom;

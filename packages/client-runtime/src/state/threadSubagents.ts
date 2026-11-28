@@ -1,135 +1,88 @@
-import * as DateTime from "effect/DateTime";
-import type {
-  EnvironmentId,
-  NodeId,
-  OrchestrationV2RemoteTaskChild,
-  OrchestrationV2Subagent,
-  OrchestrationV2ThreadProjection,
-  ScopedThreadRef,
-  ThreadId,
-  TurnItemId,
+import {
+  isOrchestrationV2WorkActive,
+  type EnvironmentId,
+  type NodeId,
+  type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadShell,
+  type ScopedThreadRef,
+  type ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import type { ThreadStructure } from "./models.ts";
-import { copySorted } from "@t3tools/shared/Array";
-
-import { isActiveSubagentStatus, isTerminalSubagentStatus } from "./subagentRuntime.ts";
-import { resolveActiveThreadRun } from "./threadWorkflows.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-type Projection = OrchestrationV2ThreadProjection;
 type Subagent = OrchestrationV2Subagent;
-type RunId = Projection["runs"][number]["id"];
-
-export interface ThreadTurnSubagents {
-  readonly runId: RunId | null;
-  readonly turnActive: boolean;
-  /** No later turn has run since these agents' turn. */
-  readonly latestTurn: boolean;
-  readonly subagents: ReadonlyArray<Subagent>;
-  readonly liveCount: number;
-  readonly settledCount: number;
-}
 
 export interface SubagentPillSegment {
   readonly label: string;
   readonly accessibilityLabel: string;
 }
 
-function orderKey(subagent: Subagent): number {
-  return DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt);
+export function isPreviousThreadAgentStatus(status: string | null | undefined): boolean {
+  return ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(
+    status ?? "",
+  );
 }
 
-export function deriveThreadTurnSubagents(
-  projection: Pick<Projection, "runs" | "subagents">,
-): ThreadTurnSubagents | null {
-  const rolledBackRunIds = new Set(
-    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+export function countRunningThreadAgents(
+  local: ReadonlyArray<{ readonly status: string | null }>,
+  projected: ReadonlyArray<Pick<Subagent, "childThreadId" | "status">>,
+): number {
+  return (
+    local.filter((agent) => agent.status === "running").length +
+    projected.filter((agent) => agent.childThreadId === null && agent.status === "running").length
   );
-  const eligible = projection.subagents.filter(
-    (subagent) => subagent.runId === null || !rolledBackRunIds.has(subagent.runId),
-  );
-  const [first] = eligible;
-  if (first === undefined) return null;
-  const activeRun = resolveActiveThreadRun(projection);
-  const latestUpdated = eligible.reduce(
-    (latest, subagent) =>
-      DateTime.toEpochMillis(subagent.updatedAt) > DateTime.toEpochMillis(latest.updatedAt)
-        ? subagent
-        : latest,
-    first,
-  );
-  // Ordinal, not array position: a reordered queue can leave the projection's runs out of order.
-  // Queued and never-started runs have not replaced anything yet.
-  const latestStartedRun = projection.runs.reduce<Projection["runs"][number] | null>(
-    (latest, run) =>
-      run.startedAt !== null &&
-      !rolledBackRunIds.has(run.id) &&
-      (latest === null || run.ordinal > latest.ordinal)
-        ? run
-        : latest,
-    null,
-  );
-  const latestStartedRunHasAgents =
-    latestStartedRun !== null &&
-    eligible.some((subagent) => subagent.runId === latestStartedRun.id);
-  const runId =
-    activeRun?.id ?? (latestStartedRunHasAgents ? latestStartedRun.id : latestUpdated.runId);
-  const subagents = copySorted(
-    eligible.filter(
-      (subagent) =>
-        subagent.runId === runId ||
-        isActiveSubagentStatus(subagent.status) ||
-        subagent.workflow !== undefined,
-    ),
-    (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
-  );
-  if (subagents.length === 0) return null;
+}
 
-  let liveCount = 0;
-  let settledCount = 0;
-  for (const subagent of subagents) {
-    if (isActiveSubagentStatus(subagent.status)) liveCount += 1;
-    else if (isTerminalSubagentStatus(subagent.status)) settledCount += 1;
-  }
+/** A reused child gets its current timing from the shell, once the original task has settled. */
+export function resolveCurrentSubagentRun(
+  status: Subagent["status"],
+  lastActivityAt: number,
+  child:
+    | Pick<
+        OrchestrationV2ThreadShell,
+        | "status"
+        | "activityRunStatus"
+        | "activityRunStartedAt"
+        | "latestRunRequestedAt"
+        | "latestRunStartedAt"
+        | "latestRunCompletedAt"
+      >
+    | null
+    | undefined,
+): Pick<Subagent, "status" | "startedAt" | "completedAt"> | null {
+  if (!child || isOrchestrationV2WorkActive(status)) return null;
+  const live = child.activityRunStatus ?? (child.status === "queued" ? "queued" : null);
+  const newer =
+    child.latestRunRequestedAt &&
+    DateTime.toEpochMillis(child.latestRunRequestedAt) > lastActivityAt;
+  if (!live && !newer) return null;
+  const next = live ?? child.status;
   return {
-    runId,
-    turnActive: activeRun !== null,
-    latestTurn: runId === null || latestStartedRun === null || runId === latestStartedRun.id,
-    subagents,
-    liveCount,
-    settledCount,
+    status:
+      next === "preparing" || next === "starting" || next === "queued"
+        ? "pending"
+        : next === "rolled_back"
+          ? "interrupted"
+          : next,
+    startedAt: (live ? child.activityRunStartedAt : child.latestRunStartedAt) ?? null,
+    completedAt: live ? null : (child.latestRunCompletedAt ?? null),
   };
 }
 
-export function resolveSubagentPillSegment(
-  turn: ThreadTurnSubagents | null,
+export function resolveRunningSubagentPillSegment(
+  runningCount: number,
   resolve: MFunctionType = mFallback,
 ): SubagentPillSegment | null {
-  if (turn === null) return null;
-  // Finished agents stay reachable until a later turn replaces them; workflows always stay reachable.
-  if (
-    !turn.turnActive &&
-    !turn.latestTurn &&
-    turn.liveCount === 0 &&
-    !turn.subagents.some((subagent) => subagent.workflow !== undefined)
-  ) {
-    return null;
-  }
-  const total = turn.subagents.length;
-  if (turn.liveCount > 0) {
-    return {
-      label: `${turn.liveCount}/${total}`,
-      accessibilityLabel: resolve(
-        msg("{live} of {total} agents working", { live: turn.liveCount, total }),
-      ),
-    };
-  }
+  if (runningCount === 0) return null;
   return {
-    label: resolve(msg("{count} done", { count: turn.settledCount })),
+    label: String(runningCount),
     accessibilityLabel: resolve(
-      msg("{count, plural, one {{count} agent done} other {{count} agents done}}", {
-        count: turn.settledCount,
+      msg("{count, plural, one {{count} agent running} other {{count} agents running}}", {
+        count: runningCount,
       }),
     ),
   };
