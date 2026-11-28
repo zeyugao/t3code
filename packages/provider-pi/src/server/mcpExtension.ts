@@ -332,7 +332,51 @@ function createMcpClient(endpoint: string, token: string) {
   };
 }
 
+function installProcessHolds(pi: ExtensionAPI) {
+  let revoke: (() => void) | undefined;
+  pi.on("session_shutdown", () => revoke?.());
+  return (ctx: ExtensionContext) => {
+    if (
+      ctx.mode !== "rpc" ||
+      env(piMcpConfig.EXTENSION_PATH_ENV) === undefined ||
+      typeof ctx.sessionManager?.getSessionId !== "function" ||
+      typeof pi.events?.emit !== "function"
+    )
+      return;
+    revoke?.();
+    let live = true;
+    let collecting = true;
+    revoke = () => {
+      live = false;
+    };
+    const producers = new Set<string>();
+    let lastSent: boolean | undefined;
+    const publish = () => {
+      const active = producers.size > 0;
+      if (active !== lastSent) {
+        ctx.ui.setWidget(piMcpConfig.PROCESS_HOLD_WIDGET, [active ? "held" : "clear"]);
+        lastSent = active;
+      }
+    };
+    // All factories have run. Collect their synchronous claims without clearing the old pin first.
+    pi.events.emit("t3:process-holds:v1", {
+      sessionId: ctx.sessionManager.getSessionId(),
+      set(producer: string, active: boolean) {
+        if (!live || typeof producer !== "string" || !producer || typeof active !== "boolean")
+          return false;
+        if (active) producers.add(producer);
+        else producers.delete(producer);
+        if (!collecting) publish();
+        return true;
+      },
+    });
+    collecting = false;
+    publish();
+  };
+}
+
 export default async function t3McpExtension(pi: ExtensionAPI) {
+  const startProcessHolds = installProcessHolds(pi);
   // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
   // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
   // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.
@@ -647,6 +691,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   const token = env(piMcpConfig.TOKEN_ENV);
   if (endpoint === undefined || token === undefined) {
     pi.on("session_start", async (_event, ctx) => {
+      startProcessHolds(ctx);
       ctx.ui.notify(
         "t3-code MCP unavailable: T3_MCP_URL or T3_MCP_BEARER_TOKEN is missing.",
         "warning",
@@ -828,6 +873,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   pi.on("session_tree", (_event, ctx) => reconcileDiscovery(ctx));
   pi.on("model_select", (_event, ctx) => reconcileDiscovery(ctx));
   pi.on("session_start", async (_event, ctx) => {
+    startProcessHolds(ctx);
     try {
       await ensureStarted();
     } catch (error) {

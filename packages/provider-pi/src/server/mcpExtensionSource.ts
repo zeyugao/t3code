@@ -9,7 +9,8 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server
 import { SKILL_TRAILING_PUNCTUATION } from "@t3tools/shared/composerInlineTokens";
 import { SCRIPT_PUNCTUATION } from "@t3tools/shared/markdownLinks";
 
-export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
+// Running older Pi sessions reload the original cache path alongside newer T3 builds.
+export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension-v2.ts";
 
 export const T3_MCP_BROWSER_TOOLS_ENV = "T3_MCP_BROWSER_TOOLS";
 
@@ -32,6 +33,7 @@ export const PI_ANTHROPIC_FAST_MODE_MODELS = [
   "claude-mythos-5-2",
   "claude-opus-5-5",
 ] as const;
+export const PI_T3_PROCESS_HOLD_WIDGET = "t3:process-hold:v1";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
@@ -118,6 +120,7 @@ export const piMcpConfig = {
   SKILL_MENTION_PATTERN: String.raw`(?<=(?:^|\s|${SCRIPT_PUNCTUATION.source})[*~]*)\p{Sc}((?:(?!${SCRIPT_PUNCTUATION.source})\S)+)`,
   SKILL_TRAILING_PUNCTUATION: [...SKILL_TRAILING_PUNCTUATION],
   FILE_CHANGE_TOOLS: PI_FILE_CHANGE_TOOLS,
+  PROCESS_HOLD_WIDGET: PI_T3_PROCESS_HOLD_WIDGET,
 };
 
 declare const __T3CODE_PI_MCP_EXTENSION__: string;

@@ -71,6 +71,8 @@ import {
 } from "./fakePi.testkit.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import {
+  PI_T3_MCP_EXTENSION_FILENAME,
+  PI_T3_PROCESS_HOLD_WIDGET,
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
@@ -359,6 +361,61 @@ describe("PiAdapter", () => {
       assert.isEmpty(harness.turnItems().filter((item) => item.type !== "user_input_request"));
       assert.isEmpty(fake.requestsOf("extension_ui_response"));
     }),
+  );
+
+  it.effect(
+    "holds idle release without making the thread busy and hands off to a native wake",
+    () =>
+      Effect.gen(function* () {
+        const { fake, harness, thread, offers } = yield* openPi({ withOffers: true });
+        const runtime = harness.session;
+        const providerThread = thread.currentProviderThread();
+        const report = (widgetLines: unknown, widgetKey = PI_T3_PROCESS_HOLD_WIDGET) =>
+          fake.emit({ type: "extension_ui_request", method: "setWidget", widgetKey, widgetLines });
+        let barrier = 0;
+        const drain = Effect.fnUntraced(function* () {
+          const statusText = String(++barrier);
+          yield* fake.emit({
+            type: "extension_ui_request",
+            method: "setStatus",
+            statusKey: "barrier",
+            statusText,
+          });
+          const count = harness.events().length;
+          yield* harness.awaitEventOf(
+            "provider_session.updated",
+            (e) =>
+              e.providerSession.extensionStatuses?.some(
+                (status) => status.key === "barrier" && status.text === statusText,
+              ) === true,
+          );
+          return harness.events().slice(count);
+        });
+        // Opening the thread reports it once.
+        yield* drain();
+        yield* report(["held"]);
+        yield* report(["clear", "invalid"]);
+        yield* report(["clear"], "t3:process-hold:v2");
+        assert.deepEqual(
+          (yield* drain()).map((event) => event.type),
+          ["provider_session.updated"],
+        );
+        assert.isTrue(yield* runtime.hasIdleReleaseHold!);
+        assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+        assert.isFalse(
+          yield* runtime.hasPendingBackgroundWorkForThread!(providerThread, {
+            includeSubagents: true,
+          }),
+        );
+
+        yield* fake.emit({ type: "agent_start" });
+        yield* Queue.take(offers);
+        yield* report(["clear"]);
+        yield* drain();
+        assert.isFalse(yield* runtime.hasIdleReleaseHold!);
+        assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
+        assert.isFalse(fake.allRequests().some((request) => request["type"] === "prompt"));
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   piEach(
@@ -756,7 +813,7 @@ describe("PiAdapter", () => {
       const { fake } = yield* openPiSession();
       const { args, env } = fake.lastSpawn();
       const extensions = args.flatMap((arg, i) => (arg === "--extension" ? [args[i + 1]] : []));
-      assert.isTrue(extensions.some((file) => file?.endsWith("pi-t3-mcp-extension.ts")));
+      assert.isTrue(extensions.some((file) => file?.endsWith(PI_T3_MCP_EXTENSION_FILENAME)));
       assert.notInclude(args, "--no-extensions");
       // A thread's long-lived process keeps Pi's startup model refresh unless the user opts out.
       assert.notInclude(args, "--offline");
