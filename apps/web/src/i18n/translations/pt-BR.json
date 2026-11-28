@@ -13113,5 +13113,7 @@
   "bb1270b2126e33f3": ["Em ", ["count"], " ambientes"],
   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
-  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
+  "f4be7b736cecce20": "Pular avisos no celular enquanto usa o computador",
+  "992a508240bad94f": "Ignora avisos de conclusão pendentes enquanto você usa o T3 no computador."
 }

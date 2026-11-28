@@ -13407,5 +13407,7 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+  "f4be7b736cecce20": "Handybenachrichtigungen bei Desktop-Nutzung überspringen",
+  "992a508240bad94f": "Unterdrückt ausstehende Abschlussmeldungen, wenn du T3 auf dem Desktop verwendest."
 }

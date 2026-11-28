@@ -19,9 +19,15 @@ import * as RelayDb from "../db.ts";
 import { relayMobileDevices } from "../persistence/schema.ts";
 import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as AgentActivityRows from "./AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
 import * as LiveActivities from "./LiveActivities.ts";
 import * as FcmDeliveryQueueSender from "./FcmDeliveryQueueSender.ts";
 import * as FcmClient from "./FcmClient.ts";
+import {
+  completionAlertDelaySeconds,
+  completionAlertForUser,
+  readCompletionDelivery,
+} from "./completionAlerts.ts";
 import { androidActivityData, androidRecipientData, fitFcmData } from "./fcmPayloads.ts";
 import { makeAggregateState, statusForPhase } from "./agentActivityAggregate.ts";
 import { isExpiredAgentActivityState, notificationForActivity } from "./agentActivityPayloads.ts";
@@ -39,8 +45,13 @@ export const FcmDeliveryJob = Schema.Struct({
   state: Schema.NullOr(RelayAgentActivityState),
   queuedAt: Schema.Number,
   replay: Schema.optional(Schema.Boolean),
+  completionOnly: Schema.optionalKey(Schema.Literal(true)),
+  desktopHeld: Schema.optionalKey(Schema.Literal(true)),
 });
 export type FcmDeliveryJob = typeof FcmDeliveryJob.Type;
+// An old consumer ignores unknown fields, but cannot read an enveloped job as an immediate alert.
+export const FcmDeliveryMessage = Schema.Struct({ activity: FcmDeliveryJob });
+export type FcmDeliveryMessage = typeof FcmDeliveryMessage.Type;
 const decodePreferences = Schema.decodeUnknownOption(
   Schema.fromJsonString(RelayAgentAwarenessPreferences),
 );
@@ -61,11 +72,12 @@ export function androidAlertForState(
   state: RelayAgentActivityState,
   preferences: RelayAgentAwarenessPreferences,
   nowMs: number,
+  alertIdentityAt = state.updatedAt,
 ) {
   if (!shouldAlertForActivity({ ...state, preferences, nowMs })) return null;
   const notification = notificationForActivity({ ...state, status: statusForPhase(state.phase) });
   return {
-    alert_id: JSON.stringify([state.environmentId, state.threadId, state.phase, state.updatedAt]),
+    alert_id: JSON.stringify([state.environmentId, state.threadId, state.phase, alertIdentityAt]),
     alert_group: JSON.stringify([state.environmentId, state.threadId]),
     alert_title: notification.title,
     alert_body: notification.body,
@@ -148,6 +160,7 @@ export class FcmDeliveries extends Context.Service<
       | LiveActivities.LiveActivityTargetListPersistenceError
       | LiveActivities.LiveActivityDeliveryMarkPersistenceError
       | AgentActivityRows.AgentActivityRowListPersistenceError
+      | DesktopCompletionPresence.DesktopCompletionPresenceError
       | EnvironmentLinks.EnvironmentLinkLookupPersistenceError
       | EnvironmentLinks.EnvironmentLinkUserListPersistenceError
     >;
@@ -161,6 +174,7 @@ const make = Effect.gen(function* () {
   const client = yield* FcmClient.FcmClient;
   const devices = yield* LiveActivities.LiveActivities;
   const rows = yield* AgentActivityRows.AgentActivityRows;
+  const presence = yield* DesktopCompletionPresence.DesktopCompletionPresence;
   const links = yield* EnvironmentLinks.EnvironmentLinks;
   const db = yield* RelayDb.RelayDb;
 
@@ -180,16 +194,39 @@ const make = Effect.gen(function* () {
         };
       }
       const now = yield* DateTime.now;
-      yield* sender
-        .send({
-          userId: input.target.user_id,
-          deviceId: input.target.device_id,
-          token: input.target.push_token,
-          state: input.state,
-          ...(input.replay ? { replay: true } : {}),
-          queuedAt: now.epochMilliseconds,
-        })
-        .pipe(Effect.mapError((cause) => new FcmDeliveryError({ operation: "enqueue", cause })));
+      const job = {
+        userId: input.target.user_id,
+        deviceId: input.target.device_id,
+        token: input.target.push_token,
+        state: input.state,
+        ...(input.replay ? { replay: true } : {}),
+        queuedAt: now.epochMilliseconds,
+      };
+      const enqueueError = (cause: unknown) =>
+        new FcmDeliveryError({ operation: "enqueue", cause });
+      yield* sender.send({ activity: job }).pipe(Effect.mapError(enqueueError));
+      const state = input.state;
+      const completion = state && !input.replay && completionAlertForUser(state, job.userId);
+      if (state && completion && (!completion.seen || completion.holdWhileDesktopActive)) {
+        const queuedAt = yield* DateTime.now;
+        if (completion.holdWhileDesktopActive) {
+          yield* presence
+            .recordCompletionEnqueue({
+              environmentId: state.environmentId,
+              threadId: state.threadId,
+              userId: job.userId,
+              completedAt: completion.completedAt,
+              queuedAt,
+            })
+            .pipe(Effect.mapError(enqueueError));
+        }
+        yield* sender
+          .send(
+            { activity: { ...job, completionOnly: true, queuedAt: queuedAt.epochMilliseconds } },
+            completionAlertDelaySeconds(completion.deliverAfter, queuedAt.epochMilliseconds),
+          )
+          .pipe(Effect.mapError(enqueueError));
+      }
       return {
         deviceId: input.target.device_id,
         kind: "push_notification",
@@ -220,6 +257,7 @@ const make = Effect.gen(function* () {
         : [];
       const aggregate = makeAggregateState({
         activeStates: states,
+        userId: job.userId,
         terminalState: null,
         nowMs: now.epochMilliseconds,
       });
@@ -234,12 +272,31 @@ const make = Effect.gen(function* () {
       // Deletions update the card but must not consume another thread's pending completion alert.
       let acknowledgeAggregate = job.state !== null || job.replay === true || aggregate === null;
       if (job.state && preferences.value.notificationsEnabled) {
-        const state = yield* rows.getForUserThread({
-          userId: job.userId,
-          environmentId: job.state.environmentId,
-          threadId: job.state.threadId,
-        });
+        const queuedCompletion = job.completionOnly
+          ? completionAlertForUser(job.state, job.userId)
+          : undefined;
+        if (job.completionOnly && !queuedCompletion) return;
+        const state = queuedCompletion?.holdWhileDesktopActive
+          ? yield* readCompletionDelivery(rows, presence, {
+              ...queuedCompletion,
+              environmentId: job.state.environmentId,
+              threadId: job.state.threadId,
+              desktopHeld: job.desktopHeld,
+              queuedAt: job.queuedAt,
+            })
+          : yield* rows.getForUserThread({
+              userId: job.userId,
+              environmentId: job.state.environmentId,
+              threadId: job.state.threadId,
+              ...(queuedCompletion
+                ? {
+                    requireNotificationsEnabled: true,
+                    unseenCompletionAt: queuedCompletion.completedAt,
+                  }
+                : {}),
+            });
         if (
+          !job.completionOnly &&
           !previousAggregate &&
           (!state || state.phase !== job.state.phase || state.updatedAt !== job.state.updatedAt)
         )
@@ -258,7 +315,23 @@ const make = Effect.gen(function* () {
         // Notification-only jobs must not acknowledge another environment's pending card transitions.
         acknowledgeAggregate =
           deliveryUser?.liveActivitiesEnabled === true || !preferences.value.liveActivitiesEnabled;
-        if (
+        if (job.completionOnly) {
+          if (!state || !deliveryUser?.notificationsEnabled) return;
+          const completion = completionAlertForUser(state, job.userId);
+          if (
+            !completion ||
+            (!queuedCompletion?.holdWhileDesktopActive && completion.seen) ||
+            completion.completedAt !== queuedCompletion?.completedAt
+          )
+            return;
+          alert = androidAlertForState(
+            state,
+            preferences.value,
+            now.epochMilliseconds,
+            completion.completedAt,
+          );
+          acknowledgeAggregate = false;
+        } else if (
           deliveryUser?.liveActivitiesEnabled &&
           preferences.value.liveActivitiesEnabled &&
           previousAggregate &&
@@ -295,11 +368,14 @@ const make = Effect.gen(function* () {
           deliveryUser?.notificationsEnabled &&
           state?.phase === job.state.phase &&
           state.updatedAt === job.state.updatedAt &&
+          !state.hiddenFromActivity &&
+          !completionAlertForUser(state, job.userId) &&
           !isExpiredAgentActivityState(state, now.epochMilliseconds)
         ) {
           alert = androidAlertForState(state, preferences.value, now.epochMilliseconds);
         }
       }
+      if (job.completionOnly && !alert) return;
       const displayedAggregate = preferences.value.liveActivitiesEnabled ? aggregate : null;
       const active = (displayedAggregate?.activeCount ?? 0) > 0;
       if (!displayedAggregate && !alert && !previousAggregate && job.state !== null) return;

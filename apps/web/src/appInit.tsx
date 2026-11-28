@@ -65,6 +65,7 @@ import { isLocalEnvironmentDisabled } from "./localEnvironment";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
 import { useThreadPopoutStore } from "./threadPopoutStore";
+import { setDesktopAlertPreferences } from "./lib/backgroundActivityReporter";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
@@ -291,6 +292,17 @@ export function startAppServices(): AppRouter {
   const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
 
   if (isElectron) {
+    const reportDesktopAlertEnvironment = () => {
+      const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+      const enabled = getClientSettings().deferMobileCompletionAlerts;
+      setDesktopAlertPreferences(
+        enabled && target?.kind === "server" ? target.threadRef.environmentId : null,
+        enabled,
+      );
+    };
+    router.subscribe("onResolved", reportDesktopAlertEnvironment);
+    subscribeClientSettings(reportDesktopAlertEnvironment);
+    reportDesktopAlertEnvironment();
     syncDocumentElectronPlatformClasses(navigator.platform);
     syncDocumentWindowControlsOverlayClass();
   }

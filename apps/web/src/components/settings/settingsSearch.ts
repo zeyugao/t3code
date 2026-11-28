@@ -926,6 +926,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Notifications"), msg("Add machine")],
   },
   {
+    id: "defer-mobile-completion-alerts",
+    title: msg("Skip phone alerts while using desktop"),
+    to: "/settings/general",
+    desktopOnly: true,
+  },
+  {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
     to: "/settings/general",

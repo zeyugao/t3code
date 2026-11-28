@@ -69,6 +69,8 @@ export class DeliveryAttempts extends Context.Service<
 
 const SOURCE_JOB_CLAIM_LEASE_MINUTES = 10;
 export const DELIVERY_ATTEMPT_RETENTION_DAYS = 1;
+export const deliveryAttemptRetentionCutoff = (now: DateTime.Utc) =>
+  DateTime.subtract(now, { days: DELIVERY_ATTEMPT_RETENTION_DAYS });
 export const DELIVERY_ATTEMPT_PRUNE_BATCH_SIZE = 5_000;
 // Caps each cron run so draining the pre-retention backlog cannot monopolize the database.
 export const DELIVERY_ATTEMPT_PRUNE_MAX_BATCHES = 4;
@@ -222,9 +224,7 @@ const make = Effect.gen(function* () {
         );
     }),
     pruneExpired: Effect.gen(function* () {
-      const before = DateTime.formatIso(
-        DateTime.subtract(yield* DateTime.now, { days: DELIVERY_ATTEMPT_RETENTION_DAYS }),
-      );
+      const before = DateTime.formatIso(deliveryAttemptRetentionCutoff(yield* DateTime.now));
       yield* Effect.annotateCurrentSpan({ "relay.delivery_attempts_prune.before": before });
       let deleted = 0;
       for (let batch = 0; batch < DELIVERY_ATTEMPT_PRUNE_MAX_BATCHES; batch += 1) {

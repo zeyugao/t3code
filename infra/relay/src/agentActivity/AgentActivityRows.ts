@@ -1,5 +1,7 @@
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
-import { RelayAgentActivityState as RelayAgentActivityStateSchema } from "@t3tools/contracts/relay";
+import {
+  type RelayAgentActivityState,
+  RelayAgentActivityState as RelayAgentActivityStateSchema,
+} from "@t3tools/contracts/relay";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -7,10 +9,18 @@ import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, notExists, or, sql } from "drizzle-orm";
+
+import { QueryBuilder } from "drizzle-orm/pg-core";
 
 import * as RelayDb from "../db.ts";
-import { relayAgentActivityRows, relayEnvironmentLinks } from "../persistence/schema.ts";
+import {
+  relayAgentActivityRows,
+  relayCompletionQueueStarts,
+  relayCompletionReceipts,
+  relayEnvironmentLinks,
+} from "../persistence/schema.ts";
+import { deliveryAttemptRetentionCutoff } from "./DeliveryAttempts.ts";
 import { MAX_AGENT_ACTIVITY_ROW_TTL_MS } from "./agentActivityPayloads.ts";
 
 export class AgentActivityRowUpsertPersistenceError extends Schema.TaggedError<AgentActivityRowUpsertPersistenceError>()(
@@ -71,6 +81,13 @@ export class AgentActivityRows extends Context.Service<
     }) => Effect.Effect<boolean, AgentActivityRowUpsertPersistenceError>;
     /** Deletes finished rows after a short grace and any row the read side already treats as expired. */
     readonly prune: Effect.Effect<void, AgentActivityRowPrunePersistenceError>;
+    readonly recordCompletionReceipt: (input: {
+      readonly environmentId: string;
+      readonly environmentPublicKey: string;
+      readonly threadId: string;
+      readonly userId: string;
+      readonly completedAt: DateTime.Utc;
+    }) => Effect.Effect<void, AgentActivityRowUpsertPersistenceError>;
     readonly listForUser: (input: {
       readonly userId: string;
     }) => Effect.Effect<
@@ -81,6 +98,8 @@ export class AgentActivityRows extends Context.Service<
       readonly userId: string;
       readonly environmentId: string;
       readonly threadId: string;
+      readonly requireNotificationsEnabled?: boolean;
+      readonly unseenCompletionAt?: string;
     }) => Effect.Effect<RelayAgentActivityState | null, AgentActivityRowListPersistenceError>;
   }
 >()("t3code-relay/agentActivity/AgentActivityRows") {}
@@ -151,6 +170,45 @@ const make = Effect.gen(function* () {
       return written.length > 0;
     }),
 
+    recordCompletionReceipt: Effect.fn("relay.agent_activity_rows.record_completion_receipt")(
+      function* ({ completedAt, ...identity }) {
+        const now = yield* DateTime.now;
+        yield* db
+          .insert(relayCompletionReceipts)
+          .select(
+            db
+              .select({
+                environmentId: relayEnvironmentLinks.environmentId,
+                environmentPublicKey: relayEnvironmentLinks.environmentPublicKey,
+                threadId: sql<string>`${identity.threadId}`.as("thread_id"),
+                userId: relayEnvironmentLinks.userId,
+                completedAt: sql<string>`${DateTime.formatIso(completedAt)}`.as("completed_at"),
+                receivedAt: sql<string>`${DateTime.formatIso(now)}`.as("received_at"),
+              })
+              .from(relayEnvironmentLinks)
+              .where(
+                and(
+                  eq(relayEnvironmentLinks.environmentId, identity.environmentId),
+                  eq(relayEnvironmentLinks.environmentPublicKey, identity.environmentPublicKey),
+                  eq(relayEnvironmentLinks.userId, identity.userId),
+                  isNull(relayEnvironmentLinks.revokedAt),
+                ),
+              ),
+          )
+          .onConflictDoNothing()
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new AgentActivityRowUpsertPersistenceError({
+                  environmentId: identity.environmentId,
+                  threadId: identity.threadId,
+                  cause,
+                }),
+            ),
+          );
+      },
+    ),
+
     prune: Effect.gen(function* () {
       const now = yield* DateTime.now;
       const terminalCutoff = DateTime.subtract(now, {
@@ -164,6 +222,7 @@ const make = Effect.gen(function* () {
         "relay.agent_activity_prune.terminal_before": terminalBefore,
         "relay.agent_activity_prune.expired_before": expiredBefore,
       });
+      const completionBefore = DateTime.formatIso(deliveryAttemptRetentionCutoff(now));
       yield* db.delete(relayAgentActivityRows).where(
         and(
           or(
@@ -184,6 +243,17 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      yield* db
+        .delete(relayCompletionReceipts)
+        .where(lt(relayCompletionReceipts.receivedAt, terminalBefore));
+      yield* db
+        .delete(relayCompletionQueueStarts)
+        .where(
+          and(
+            lt(relayCompletionQueueStarts.queuedAt, completionBefore),
+            lt(relayCompletionQueueStarts.completedAt, completionBefore),
+          ),
+        );
     }).pipe(
       Effect.mapError((cause) => new AgentActivityRowPrunePersistenceError({ cause })),
       Effect.withSpan("relay.agent_activity_rows.prune"),
@@ -243,8 +313,33 @@ const make = Effect.gen(function* () {
           and(
             eq(relayEnvironmentLinks.userId, input.userId),
             isNull(relayEnvironmentLinks.revokedAt),
+            input.requireNotificationsEnabled
+              ? eq(relayEnvironmentLinks.notificationsEnabled, true)
+              : undefined,
             eq(relayAgentActivityRows.environmentId, input.environmentId),
             eq(relayAgentActivityRows.threadId, input.threadId),
+            input.unseenCompletionAt === undefined
+              ? undefined
+              : notExists(
+                  new QueryBuilder()
+                    .select({ userId: relayCompletionReceipts.userId })
+                    .from(relayCompletionReceipts)
+                    .where(
+                      and(
+                        eq(
+                          relayCompletionReceipts.environmentId,
+                          relayAgentActivityRows.environmentId,
+                        ),
+                        eq(
+                          relayCompletionReceipts.environmentPublicKey,
+                          relayAgentActivityRows.environmentPublicKey,
+                        ),
+                        eq(relayCompletionReceipts.threadId, relayAgentActivityRows.threadId),
+                        eq(relayCompletionReceipts.userId, input.userId),
+                        eq(relayCompletionReceipts.completedAt, input.unseenCompletionAt),
+                      ),
+                    ),
+                ),
           ),
         )
         .orderBy(desc(relayAgentActivityRows.updatedAt))

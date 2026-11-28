@@ -13212,5 +13212,7 @@
   "bb1270b2126e33f3": ["Sur ", ["count"], " environnements"],
   "7411bdeb7cecff5d": ["Déconnecter tous les autres clients sur ", ["environment"], " ?"],
   "a3ba97233cdeb61c": ["Déconnecter tous les autres clients sur ", ["count"], " environnements ?"],
-  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."]
+  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."],
+  "f4be7b736cecce20": "Ignorer les notifications sur le téléphone pendant l’utilisation sur ordinateur",
+  "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur."
 }

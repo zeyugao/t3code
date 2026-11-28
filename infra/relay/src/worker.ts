@@ -16,6 +16,7 @@ import * as AgentActivityPublisher from "./agentActivity/AgentActivityPublisher.
 import * as ApnsDeliveries from "./agentActivity/ApnsDeliveries.ts";
 import * as ApnsDeliveryQueue from "./agentActivity/ApnsDeliveryQueue.ts";
 import * as FcmDeliveryQueueConsumer from "./agentActivity/FcmDeliveryQueueConsumer.ts";
+import { sendMobileDeliveryJob } from "./agentActivity/completionAlerts.ts";
 import * as FcmDeliveryQueueSender from "./agentActivity/FcmDeliveryQueueSender.ts";
 import { CloudMintKeyPair } from "./auth/CloudMintKeyPair.ts";
 import * as ClerkHttpClient from "./auth/ClerkHttpClient.ts";
@@ -313,8 +314,8 @@ export const layer = Api.make(
       ApnsDeliveryQueue.ApnsDeliveryQueueSender,
       ApnsDeliveryQueue.ApnsDeliveryQueueSender.of({
         send: Effect.fn("ApnsDeliveryQueueSender.send")(
-          function* (body) {
-            return yield* apnsDeliveryQueueSender.send(body);
+          function* (body, delaySeconds) {
+            return yield* sendMobileDeliveryJob(apnsDeliveryQueueSender, body, delaySeconds);
           },
           Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
         ),
@@ -324,8 +325,8 @@ export const layer = Api.make(
       FcmDeliveryQueueSender.FcmDeliveryQueueSender,
       FcmDeliveryQueueSender.FcmDeliveryQueueSender.of({
         send: Effect.fn("FcmDeliveryQueueSender.send")(
-          function* (body) {
-            return yield* fcmDeliveryQueueSender.send(body);
+          function* (body, delaySeconds) {
+            return yield* sendMobileDeliveryJob(fcmDeliveryQueueSender, body, delaySeconds);
           },
           Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
         ),

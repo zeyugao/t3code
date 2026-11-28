@@ -13978,5 +13978,7 @@
   "bb1270b2126e33f3": ["W środowiskach: ", ["count"]],
   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
-  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."]
+  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
+  "f4be7b736cecce20": "Pomiń powiadomienia telefonu podczas korzystania z aplikacji komputerowej",
+  "992a508240bad94f": "Pomija oczekujące powiadomienia o zakończeniu podczas korzystania z T3 na komputerze."
 }

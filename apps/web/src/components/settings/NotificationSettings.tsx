@@ -1,10 +1,32 @@
-import { useGT, useMessages } from "gt-react";
+import { useGT, useMessages, T } from "gt-react";
 
 import { NOTIFICATION_MODE_LABELS } from "../../threadNotifications";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useNotificationMode } from "./useNotificationMode";
+import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+
+export function MobileCompletionAlertSettings() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const enabled = useScopedSettings((settings) => settings.deferMobileCompletionAlerts);
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("defer-mobile-completion-alerts")}
+      description={<T>Skip completion alerts that are pending while you use T3 on desktop.</T>}
+      control={
+        <Switch
+          checked={enabled}
+          onCheckedChange={(checked) => updateSettings({ deferMobileCompletionAlerts: checked })}
+          aria-label={gt`Skip phone alerts while using desktop`}
+        />
+      }
+    />
+  );
+}
 
 export function NotificationSettings() {
   const searchableSetting = useSearchableSetting();

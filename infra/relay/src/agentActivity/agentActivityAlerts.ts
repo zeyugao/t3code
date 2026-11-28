@@ -88,7 +88,11 @@ function newlyTerminalRows(
     previousAggregate.activities.map((row) => [rowKey(row), row.phase]),
   );
   return nextAggregate.activities.filter((row) => {
-    if (row.phase !== "completed" && row.phase !== "failed") return false;
+    if (
+      row.completionAlertHandledSeparately ||
+      (row.phase !== "completed" && row.phase !== "failed")
+    )
+      return false;
     const previousPhase = previousPhases.get(rowKey(row));
     return (
       (includeUnobserved || previousPhase !== undefined) &&
@@ -141,13 +145,13 @@ export function alertForNewlyTerminal(
  * Without a delivered baseline, only the row that was just published is known to be a new result;
  * the others may have alerted already.
  */
-export function alertForFirstResult(
+export function firstResultRows(
   input: Omit<TransitionInput, "previousAggregate"> & {
     readonly nowMs: number;
     readonly isPublished: (row: RelayAgentActivityAggregateRow) => boolean;
   },
-): AgentActivityAlert | null {
-  return alertForNewlyTerminal({
+) {
+  return terminalTransitionRows({
     previousAggregate: { activities: [] },
     nextAggregate: {
       ...input.nextAggregate,
@@ -159,12 +163,23 @@ export function alertForFirstResult(
   });
 }
 
+export function alertForFirstResult(
+  input: Parameters<typeof firstResultRows>[0],
+): AgentActivityAlert | null {
+  return alertForActivityRows(firstResultRows(input));
+}
+
 export function alertForTerminalAggregate(input: {
   readonly aggregate: RelayAgentActivityAggregateState | null;
   readonly preferences: RelayAgentAwarenessPreferences | null;
 }): AgentActivityAlert | null {
   const row = input.aggregate?.activities[0];
-  if (!row || (row.phase !== "completed" && row.phase !== "failed")) return null;
+  if (
+    !row ||
+    row.completionAlertHandledSeparately ||
+    (row.phase !== "completed" && row.phase !== "failed")
+  )
+    return null;
   return alertAllowedForPhase(input.preferences, row.phase) ? alertForActivityRows([row]) : null;
 }
 
