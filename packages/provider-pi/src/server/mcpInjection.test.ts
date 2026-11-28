@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 
 import {
+  PI_T3_MCP_EXTENSION_FILENAME,
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
@@ -154,13 +155,15 @@ describe("materializePiT3McpExtension", () => {
       const fs = yield* NodeFS.FileSystem;
       const path = yield* NodePath.Path;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pi-atomic-" });
+      const legacyPath = path.join(directory, "pi-t3-mcp-extension.ts");
+      yield* fs.writeFileString(legacyPath, "bridge from the older server");
       const anomalies: Array<string> = [];
       const stopAfter = 120;
       const writer = yield* Effect.forkChild(
         Effect.gen(function* () {
           for (let index = 0; index < stopAfter; index += 1) {
             yield* fs
-              .remove(path.join(directory, "pi-t3-mcp-extension.ts"), { force: true })
+              .remove(path.join(directory, PI_T3_MCP_EXTENSION_FILENAME), { force: true })
               .pipe(Effect.ignore);
             yield* Effect.all(
               [materializePiT3McpExtension(directory), materializePiT3McpExtension(directory)],
@@ -173,7 +176,7 @@ describe("materializePiT3McpExtension", () => {
         Effect.forever(
           Effect.gen(function* () {
             const text = yield* fs
-              .readFileString(path.join(directory, "pi-t3-mcp-extension.ts"))
+              .readFileString(path.join(directory, PI_T3_MCP_EXTENSION_FILENAME))
               .pipe(Effect.option);
             if (Option.isNone(text)) return; // Missing between writes: legitimate.
             // A read that SUCCEEDS must return the full extension: an empty or
@@ -191,6 +194,7 @@ describe("materializePiT3McpExtension", () => {
       yield* Fiber.join(writer);
       yield* Fiber.interrupt(reader);
       expect(anomalies).toEqual([]);
+      expect(yield* fs.readFileString(legacyPath)).toBe("bridge from the older server");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

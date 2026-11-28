@@ -80,7 +80,11 @@ import {
   materializePiT3McpExtension,
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
-import { PI_FILE_CHANGE_TOOLS, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_FILE_CHANGE_TOOLS,
+  PI_T3_PROCESS_HOLD_WIDGET,
+  PI_T3_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
@@ -658,6 +662,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       // Turn failures can leave Pi alive; pump termination retires the runtime.
       let runtimeRetired = false;
       let pendingWake: PiWake | null = null;
+      let idleReleaseHeld = false;
       let extensionStatusReset: {
         previous: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>;
         readonly touched: Set<string>;
@@ -916,6 +921,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               );
               connection = started.connection;
+              idleReleaseHeld = false;
               if (closed || stopRequested) {
                 yield* connection.terminate;
                 return yield* error;
@@ -2283,6 +2289,19 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           }
           return;
         }
+        if (
+          event["type"] === "extension_ui_request" &&
+          event["method"] === "setWidget" &&
+          event["widgetKey"] === PI_T3_PROCESS_HOLD_WIDGET
+        ) {
+          // Apply in stdout order, not when buffered wake events are replayed on adoption.
+          const lines = event["widgetLines"];
+          if (Array.isArray(lines) && lines.length === 1) {
+            if (lines[0] === "held") idleReleaseHeld = true;
+            else if (lines[0] === "clear") idleReleaseHeld = false;
+          }
+          return;
+        }
         // A native wake may wait for a turn owner; status belongs to the live session immediately.
         if (event["type"] === "extension_ui_request" && event["method"] === "setStatus") {
           yield* updateExtensionStatus(event);
@@ -2859,6 +2878,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           if (event === undefined || activeConnection !== connection) continue;
           yield* sessionEventPermit.withPermits(1)(
             Effect.gen(function* () {
+              if (activeConnection !== connection) return;
               // Tracked here rather than in handleSessionEvent, which also
               // replays buffered wake events after they were observed.
               if (event["type"] === "compaction_start") nativeCompacting = true;
@@ -3444,6 +3464,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         backgroundTasksEndWithProcess: true,
         // An async pi-subagents run dies with the Pi process, so the session stays loaded for it.
         hasPendingBackgroundWork: Effect.sync(() => pendingWake !== null || piAsyncRuns.size > 0),
+        hasIdleReleaseHold: Effect.sync(() => !closed && idleReleaseHeld),
         hasPendingBackgroundWorkForThread: (providerThread, probe) =>
           Effect.sync(
             () =>

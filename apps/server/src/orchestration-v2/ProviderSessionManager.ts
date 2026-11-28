@@ -1882,6 +1882,12 @@ export const layerWithOptions = (
           }
           // Capture runtime identity before yielding; replacements can reuse the session id.
           const probedRuntime = entry.runtime;
+          // A finishing process hold can hand off to a wake between probes, not the reverse.
+          const hasIdleReleaseHold =
+            probedRuntime.hasIdleReleaseHold !== undefined &&
+            (yield* probedRuntime.hasIdleReleaseHold.pipe(
+              Effect.catchCause(() => Effect.succeed(false)),
+            ));
           const hasPendingRuntimeWork =
             probedRuntime.hasPendingBackgroundWork === undefined
               ? false
@@ -1896,6 +1902,7 @@ export const layerWithOptions = (
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
           const hasPendingWork =
+            hasIdleReleaseHold ||
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
