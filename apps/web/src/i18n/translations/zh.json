@@ -914,8 +914,6 @@
   "1c7254ae11bf7cdc": "{days} 天",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {侧聊需要输入} approval {侧聊需要批准} other {侧聊需要你处理}}} other {{need, select, input {子智能体需要输入} approval {子智能体需要批准} other {子智能体需要你处理}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} 个侧聊需要输入} approval {{count} 个侧聊需要批准} other {{count} 个侧聊需要你处理}}} subagent {{need, select, input {{count} 个子智能体需要输入} approval {{count} 个子智能体需要批准} other {{count} 个子智能体需要你处理}}} other {{need, select, input {{count} 个会话需要输入} approval {{count} 个会话需要批准} other {{count} 个会话需要你处理}}}}",
-  "4bed196a655ab14f": "{total} 个智能体中有 {live} 个正在工作",
-  "ba1727ddc7a0a0b6": "{count, plural, other {{count} 个智能体已完成}}",
   "4dd09c829329a994": "排队消息",
   "3f0b962160edbe6d": "无法同步会话。",
   "752b4d69669b0019": "无法加载更早的活动。",
@@ -13034,5 +13032,6 @@
     " 项"
   ],
   "d8359a532acb257b": "使用桌面端时延迟手机提醒",
-  "b19ca1b055c4011c": "使用桌面应用时暂缓发送完成通知，离开后补发未读提醒。"
+  "b19ca1b055c4011c": "使用桌面应用时暂缓发送完成通知，离开后补发未读提醒。",
+  "6b2c1ffa65525987": "{count} 个代理正在运行"
 }

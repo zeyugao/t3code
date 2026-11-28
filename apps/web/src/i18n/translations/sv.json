@@ -914,8 +914,6 @@
   "1c7254ae11bf7cdc": "{days} d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Sidochatten behöver indata} approval {Sidochatten behöver godkännande} other {Sidochatten behöver dig}}} other {{need, select, input {Subagenten behöver indata} approval {Subagenten behöver godkännande} other {Subagenten behöver dig}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} sidochattar behöver indata} approval {{count} sidochattar behöver godkännande} other {{count} sidochattar behöver dig}}} subagent {{need, select, input {{count} subagenter behöver indata} approval {{count} subagenter behöver godkännande} other {{count} subagenter behöver dig}}} other {{need, select, input {{count} trådar behöver indata} approval {{count} trådar behöver godkännande} other {{count} trådar behöver dig}}}}",
-  "4bed196a655ab14f": "{live} av {total} agenter arbetar",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent klar} other {{count} agenter klara}}",
   "4dd09c829329a994": "Köat meddelande",
   "3f0b962160edbe6d": "Kunde inte synkronisera tråden.",
   "752b4d69669b0019": "Kunde inte läsa in tidigare aktivitet.",
@@ -13027,5 +13025,6 @@
     " till i Länkade objekt"
   ],
   "d8359a532acb257b": "Fördröj mobilnotiser när skrivbordsappen används",
-  "b19ca1b055c4011c": "Pausa aviseringar om slutfört arbete medan du använder skrivbordsappen. Skicka olästa aviseringar när du lämnar den."
+  "b19ca1b055c4011c": "Pausa aviseringar om slutfört arbete medan du använder skrivbordsappen. Skicka olästa aviseringar när du lämnar den.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}"
 }

@@ -914,8 +914,6 @@
   "1c7254ae11bf7cdc": "{days}d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Side chat needs input} approval {Side chat needs approval} other {Side chat needs you}}} other {{need, select, input {Subagent needs input} approval {Subagent needs approval} other {Subagent needs you}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} side chats need input} approval {{count} side chats need approval} other {{count} side chats need you}}} subagent {{need, select, input {{count} subagents need input} approval {{count} subagents need approval} other {{count} subagents need you}}} other {{need, select, input {{count} threads need input} approval {{count} threads need approval} other {{count} threads need you}}}}",
-  "4bed196a655ab14f": "{live} of {total} agents working",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent done} other {{count} agents done}}",
   "4dd09c829329a994": "Queued message",
   "3f0b962160edbe6d": "Could not synchronize the thread.",
   "752b4d69669b0019": "Could not load earlier activity.",
@@ -13029,5 +13027,6 @@
     " more in Linked items"
   ],
   "d8359a532acb257b": "Delay phone alerts while using desktop",
-  "b19ca1b055c4011c": "Hold completion alerts while you use the desktop app. Send unread alerts when you leave."
+  "b19ca1b055c4011c": "Hold completion alerts while you use the desktop app. Send unread alerts when you leave.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}"
 }
