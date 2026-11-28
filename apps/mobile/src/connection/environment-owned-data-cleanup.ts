@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { fileEditDraftStore } from "../features/files/file-edit-draft-store";
 import { fileViewerStore } from "../features/files/file-viewer-store";
 import { clearThreadComposerErrorsForEnvironment } from "../state/thread-composer-error";
 import { clearThreadOutboxEnvironment } from "../state/thread-outbox-removal";
@@ -22,7 +23,7 @@ export const layer = Layer.succeed(
     clear: Effect.fn("Persistence.EnvironmentOwnedDataCleanup.clear")(function (environmentId) {
       // Each clear settles on its own: a failure must not interrupt a clear that is still running.
       const settle = (
-        operation: "outbox" | "drafts" | "file-viewer",
+        operation: "outbox" | "drafts" | "file-viewer" | "file-edit-drafts",
         clear: (environmentId: EnvironmentId) => Promise<void>,
       ) =>
         Effect.tryPromise({
@@ -42,6 +43,7 @@ export const layer = Layer.succeed(
           settle("outbox", clearThreadOutboxEnvironment),
           settle("drafts", clearComposerDraftsEnvironment),
           settle("file-viewer", fileViewerStore.removeEnvironment),
+          settle("file-edit-drafts", fileEditDraftStore.removeEnvironment),
           Effect.sync(() => clearThreadComposerErrorsForEnvironment(environmentId)),
           Effect.ignore(mobileThreadTriageOutboxStore.clearEnvironment(environmentId)),
         ],

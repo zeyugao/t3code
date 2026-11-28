@@ -15,6 +15,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.modules.ModuleDefinitionBuilder
 import java.io.File
 import java.net.URI
 
@@ -37,6 +38,15 @@ class T3NativeControlsModule : Module() {
     Function("is24HourFormat") {
       val context = appContext.reactContext ?: error("The app is not active.")
       DateFormat.is24HourFormat(context)
+    }
+
+    AsyncFunction("prepareFileDraftDirectory") {
+      val context = appContext.reactContext ?: error("The app is not active.")
+      val directory = File(context.noBackupFilesDir, "T3FileDrafts")
+      check(directory.isDirectory || directory.mkdirs()) {
+        "File draft storage could not be created."
+      }
+      directory.absolutePath
     }
 
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
@@ -86,6 +96,10 @@ class T3NativeControlsModule : Module() {
       }
     }
 
+    defineShowcase()
+  }
+
+  private fun ModuleDefinitionBuilder.defineShowcase() {
     Function("getShowcasePairingUrl") {
       appContext.currentActivity?.intent?.getStringExtra("showcasePairingUrl")
     }

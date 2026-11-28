@@ -92,7 +92,9 @@ When you switch threads on mobile, returning opens the conversation where you le
 
 On mobile, opening a file in a thread keeps it in a tab. Use the file tabs menu to switch between open files. Each tab keeps its reading position and view mode, even after you restart the app. Going back to the chat leaves your tabs open. On a phone, tap the folder in the chat header to return to the last viewed file.
 
-Use **Close file** to forget that tab and its reading position, or **Close other files** to keep only the file you're viewing.
+Use **Select text** in the file actions to copy across source lines without opening the keyboard. For supported workspace text files, tap **Edit file** and **Save** to write your changes to the connected machine. Switching files or returning to the chat keeps unsaved drafts on your device. If the file changed on the machine, review the latest version before deciding whether to replace it.
+
+Use **Close file** to forget that tab and its reading position, or **Close other files** to keep only the file you're viewing. Closing a tab can keep its draft so you can resume it from the file tabs menu.
 
 ## Recall a sent prompt
 
