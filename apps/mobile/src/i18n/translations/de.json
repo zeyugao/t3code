@@ -913,8 +913,6 @@
   "1c7254ae11bf7cdc": "{days} T.",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Nebenchat wartet auf Eingabe} approval {Nebenchat wartet auf Genehmigung} other {Nebenchat braucht dich}}} other {{need, select, input {Subagent wartet auf Eingabe} approval {Subagent wartet auf Genehmigung} other {Subagent braucht dich}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} Nebenchats warten auf Eingabe} approval {{count} Nebenchats warten auf Genehmigung} other {{count} Nebenchats brauchen dich}}} subagent {{need, select, input {{count} Subagenten warten auf Eingabe} approval {{count} Subagenten warten auf Genehmigung} other {{count} Subagenten brauchen dich}}} other {{need, select, input {{count} Threads warten auf Eingabe} approval {{count} Threads warten auf Genehmigung} other {{count} Threads brauchen dich}}}}",
-  "4bed196a655ab14f": "{live} von {total} Agenten arbeiten",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} Agent fertig} other {{count} Agenten fertig}}",
   "4dd09c829329a994": "Eingereihte Nachricht",
   "3f0b962160edbe6d": "Der Thread konnte nicht synchronisiert werden.",
   "752b4d69669b0019": "Frühere Aktivitäten konnten nicht geladen werden.",
@@ -4564,7 +4562,7 @@
   "318f262e7c81966a": "Vom Anbieter verwalteter Agent. Seine Arbeit erscheint im Transkript.",
   "8f4c65f679c5c2ae": "Öffnet den Thread dieses Agenten",
   "bf1748c788d31e19": "Öffnet eine schreibgeschützte Ansicht des Threads dieses Agenten auf {label}",
-  "4c0433f2ec281a32": "Keine Agenten in dieser Runde.",
+  "bc5f7c6821578b8f": "Frühere Agenten",
   "5ac48d6092dee115": "Angeheftet",
   "df36626cdb914078": "Aktiv",
   "586ef142b4ee87e8": "Zurückgestellt",
@@ -4868,7 +4866,6 @@
   "d5aaded9f81a6501": "Nachricht in der Warteschlange aktualisieren",
   "c6339e4d34ec73c1": "Zeigt den vollständigen Pi-Status",
   "18c6460bce3132af": "Agenten öffnen, {agents}",
-  "5e3c9bba8874ee07": "Öffnet die Subagenten dieser Runde",
   "033b171a794d21df": "{count, plural, one {Warteschlange öffnen, {count} Nachricht} other {Warteschlange öffnen, {count} Nachrichten}}",
   "8b860386e64fd37e": "Öffnet eingereihte Nachrichten, um sie jetzt zu senden, zu bearbeiten oder zu entfernen",
   "9d95dabc4cf982ea": "{count, plural, one {{count} eingereiht} other {{count} eingereiht}}",
@@ -5757,5 +5754,11 @@
   "60adb3db11fb1248": "Ungespeicherten Entwurf verwerfen?",
   "0915605053c61daf": "Bearbeitung fortsetzen",
   "698e21c263abd547": "Datei bearbeiten",
-  "4b5d28dc3c3d4a74": "Dateientwürfe"
+  "4b5d28dc3c3d4a74": "Dateientwürfe",
+  "40254dde4e7437c9": "Chatdetails schließen",
+  "e58a1d884fa1d8f2": "Chatdetails",
+  "2273aba82be68a20": "Server",
+  "16fb3b76d0abbb2e": "Kontextfenster",
+  "590afd501b5c7f39": "Keine Chatdetails verfügbar.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} Agent läuft} other {{count} Agenten laufen}}"
 }

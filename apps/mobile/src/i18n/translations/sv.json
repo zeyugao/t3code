@@ -913,8 +913,6 @@
   "1c7254ae11bf7cdc": "{days} d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Sidochatten behöver indata} approval {Sidochatten behöver godkännande} other {Sidochatten behöver dig}}} other {{need, select, input {Subagenten behöver indata} approval {Subagenten behöver godkännande} other {Subagenten behöver dig}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} sidochattar behöver indata} approval {{count} sidochattar behöver godkännande} other {{count} sidochattar behöver dig}}} subagent {{need, select, input {{count} subagenter behöver indata} approval {{count} subagenter behöver godkännande} other {{count} subagenter behöver dig}}} other {{need, select, input {{count} trådar behöver indata} approval {{count} trådar behöver godkännande} other {{count} trådar behöver dig}}}}",
-  "4bed196a655ab14f": "{live} av {total} agenter arbetar",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent klar} other {{count} agenter klara}}",
   "4dd09c829329a994": "Köat meddelande",
   "3f0b962160edbe6d": "Kunde inte synkronisera tråden.",
   "752b4d69669b0019": "Kunde inte läsa in tidigare aktivitet.",
@@ -4564,7 +4562,7 @@
   "318f262e7c81966a": "Leverantörshanterad agent. Dess arbete visas i transkriptet.",
   "8f4c65f679c5c2ae": "Öppnar agentens tråd",
   "bf1748c788d31e19": "Öppnar en skrivskyddad vy av den här agentens tråd på {label}",
-  "4c0433f2ec281a32": "Inga agenter i den här omgången.",
+  "bc5f7c6821578b8f": "Tidigare agenter",
   "5ac48d6092dee115": "Fästa",
   "df36626cdb914078": "Aktiva",
   "586ef142b4ee87e8": "Snoozade",
@@ -4868,7 +4866,6 @@
   "d5aaded9f81a6501": "Uppdatera köat meddelande",
   "c6339e4d34ec73c1": "Visar hela Pi-statusen",
   "18c6460bce3132af": "Öppna agenter, {agents}",
-  "5e3c9bba8874ee07": "Öppnar omgångens subagenter",
   "033b171a794d21df": "{count, plural, one {Öppna kön, {count} meddelande} other {Öppna kön, {count} meddelanden}}",
   "8b860386e64fd37e": "Öppnar köade meddelanden för att skicka nu, redigera eller ta bort",
   "9d95dabc4cf982ea": "{count, plural, one {{count} köad} other {{count} köade}}",
@@ -5757,5 +5754,11 @@
   "60adb3db11fb1248": "Kasta det osparade utkastet?",
   "0915605053c61daf": "Fortsätt redigera",
   "698e21c263abd547": "Redigera fil",
-  "4b5d28dc3c3d4a74": "Filutkast"
+  "4b5d28dc3c3d4a74": "Filutkast",
+  "40254dde4e7437c9": "Stäng chattinformation",
+  "e58a1d884fa1d8f2": "Chattinformation",
+  "2273aba82be68a20": "Servrar",
+  "16fb3b76d0abbb2e": "Kontextfönster",
+  "590afd501b5c7f39": "Ingen chattinformation tillgänglig.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}"
 }
