@@ -2,7 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-display";
-import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
+import {
+  deriveThreadPendingBackgroundTasks,
+  findThreadWorkCommand,
+  presentPendingBackgroundWork,
+} from "@t3tools/client-runtime/state/thread-execution";
 import {
   subagentThreadTarget,
   type SubagentThreadTarget,
@@ -63,7 +67,10 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const threadRef = scopeThreadRef(target.environmentId, target.threadId);
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
   const detail = useAtomValue(environmentThreadDetails.threadAtom(threadRef));
-  const pendingTasks = thread?.pendingBackgroundTasks ?? [];
+  const pendingTasks = deriveThreadPendingBackgroundTasks(
+    detail?.projection ?? null,
+    thread ?? null,
+  );
   const turnItems = detail?.projection.turnItems ?? [];
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
   const requests = useChildThreadInputs(threadRef);
@@ -93,13 +100,16 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     .map((item) => {
       const pending = byTask.get(item.taskId);
       const itemKey = pending?.nativeItemId ?? item.taskId;
-      const turnItem = turnItems.findLast((candidate) =>
-        pending?.itemId === undefined
-          ? candidate.id === itemKey ||
-            candidate.nativeItemRef?.nativeId === itemKey ||
-            (candidate.type === "subagent" && candidate.subagentId === item.taskId)
-          : candidate.id === pending.itemId,
-      );
+      const turnItem =
+        pending && (pending.kind === "command" || pending.kind === "monitor")
+          ? findThreadWorkCommand(pending, turnItems)
+          : turnItems.findLast((candidate) =>
+              pending?.itemId === undefined
+                ? candidate.id === itemKey ||
+                  candidate.nativeItemRef?.nativeId === itemKey ||
+                  (candidate.type === "subagent" && candidate.subagentId === item.taskId)
+                : candidate.id === pending.itemId,
+            );
       const agent = turnItem?.type === "subagent" ? turnItem : undefined;
       const childThreadId = item.childThreadId ?? agent?.childThreadId ?? null;
       const remoteChild = agent?.remoteChild;

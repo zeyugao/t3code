@@ -82,6 +82,7 @@ import {
 import { useDeadlinePassed } from "../../lib/clock";
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
+  deriveThreadPendingBackgroundTasks,
   type BackgroundWorkStopRequest,
   isBackgroundWorkStopPending,
   threadLimitRecoveryOwnsSnooze,
@@ -325,6 +326,7 @@ export interface ThreadDetailScreenProps {
   readonly historyControls?: ThreadFeedHistoryControls;
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
+  readonly backgroundStopBlocked: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
   readonly composerDraftKey: string | null;
   readonly followUpBehavior: FollowUpBehavior;
@@ -654,6 +656,8 @@ function ThreadDetailBody(
   const composerBottomInset = useComposerBottomInset();
   const composerKeyboardOffset = composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
+  const threadProjection = useQuietThreadStructure(props.selectedThreadDetailRef)?.projection;
+  const backgroundTasks = deriveThreadPendingBackgroundTasks(threadProjection ?? null);
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
@@ -670,10 +674,7 @@ function ThreadDetailBody(
       : environmentThreadDetails.runStopAtom(props.selectedThreadDetailRef),
   );
   // A background Stop matters only while that work is still pending.
-  const runStop =
-    anyRunStop?.background && props.selectedThread.pendingBackgroundTasks.length === 0
-      ? null
-      : anyRunStop;
+  const runStop = anyRunStop?.background && backgroundTasks.length === 0 ? null : anyRunStop;
   const forceStopThread = useAtomCommand(orchestrationEnvironment.forceStopThread, {
     reportFailure: false,
   });
@@ -719,7 +720,7 @@ function ThreadDetailBody(
   const statusPending = isBackgroundWorkStopPending(
     statusRequest,
     selectedThreadKey,
-    props.selectedThread.pendingBackgroundTasks,
+    backgroundTasks,
     useDeadlinePassed(statusRequest?.retryAt ?? null),
   );
   const [lifecycleNow, setLifecycleNow] = useState(() => new Date().toISOString());
@@ -756,13 +757,10 @@ function ThreadDetailBody(
   const runStatusAction = async (action: "stop" | "wake" | "unsettle" | "dismiss") => {
     const permitted =
       action === "wake" || action === "unsettle" ? canTriageThread : props.canOperateThread;
-    if (statusPending || !permitted) return;
+    if (statusPending || !permitted || (action === "stop" && props.backgroundStopBlocked)) return;
     const request: BackgroundWorkStopRequest = {
       threadKey: selectedThreadKey,
-      taskIds:
-        action === "stop"
-          ? props.selectedThread.pendingBackgroundTasks.map((task) => task.taskId)
-          : [],
+      taskIds: action === "stop" ? backgroundTasks.map((task) => task.taskId) : [],
       retryAt: null,
     };
     props.setStatusRequests((current) => ({ ...current, [request.threadKey]: request }));
@@ -816,8 +814,17 @@ function ThreadDetailBody(
     }
     setGoalCommandPending(false);
   };
-  const tasks = props.selectedThread.pendingBackgroundTasks;
+  const tasks = backgroundTasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
+  const openRunningWork = () => {
+    Keyboard.dismiss();
+    navigation.navigate("ThreadBackgroundWork", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
+  const liveWork =
+    props.backgroundStopBlocked && contentPresentationKind === "ready" ? background : null;
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -862,7 +869,8 @@ function ThreadDetailBody(
     };
   };
   // The background line shows only while its toggle is on; the user's line always shows.
-  const backgroundLine = props.onCloseBackground ? workLine("background", background, true) : null;
+  const backgroundLine =
+    props.onCloseBackground && !liveWork ? workLine("background", background, true) : null;
   const userActionLine = workLine("user-action", userAction, backgroundLine === null);
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
@@ -1032,7 +1040,11 @@ function ThreadDetailBody(
   })();
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
-    showWorkingControl || queuedCount > 0 || devicePreviewCount > 0 || browserTabCount > 0;
+    showWorkingControl ||
+    liveWork !== null ||
+    queuedCount > 0 ||
+    devicePreviewCount > 0 ||
+    browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1418,7 +1430,7 @@ function ThreadDetailBody(
       : [];
   })();
 
-  const rewindProjection = useQuietThreadStructure(props.selectedThreadDetailRef)?.projection;
+  const rewindProjection = threadProjection;
   const rewindProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === rewindProjection?.thread.modelSelection.instanceId,
   );
@@ -2033,6 +2045,9 @@ function ThreadDetailBody(
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
+                    runningWork={
+                      liveWork ? { label: liveWork.title, onPress: openRunningWork } : null
+                    }
                     status={floatingStatus}
                     extensionStatus={
                       floatingStatus !== null && floatingStatus.kind === "goal"

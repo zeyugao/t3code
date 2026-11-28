@@ -1,3 +1,7 @@
+import {
+  deriveThreadPendingBackgroundTasks,
+  threadTurnBlocksBackgroundStop,
+} from "@t3tools/client-runtime/state/thread-execution";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -21,11 +25,7 @@ import {
   deriveThreadRewindTargets,
   rewindCheckpointTurnCount,
 } from "@t3tools/client-runtime/state/thread-checkpoints";
-import {
-  hasThreadStartCheckpoint,
-  deriveThreadPendingBackgroundTasks,
-  presentThreadShellFromProjection,
-} from "./ChatView.logic";
+import { hasThreadStartCheckpoint, presentThreadShellFromProjection } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { environmentFileAttachmentBytes } from "./chat/composerAttachmentFiles";
@@ -2955,8 +2955,12 @@ export default function ChatView(props: ChatViewProps) {
     serverConfig,
     runtimeMode,
     isWorking,
-    // A waiting run is checkpoint drain; Stop there reaches its background work.
-    runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
+    runIsLive: threadTurnBlocksBackgroundStop({
+      runtime: activeRuntime,
+      isDispatching: isSendBusy,
+      isCompacting,
+      runlessWorkActive: runlessWorkStartedAt !== null,
+    }),
     pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
     activePendingApproval,
