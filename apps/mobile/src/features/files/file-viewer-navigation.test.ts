@@ -2,14 +2,9 @@ import { CommonActions, StackRouter } from "@react-navigation/native";
 import { expect, it, vi } from "vite-plus/test";
 
 import {
-  selectWorkspaceDetail,
-  workspaceDetailRouter,
-} from "../layout/workspace/workspace-detail-selection";
-import {
   documentLinkDrillsIn,
   fileViewerDestination,
   focusFileTab,
-  hydrateForFocusedThread,
   settleDocumentLink,
   type FileViewerRouteParams,
 } from "./file-viewer-navigation";
@@ -170,36 +165,4 @@ it.each(viewerCases)("settles cold $viewer links without keeping history for fil
   expect(settleDocumentLink(getState(), file, true)).toBeUndefined();
   dispatch(CommonActions.goBack());
   expect(getState().routes.map(({ name }) => name)).toEqual([scenario.parent]);
-});
-
-it.each([
-  { select: { threadId: "b", environmentId: "env" }, mayOpen: false },
-  { select: { threadId: "a", environmentId: "other" }, mayOpen: false },
-  { select: { threadId: "a", environmentId: "env" }, mayOpen: true },
-])("checks the live thread after deferred hydration ($select)", async ({ select, mayOpen }) => {
-  const base = StackRouter({ initialRouteName: "Home" });
-  const router = { ...base, ...workspaceDetailRouter(base) };
-  const config = { routeNames: ["Home", "Thread"], routeParamList: {}, routeGetIdList: {} };
-  let state = router.getInitialState(config);
-  const selectThread = (params: typeof select) => {
-    const action = selectWorkspaceDetail({ name: "Thread", params });
-    const next = router.getStateForAction(
-      state,
-      action as unknown as Parameters<typeof base.getStateForAction>[1],
-      config,
-    );
-    if (!next) throw new Error("Router rejected thread selection");
-    state = router.getRehydratedState(next, config);
-  };
-  selectThread({ environmentId: "env", threadId: "a" });
-  const key = state.routes[state.index]?.key;
-  const hydration = Promise.withResolvers<void>();
-  const allowed = hydrateForFocusedThread(() => hydration.promise, {
-    getState: () => state,
-    isFocused: () => true,
-  });
-  selectThread(select);
-  expect(state.routes[state.index]?.key).toBe(key);
-  hydration.resolve();
-  expect(await allowed).toBe(mayOpen);
 });

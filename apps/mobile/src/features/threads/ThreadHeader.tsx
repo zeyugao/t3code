@@ -117,7 +117,9 @@ export function ThreadHeader(props: {
   }
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
-  const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const filesVisible =
+    (props.inspectorMode === "files" || props.inspectorMode === "route") &&
+    panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
   if (props.hasThreadCwd) {
     actions.push({

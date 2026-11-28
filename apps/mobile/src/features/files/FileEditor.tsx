@@ -284,6 +284,7 @@ export function FileEditor({
                   title: gt("Copy draft"),
                   icon: "doc.on.doc",
                   inline: false,
+                  transfer: true,
                   onPress: () =>
                     void readInput().then(
                       (state) => copyTextWithHaptic(state.text),
