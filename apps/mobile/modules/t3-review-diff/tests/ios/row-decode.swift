@@ -257,6 +257,45 @@ private extension T3ReviewDiffView {
   }
 }
 
+private extension T3ReviewDiffView {
+  static func runDelayedSourceOpeningCase() {
+    let view = T3ReviewDiffView()
+    view.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+    view.layoutSubviews()
+    view.setContentResetKey("source.ts")
+    view.setContentInsetTop(80)
+    view.setInitialRowAnchorJson("{\"rowIndex\":250,\"offset\":6}")
+    view.setInitialRowIndex(100)
+    var reported: [Int] = []
+    view.onViewportAnchor.onEvent = { reported.append($0["rowIndex"] as! Int) }
+    let fixture = (0..<500).map { ["kind": "line", "id": "line:\($0)", "content": "const x = \($0)"] }
+    let json = String(decoding: try! JSONSerialization.data(withJSONObject: fixture), as: UTF8.self)
+    view.payloadDecodeQueue.suspend()
+    view.setRowsJson(json)
+    view.layoutSubviews()
+    check(view.rows.isEmpty && reported.isEmpty, "A reveal must wait for prepared rows")
+    view.payloadDecodeQueue.resume()
+    view.afterRowPipeline {
+      let row = view.contentView.frameForRow(at: 100)!
+      let top = view.scrollView.contentOffset.y + view.scrollView.contentInset.top
+      let visibleHeight = view.bounds.height - view.scrollView.contentInset.top
+      let expected = row.minY - (visibleHeight - row.height) * 0.3
+      check(abs(top - expected) < 1, "The delayed reveal must win over the saved anchor")
+      check(reported == [view.contentView.viewportRowAnchor()!.rowIndex], "A reveal reports its viewport")
+      view.setVerticalContentOffset(top + 350, animated: false)
+      let afterScroll = view.contentView.viewportRowAnchor()
+      let reportsAfterScroll = reported
+      view.setRowsJson(json.replacingOccurrences(of: "const x", with: "const y"))
+      view.afterRowPipeline {
+        check(view.contentView.viewportRowAnchor() == afterScroll, "New rows must not replay the reveal or opening anchor")
+        check(reported == reportsAfterScroll, "A data refresh is not a new reveal")
+        print("Passed delayed source reveal and refresh without replay")
+        runQueuedRowDecodeCase(0)
+      }
+    }
+  }
+}
+
 private func runRowDecodeTests() {
-  T3ReviewDiffView.runQueuedRowDecodeCase(0)
+  T3ReviewDiffView.runDelayedSourceOpeningCase()
 }
