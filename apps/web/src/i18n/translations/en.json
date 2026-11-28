@@ -13027,5 +13027,7 @@
       "v": "v"
     },
     " more in Linked items"
-  ]
+  ],
+  "d8359a532acb257b": "Delay phone alerts while using desktop",
+  "a5f772455d4572ba": "Wait 30 seconds before sending completion alerts to your phone. Skip alerts for results you read first."
 }

@@ -88,7 +88,11 @@ function newlyTerminalRows(
     previousAggregate.activities.map((row) => [rowKey(row), row.phase]),
   );
   return nextAggregate.activities.filter((row) => {
-    if (row.phase !== "completed" && row.phase !== "failed") return false;
+    if (
+      row.completionAlertHandledSeparately ||
+      (row.phase !== "completed" && row.phase !== "failed")
+    )
+      return false;
     const previousPhase = previousPhases.get(rowKey(row));
     return (
       (includeUnobserved || previousPhase !== undefined) &&
@@ -142,7 +146,12 @@ export function alertForTerminalAggregate(input: {
   readonly preferences: RelayAgentAwarenessPreferences | null;
 }): AgentActivityAlert | null {
   const row = input.aggregate?.activities[0];
-  if (!row || (row.phase !== "completed" && row.phase !== "failed")) return null;
+  if (
+    !row ||
+    row.completionAlertHandledSeparately ||
+    (row.phase !== "completed" && row.phase !== "failed")
+  )
+    return null;
   return alertAllowedForPhase(input.preferences, row.phase) ? alertForActivityRows([row]) : null;
 }
 

@@ -1205,6 +1205,7 @@ export const layerServerApi = HttpApiBuilder.group(
   "server",
   Effect.fnUntraced(function* (handlers) {
     const publisher = yield* AgentActivityPublisher.AgentActivityPublisher;
+    const activityRows = yield* AgentActivityRows.AgentActivityRows;
     const publishSignatures = yield* EnvironmentPublishSignatures.EnvironmentPublishSignatures;
     const heldHooks = yield* HeldHooks.HeldHooks;
     const requireOwnEnvironment =
@@ -1230,6 +1231,14 @@ export const layerServerApi = HttpApiBuilder.group(
             threadId: params.threadId,
             request: payload,
           });
+          if (payload.completionReceipt) {
+            yield* activityRows.recordCompletionReceipt({
+              ...params,
+              ...payload.completionReceipt,
+              environmentPublicKey: principal.environmentPublicKey,
+            });
+            return { ok: true, deliveries: [], supportsMobileCompletionAlerts: true as const };
+          }
           return yield* publisher.publish({
             environmentId: params.environmentId,
             environmentPublicKey: principal.environmentPublicKey,

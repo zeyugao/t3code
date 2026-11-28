@@ -73,6 +73,7 @@ const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
 const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
   reportClientActivity: () => Effect.void,
+  hasAttendedDesktopFor: () => Effect.succeed(false),
   removeRpcClient: () => Effect.void,
   snapshot: Effect.succeed({
     hostPower: {

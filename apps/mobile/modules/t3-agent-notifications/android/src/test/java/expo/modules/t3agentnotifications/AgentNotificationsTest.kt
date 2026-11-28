@@ -20,21 +20,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
+class FocusTestActivity : Activity() {
+  var windowFocused = true
+  override fun hasWindowFocus() = windowFocused
+}
+
 abstract class AgentNotificationsFixture {
   protected lateinit var context: Application
   protected lateinit var manager: NotificationManager
   protected lateinit var lifecycle: LifecycleRegistry
+  protected lateinit var activity: FocusTestActivity
 
   @Before
   fun setUp() {
     context = RuntimeEnvironment.getApplication()
     manager = context.getSystemService(NotificationManager::class.java)
     shadowOf(manager).setNotificationsEnabled(true)
+    activity = Robolectric.buildActivity(FocusTestActivity::class.java).get()
     lifecycle = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
     lifecycle.currentState = Lifecycle.State.CREATED
 
@@ -48,7 +56,7 @@ abstract class AgentNotificationsFixture {
     )
     AgentNotifications.clear(context)
     AgentNotifications.configure(context, "device", "user", "t3code-dev", true)
-    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    AgentNotifications.setThreadOnScreen("/threads/environment/thread", activity)
   }
 
   protected fun update(alertId: String, active: Boolean) = mapOf(
@@ -100,9 +108,17 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
   @Test
   fun foregroundAlertsForThreadsThatAreNotOnScreen() {
     lifecycle.currentState = Lifecycle.State.RESUMED
-    AgentNotifications.setThreadOnScreen("/threads/environment/other")
+    AgentNotifications.setThreadOnScreen("/threads/environment/other", activity)
     AgentNotifications.receive(context, update("elsewhere", false))
     assertEquals("t3-agent-alert", manager.activeNotifications.single().tag)
+  }
+
+  @Test
+  fun aResumedThreadUnderTheNotificationShadeStillAlerts() {
+    lifecycle.currentState = Lifecycle.State.RESUMED
+    activity.windowFocused = false
+    AgentNotifications.receive(context, update("under-shade", false))
+    assertEquals("under-shade".hashCode(), manager.activeNotifications.single().id)
   }
 
   @Test

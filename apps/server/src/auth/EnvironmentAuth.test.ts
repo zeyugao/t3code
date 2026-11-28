@@ -311,6 +311,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
+    it.effect("keeps Connect's signed account bound to the redeemed device session", () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const proofKeyThumbprint = "Kq3vZ8sYbTn0eW1pLr5uXc7dHf9gJm2aQs4tVw6yBzE";
+        const granted = yield* auth.issueConnectCredential({
+          cloudUserId: "phone-owner",
+          proofKeyThumbprint,
+          requireApproval: false,
+        });
+        const activeLinks = yield* auth.listPairingLinks();
+        expect(activeLinks.map((link) => link.subject)).toContain("cloud-connect");
+        expect(activeLinks.map((link) => link.subject)).not.toContain("cloud-connect:phone-owner");
+        const token = yield* auth.exchangeBootstrapCredentialForAccessToken(
+          granted.credential,
+          undefined,
+          requestMetadata,
+          { proofKeyThumbprint },
+        );
+        const verified = yield* sessions.verify(token.access_token);
+        expect(EnvironmentAuth.mobileCompletionAlertViewer(verified)).toEqual({
+          kind: "connect",
+          userId: "phone-owner",
+        });
+        expect(
+          (yield* auth.listClientSessions(verified.sessionId)).find((session) => session.current)
+            ?.subject,
+        ).toBe("cloud-connect");
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
     it.effect(
       "holds an untrusted T3 Connect device until it is approved, and revocation cuts it off",
       () =>

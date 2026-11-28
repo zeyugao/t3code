@@ -141,6 +141,10 @@ stage, and the cleanup workflow tears it down; see
 [`relay-preview.yml`](../../.github/workflows/relay-preview.yml). Developers can
 deploy personal non-production stages locally with any stage name other than `prod`.
 
+Before rolling back to a Worker that predates delayed completion alerts, drain the mobile delivery
+queues with the newer consumer. Old Android consumers reject the new job envelope, so rolling
+back with that backlog would drop those updates. Leave the additive database migration in place.
+
 The repository must define these Actions variables shared by relay deployments:
 
 - `CLOUDFLARE_ACCOUNT_ID`

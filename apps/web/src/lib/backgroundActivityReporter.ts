@@ -37,6 +37,13 @@ interface RetainedScope {
 
 const retainedScopes = new Map<string, RetainedScope>();
 const retainedScopeListeners = new Set<() => void>();
+let desktopAlertEnvironment: EnvironmentId | null = null;
+
+export function setDesktopAlertEnvironment(environmentId: EnvironmentId | null): void {
+  if (desktopAlertEnvironment === environmentId) return;
+  desktopAlertEnvironment = environmentId;
+  notifyRetainedScopesChanged();
+}
 
 function notifyRetainedScopesChanged(): void {
   for (const listener of retainedScopeListeners) {
@@ -88,6 +95,7 @@ function createActivityReport(
   environmentId: EnvironmentId,
   lastInteractionAtMs: number,
   observedAtMs: number,
+  lastUserInputAtMs: number | null,
 ): ClientActivityReportInput {
   const scopes = [...BASELINE_SCOPES];
   for (const entry of retainedScopes.values()) {
@@ -102,6 +110,12 @@ function createActivityReport(
     visible: document.visibilityState === "visible",
     focused: document.hasFocus(),
     recentlyInteracted: wasRecentlyInteracted(lastInteractionAtMs, observedAtMs),
+    ...(lastUserInputAtMs !== null &&
+    environmentId === desktopAlertEnvironment &&
+    window.desktopBridge &&
+    wasRecentlyInteracted(lastUserInputAtMs, observedAtMs)
+      ? { deferMobileCompletionAlerts: true as const }
+      : {}),
     appState: document.visibilityState === "visible" ? "active" : "background",
     scopes,
     ttlMs: LEASE_TTL_MS,
@@ -183,13 +197,15 @@ export const layer = Layer.effectDiscard(
     const reportRequests = yield* Queue.sliding<void>(1);
     const requestReport = () => Queue.offerUnsafe(reportRequests, undefined);
     let lastInteractionAtMs = clock.currentTimeMillisUnsafe();
-    const recordInteraction = () => {
+    let lastUserInputAtMs: number | null = null;
+    const recordInteraction = (event: Event) => {
       const observedAtMs = clock.currentTimeMillisUnsafe();
       const wasRecent = wasRecentlyInteracted(lastInteractionAtMs, observedAtMs);
       lastInteractionAtMs = observedAtMs;
-      if (!wasRecent) {
-        requestReport();
-      }
+      const wasDesktopRecent =
+        lastUserInputAtMs !== null && wasRecentlyInteracted(lastUserInputAtMs, observedAtMs);
+      if (event.isTrusted) lastUserInputAtMs = observedAtMs;
+      if (!wasRecent || (event.isTrusted && !wasDesktopRecent)) requestReport();
     };
     const passiveListenerOptions = { passive: true } as const;
 
@@ -204,7 +220,12 @@ export const layer = Layer.effectDiscard(
               environmentId,
               request(
                 WS_METHODS.serverReportClientActivity,
-                createActivityReport(environmentId, lastInteractionAtMs, observedAtMs),
+                createActivityReport(
+                  environmentId,
+                  lastInteractionAtMs,
+                  observedAtMs,
+                  lastUserInputAtMs,
+                ),
               ),
             )
             // Not `ignore`: tearing down an environment mid-request interrupts its report,
@@ -223,6 +244,7 @@ export const layer = Layer.effectDiscard(
         window.addEventListener("blur", requestReport);
         window.addEventListener("online", requestReport);
         window.addEventListener("pointermove", recordInteraction);
+        window.addEventListener("pointerdown", recordInteraction);
         window.addEventListener("keydown", recordInteraction);
         window.addEventListener("wheel", recordInteraction, passiveListenerOptions);
         window.addEventListener("touchstart", recordInteraction, passiveListenerOptions);
@@ -235,6 +257,7 @@ export const layer = Layer.effectDiscard(
           window.removeEventListener("blur", requestReport);
           window.removeEventListener("online", requestReport);
           window.removeEventListener("pointermove", recordInteraction);
+          window.removeEventListener("pointerdown", recordInteraction);
           window.removeEventListener("keydown", recordInteraction);
           window.removeEventListener("wheel", recordInteraction);
           window.removeEventListener("touchstart", recordInteraction);

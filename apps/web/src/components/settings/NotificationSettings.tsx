@@ -1,5 +1,5 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -9,9 +9,35 @@ import {
   unlockNotificationAudio,
 } from "../../threadNotifications";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+
+export function MobileCompletionAlertSettings() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const enabled = useScopedSettings((settings) => settings.deferMobileCompletionAlerts);
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("defer-mobile-completion-alerts")}
+      description={
+        <T>
+          Wait 30 seconds before sending completion alerts to your phone. Skip alerts for results
+          you read first.
+        </T>
+      }
+      control={
+        <Switch
+          checked={enabled}
+          onCheckedChange={(checked) => updateSettings({ deferMobileCompletionAlerts: checked })}
+          aria-label={gt("Delay phone alerts while using desktop")}
+        />
+      }
+    />
+  );
+}
 
 export function NotificationSettings() {
   const searchableSetting = useSearchableSetting();

@@ -82,7 +82,12 @@ const decodeApnsErrorResponseJson = Schema.decodeUnknownOption(
 function contentState(state: RelayAgentActivityAggregateState) {
   return {
     name: LIVE_ACTIVITY_NAME,
-    props: JSON.stringify(state),
+    props: JSON.stringify({
+      ...state,
+      activities: state.activities.map(
+        ({ completionAlertHandledSeparately: _internal, ...row }) => row,
+      ),
+    }),
   };
 }
 

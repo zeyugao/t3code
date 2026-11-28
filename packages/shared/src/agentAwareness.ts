@@ -151,8 +151,25 @@ export function projectThreadAwarenessV2(
   };
 }
 
+type CompletionPhaseInput = Pick<
+  ProjectThreadAwarenessV2Input["thread"],
+  | "activityRunStatus"
+  | "latestRunBackgroundWake"
+  | "latestRunStopRequested"
+  | "pendingBackgroundTasks"
+  | "pendingRuntimeRequest"
+  | "status"
+>;
+
+export function hasCompletedAgentAwareness(thread: CompletionPhaseInput): boolean {
+  return (
+    thread.latestRunStopRequested !== true &&
+    resolveThreadAwarenessPhaseV2(thread, null) === "completed"
+  );
+}
+
 function resolveThreadAwarenessPhaseV2(
-  thread: ProjectThreadAwarenessV2Input["thread"],
+  thread: CompletionPhaseInput,
   subagentRequest: SubagentRequestAwareness | null,
 ): AgentAwarenessPhase | null {
   if (thread.pendingRuntimeRequest?.kind === "user_input") return "waiting_for_input";

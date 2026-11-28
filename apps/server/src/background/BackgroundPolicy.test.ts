@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundPolicy from "./BackgroundPolicy.ts";
@@ -69,6 +70,37 @@ function layerFor(
 }
 
 describe("BackgroundPolicy", () => {
+  it.effect(
+    "requires a focused opt-in desktop of the same account and resumes after blur or expiry",
+    () =>
+      Effect.gen(function* () {
+        const policy = yield* BackgroundPolicy.BackgroundPolicy;
+        const sessionId = AuthSessionId.make("desktop");
+        const rpcClientId = RpcClientId.make(1);
+        const report = makeReport({
+          clientKind: "desktop-renderer",
+          deferMobileCompletionAlerts: true,
+        });
+        const viewer = { kind: "connect", userId: "account" } as const;
+        const isAttended = policy.hasAttendedDesktopFor("account");
+        yield* policy.reportClientActivity(sessionId, rpcClientId, report);
+        assert.isFalse(yield* isAttended);
+        yield* policy.reportClientActivity(sessionId, rpcClientId, report, viewer);
+        assert.isTrue(yield* isAttended);
+        assert.isFalse(yield* policy.hasAttendedDesktopFor("another-account"));
+        yield* policy.reportClientActivity(
+          sessionId,
+          rpcClientId,
+          { ...report, focused: false },
+          viewer,
+        );
+        assert.isFalse(yield* isAttended);
+        yield* policy.reportClientActivity(sessionId, rpcClientId, report, viewer);
+        yield* TestClock.adjust("45 seconds");
+        assert.isFalse(yield* isAttended);
+      }).pipe(Effect.provide(layerFor(nominalHostPower))),
+  );
+
   it.effect("removes all leases for a disconnected websocket connection", () =>
     Effect.gen(function* () {
       const policy = yield* BackgroundPolicy.BackgroundPolicy;

@@ -13025,5 +13025,7 @@
       "v": "v"
     },
     " till i Länkade objekt"
-  ]
+  ],
+  "d8359a532acb257b": "Fördröj mobilnotiser när skrivbordsappen används",
+  "a5f772455d4572ba": "Vänta 30 sekunder innan en notis om att arbetet är klart skickas till mobilen. Notisen skickas inte om du hinner läsa resultatet."
 }

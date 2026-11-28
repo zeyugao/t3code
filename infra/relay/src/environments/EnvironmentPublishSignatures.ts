@@ -7,6 +7,7 @@ import {
   decodeRelayJwt,
   normalizeRelayIssuer,
   RELAY_ACTIVITY_PUBLISH_TYP,
+  RELAY_COMPLETION_RECEIPT_TYP,
   verifyRelayJwt,
 } from "@t3tools/shared/relayJwt";
 import { stableStringify } from "@t3tools/shared/relaySigning";
@@ -127,7 +128,9 @@ const make = Effect.gen(function* () {
       const proof = yield* verifyRelayJwt(RelayAgentActivityPublishProofPayload, {
         publicKey: input.environmentPublicKey,
         token: input.request.proof,
-        typ: RELAY_ACTIVITY_PUBLISH_TYP,
+        typ: input.request.completionReceipt
+          ? RELAY_COMPLETION_RECEIPT_TYP
+          : RELAY_ACTIVITY_PUBLISH_TYP,
         issuer: `t3-env:${input.environmentId}`,
         audience: normalizeRelayIssuer(config.relayIssuer),
       }).pipe(
@@ -148,6 +151,10 @@ const make = Effect.gen(function* () {
         proof.threadId !== input.threadId ||
         proof.sub !== input.environmentId ||
         stableStringify(proof.state) !== stableStringify(input.request.state) ||
+        proof.completionReceipt?.userId !== input.request.completionReceipt?.userId ||
+        proof.completionReceipt?.completedAt.epochMilliseconds !==
+          input.request.completionReceipt?.completedAt.epochMilliseconds ||
+        (input.request.completionReceipt !== undefined && input.request.state !== null) ||
         (input.request.state !== null &&
           (input.request.state.environmentId !== input.environmentId ||
             input.request.state.threadId !== input.threadId))

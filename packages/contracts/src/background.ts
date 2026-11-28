@@ -71,6 +71,7 @@ export const ClientActivityReportInput = Schema.Struct({
   visible: Schema.Boolean,
   focused: Schema.Boolean,
   recentlyInteracted: Schema.Boolean,
+  deferMobileCompletionAlerts: Schema.optionalKey(Schema.Literal(true)),
   appState: Schema.optionalKey(Schema.Literals(["active", "inactive", "background", "unknown"])),
   lowPowerMode: Schema.optionalKey(BackgroundBooleanState),
   scopes: Schema.Array(BackgroundScope),

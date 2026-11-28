@@ -1650,6 +1650,7 @@ const make = Effect.gen(function* () {
         Effect.catch(internalError("issue-credential")),
       );
       const issued = yield* environmentAuth.issueConnectCredential({
+        cloudUserId: linkedCloudUserId,
         proofKeyThumbprint: proof.clientProofKeyThumbprint,
         requireApproval: settings.requireConnectDeviceApproval,
       });

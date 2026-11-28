@@ -54,6 +54,7 @@ import * as WebCrypto from "./WebCrypto.ts";
 import * as FcmAssertionSigner from "./agentActivity/FcmAssertionSigner.ts";
 import * as FcmClient from "./agentActivity/FcmClient.ts";
 import * as FcmDeliveryQueueSender from "./agentActivity/FcmDeliveryQueueSender.ts";
+import { sendMobileDeliveryJob } from "./agentActivity/completionAlerts.ts";
 import * as FcmDeliveries from "./agentActivity/FcmDeliveries.ts";
 import * as FcmDeliveryQueueConsumer from "./agentActivity/FcmDeliveryQueueConsumer.ts";
 import * as RelayConfiguration from "./Config.ts";
@@ -325,8 +326,8 @@ export const layer = Api.make(
           Layer.provide(
             Layer.succeed(FcmDeliveryQueueSender.FcmDeliveryQueueSender, {
               send: Effect.fn("FcmDeliveryQueueSender.send")(
-                function* (body) {
-                  return yield* fcmDeliveryQueueSender.send(body);
+                function* (body, delaySeconds) {
+                  return yield* sendMobileDeliveryJob(fcmDeliveryQueueSender, body, delaySeconds);
                 },
                 Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
               ),

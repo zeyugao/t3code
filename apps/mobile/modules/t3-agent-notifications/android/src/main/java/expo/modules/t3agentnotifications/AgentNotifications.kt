@@ -1,5 +1,6 @@
 package expo.modules.t3agentnotifications
 
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.Notification
 import android.app.AlarmManager
@@ -17,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import java.lang.ref.WeakReference
 import java.security.MessageDigest
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
@@ -92,10 +94,14 @@ object AgentNotifications {
       .forEach { manager.cancel(it.tag, it.id) }
   }
 
-  @Volatile private var threadOnScreen: String? = null
+  private data class VisibleThread(val path: String, val activity: WeakReference<Activity>)
 
-  fun setThreadOnScreen(path: String?) {
-    threadOnScreen = path
+  @Volatile private var threadOnScreen: VisibleThread? = null
+
+  fun setThreadOnScreen(path: String?, activity: Activity?) {
+    threadOnScreen = if (path != null && activity != null) {
+      VisibleThread(path, WeakReference(activity))
+    } else null
   }
 
   @Synchronized
@@ -158,7 +164,9 @@ object AgentNotifications {
         Lifecycle.State.RESUMED
       )
       val visibleThread = threadOnScreen
-      val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
+      val onScreen = resumed && visibleThread != null &&
+        data["alert_path"] == visibleThread.path &&
+        visibleThread.activity.get()?.hasWindowFocus() == true
       if (!onScreen) {
         postAlert(context, scheme, data, alertId)
       }
