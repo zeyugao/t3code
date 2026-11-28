@@ -23606,5 +23606,15 @@
   "1c62629150f90c20": "Alla repon som ägaren har",
   "d474542c17ada902": "Lägg till åsidosättning",
   "f4be7b736cecce20": "Hoppa över telefonaviseringar när du använder datorn",
-  "992a508240bad94f": "Hoppa över väntande aviseringar om slutfört arbete medan du använder T3 på datorn."
+  "992a508240bad94f": "Hoppa över väntande aviseringar om slutfört arbete medan du använder T3 på datorn.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent körs"],
+        "other": [["count"], " agenter körs"]
+      }
+    ]
+  ]
 }

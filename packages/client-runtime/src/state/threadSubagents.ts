@@ -1,4 +1,3 @@
-import * as DateTime from "effect/DateTime";
 import {
   isOrchestrationV2WorkActive,
   type EnvironmentId,
@@ -12,6 +11,7 @@ import {
   type ScopedThreadRef,
   type TurnItemId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import type { ThreadStructure } from "./models.ts";
 import { copySorted } from "@t3tools/shared/Array";
 
@@ -114,6 +114,58 @@ export function deriveThreadTurnSubagents(
   };
 }
 
+export function isPreviousThreadAgentStatus(status: string | null | undefined): boolean {
+  return ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(
+    status ?? "",
+  );
+}
+
+export function countRunningThreadAgents(
+  local: ReadonlyArray<{ readonly status: string | null }>,
+  projected: ReadonlyArray<Pick<Subagent, "childThreadId" | "status">>,
+): number {
+  return (
+    local.filter((agent) => agent.status === "running").length +
+    projected.filter((agent) => agent.childThreadId === null && agent.status === "running").length
+  );
+}
+
+/** A reused child gets its current timing from the shell, once the original task has settled. */
+export function resolveCurrentSubagentRun(
+  status: Subagent["status"],
+  lastActivityAt: number,
+  child:
+    | Pick<
+        OrchestrationV2ThreadShell,
+        | "status"
+        | "activityRunStatus"
+        | "activityRunStartedAt"
+        | "latestRunRequestedAt"
+        | "latestRunStartedAt"
+        | "latestRunCompletedAt"
+      >
+    | null
+    | undefined,
+): Pick<Subagent, "status" | "startedAt" | "completedAt"> | null {
+  if (!child || isOrchestrationV2WorkActive(status)) return null;
+  const live = child.activityRunStatus ?? (child.status === "queued" ? "queued" : null);
+  const newer =
+    child.latestRunRequestedAt &&
+    DateTime.toEpochMillis(child.latestRunRequestedAt) > lastActivityAt;
+  if (!live && !newer) return null;
+  const next = live ?? child.status;
+  return {
+    status:
+      next === "preparing" || next === "starting" || next === "queued"
+        ? "pending"
+        : next === "rolled_back"
+          ? "interrupted"
+          : next,
+    startedAt: (live ? child.activityRunStartedAt : child.latestRunStartedAt) ?? null,
+    completedAt: live ? null : (child.latestRunCompletedAt ?? null),
+  };
+}
+
 export function resolveSubagentPillSegment(
   turn: ThreadTurnSubagents | null,
   resolve: M = mSource,
@@ -151,6 +203,25 @@ export function resolveSubagentPillSegment(
         {
           one: part`${{ count: turn.settledCount }} agent done`,
           other: part`${{ count: turn.settledCount }} agents done`,
+        },
+      )}`,
+    ),
+  };
+}
+
+export function resolveRunningSubagentPillSegment(
+  runningCount: number,
+  resolve: M = mSource,
+): SubagentPillSegment | null {
+  if (runningCount === 0) return null;
+  return {
+    label: String(runningCount),
+    accessibilityLabel: resolve(
+      msg`${plural(
+        { count: runningCount },
+        {
+          one: part`${{ count: runningCount }} agent running`,
+          other: part`${{ count: runningCount }} agents running`,
         },
       )}`,
     ),

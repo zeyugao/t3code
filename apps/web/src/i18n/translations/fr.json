@@ -23881,5 +23881,15 @@
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
   "d474542c17ada902": "Ajouter un remplacement",
   "f4be7b736cecce20": "Ignorer les notifications sur le téléphone pendant l’utilisation sur ordinateur",
-  "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur."
+  "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent en cours d’exécution"],
+        "other": [["count"], " agents en cours d’exécution"]
+      }
+    ]
+  ]
 }
