@@ -152,6 +152,7 @@ import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
+import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
@@ -1996,6 +1997,8 @@ export const layerWsRpc = (
   Layer.effectContext(
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
+      const completionViewer = EnvironmentAuth.mobileCompletionAlertViewer(currentSession);
+      const awarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const intakeContext = yield* Effect.context<
@@ -2694,9 +2697,20 @@ export const layerWsRpc = (
                   ).pipe(Effect.provide(intakeContext)),
                 )
                 .pipe(
-                  Effect.tap((result) =>
-                    result.replayed ? Effect.void : recordClientCommandAnalytics(command),
-                  ),
+                  Effect.tap((result) => {
+                    if (
+                      command.type === "thread.visit" &&
+                      command.seenCompletionAt &&
+                      completionViewer
+                    ) {
+                      return awarenessRelay.recordCompletionVisit(
+                        completionViewer,
+                        command.threadId,
+                        command.seenCompletionAt,
+                      );
+                    }
+                    return result.replayed ? Effect.void : recordClientCommandAnalytics(command);
+                  }),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
@@ -3712,7 +3726,18 @@ export const layerWsRpc = (
                 currentSessionId,
                 RpcClientId.make(metadata.client.id),
                 input,
+                completionViewer,
               ),
+            ),
+            Effect.tap(() =>
+              (input.desktopCompletionPresence || input.deferMobileCompletionAlerts) &&
+              input.clientKind === "desktop-renderer" &&
+              input.visible &&
+              input.focused &&
+              input.recentlyInteracted &&
+              completionViewer
+                ? awarenessRelay.renewDesktopCompletionPresence(completionViewer)
+                : Effect.void,
             ),
           ),
         [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,

@@ -249,7 +249,7 @@ it.effect("mints a T3 Connect credential under the host's device approval settin
       }).pipe(Effect.provide(NodePlatformCrypto.layerSignature));
       yield* mintCredential({ proof });
       assert.deepEqual(connectCredentialRequests, [
-        { proofKeyThumbprint: "client-jkt", requireApproval: false },
+        { cloudUserId: "cloud-user-1", proofKeyThumbprint: "client-jkt", requireApproval: false },
       ]);
       const markers = [...stored.keys()].filter((name) => !before.has(name)).toSorted();
       assert.lengthOf(markers, 2);

@@ -31,7 +31,11 @@ class T3AgentNotificationsModule : Module() {
     }
 
     Function("setThreadOnScreen") { path: String? ->
-      AgentNotifications.setThreadOnScreen(path)
+      AgentNotifications.setThreadOnScreen(path, appContext.currentActivity)
+    }
+
+    Function("isWindowFocused") {
+      appContext.currentActivity?.hasWindowFocus() == true
     }
 
     Function("openLiveUpdateSettings") {

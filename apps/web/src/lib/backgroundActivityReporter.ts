@@ -76,6 +76,19 @@ interface RetainedScope {
 
 const retainedScopes = new Map<string, RetainedScope>();
 const retainedScopeListeners = new Set<() => void>();
+let desktopAlertEnvironment: EnvironmentId | null = null;
+let reportDesktopCompletionPresence = false;
+
+export function setDesktopAlertPreferences(
+  environmentId: EnvironmentId | null,
+  enabled: boolean,
+): void {
+  if (desktopAlertEnvironment === environmentId && reportDesktopCompletionPresence === enabled)
+    return;
+  desktopAlertEnvironment = environmentId;
+  reportDesktopCompletionPresence = enabled;
+  notifyRetainedScopesChanged();
+}
 
 function notifyRetainedScopesChanged(): void {
   for (const listener of retainedScopeListeners) {
@@ -127,6 +140,7 @@ function createActivityReport(
   environmentId: EnvironmentId,
   lastInteractionAtMs: number,
   observedAtMs: number,
+  lastUserInputAtMs: number | null,
 ): ClientActivityReportInput {
   const scopes = [...BASELINE_SCOPES];
   const matchedKeys: string[] = [];
@@ -142,6 +156,10 @@ function createActivityReport(
       scopes.push(entry.scope);
     }
   }
+  const desktopRecentlyInteracted =
+    window.desktopBridge &&
+    lastUserInputAtMs !== null &&
+    wasRecentlyInteracted(lastUserInputAtMs, observedAtMs);
   return {
     environmentId,
     clientId: getClientId(),
@@ -149,6 +167,12 @@ function createActivityReport(
     visible: document.visibilityState === "visible",
     focused: document.hasFocus(),
     recentlyInteracted: wasRecentlyInteracted(lastInteractionAtMs, observedAtMs),
+    ...(desktopRecentlyInteracted && environmentId === desktopAlertEnvironment
+      ? { deferMobileCompletionAlerts: true as const }
+      : {}),
+    ...(desktopRecentlyInteracted && reportDesktopCompletionPresence
+      ? { desktopCompletionPresence: true as const }
+      : {}),
     appState: document.visibilityState === "visible" ? "active" : "background",
     scopes,
     ttlMs: LEASE_TTL_MS,
@@ -163,6 +187,8 @@ function reportFingerprint(report: ClientActivityReportInput): string {
     report.visible,
     report.focused,
     report.recentlyInteracted,
+    report.deferMobileCompletionAlerts,
+    report.desktopCompletionPresence,
     report.appState,
     report.scopes,
   ]);
@@ -326,13 +352,15 @@ export const layer = Layer.effectDiscard(
       requestReport();
     };
     let lastInteractionAtMs = clock.currentTimeMillisUnsafe();
-    const recordInteraction = () => {
+    let lastUserInputAtMs: number | null = null;
+    const recordInteraction = (event: Event) => {
       const observedAtMs = clock.currentTimeMillisUnsafe();
       const wasRecent = wasRecentlyInteracted(lastInteractionAtMs, observedAtMs);
       lastInteractionAtMs = observedAtMs;
-      if (!wasRecent) {
-        requestReport();
-      }
+      const wasDesktopRecent =
+        lastUserInputAtMs !== null && wasRecentlyInteracted(lastUserInputAtMs, observedAtMs);
+      if (event.isTrusted) lastUserInputAtMs = observedAtMs;
+      if (!wasRecent || (event.isTrusted && !wasDesktopRecent)) requestReport();
     };
     const passiveListenerOptions = { passive: true } as const;
 
@@ -484,7 +512,12 @@ export const layer = Layer.effectDiscard(
           const attemptReassertEpoch = reassertEpochByEnvironment.get(environmentId) ?? 0;
           const observedAtMs = yield* Clock.currentTimeMillis;
           const observedAtNanos = yield* Clock.monotonicTimeNanos;
-          const payload = createActivityReport(environmentId, lastInteractionAtMs, observedAtMs);
+          const payload = createActivityReport(
+            environmentId,
+            lastInteractionAtMs,
+            observedAtMs,
+            lastUserInputAtMs,
+          );
           if (attemptIsRetry && !payload.visible) {
             return;
           }
@@ -610,6 +643,7 @@ export const layer = Layer.effectDiscard(
         window.addEventListener("blur", requestReport);
         window.addEventListener("online", handleOnline);
         window.addEventListener("pointermove", recordInteraction);
+        window.addEventListener("pointerdown", recordInteraction);
         window.addEventListener("keydown", recordInteraction);
         window.addEventListener("wheel", recordInteraction, passiveListenerOptions);
         window.addEventListener("touchstart", recordInteraction, passiveListenerOptions);
@@ -627,6 +661,7 @@ export const layer = Layer.effectDiscard(
           window.removeEventListener("blur", requestReport);
           window.removeEventListener("online", handleOnline);
           window.removeEventListener("pointermove", recordInteraction);
+          window.removeEventListener("pointerdown", recordInteraction);
           window.removeEventListener("keydown", recordInteraction);
           window.removeEventListener("wheel", recordInteraction);
           window.removeEventListener("touchstart", recordInteraction);

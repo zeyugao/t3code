@@ -151,6 +151,7 @@ import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
 import * as PreviewManager from "../src/preview/Manager.ts";
 import * as PortScanner from "../src/preview/PortScanner.ts";
 import * as ServerBrowser from "../src/preview/ServerBrowser.ts";
+import * as AgentAwarenessRelay from "../src/relay/AgentAwarenessRelay.ts";
 import * as ExternalLauncher from "../src/process/externalLauncher.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
 import * as AgentSessionImporter from "../src/project/AgentSessionImporter.ts";
@@ -1525,6 +1526,9 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
               method: "bearer-access-token",
               scopes: [...AuthEnvironmentScope.literals],
             }),
+        }),
+        Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({
+          recordCompletionVisit: () => Effect.void,
         }),
         Layer.mock(SessionStore.SessionStore)({
           cookieName: "wire-bench-session",

@@ -66,6 +66,7 @@ import {
 
 import * as DeliveryAttempts from "../agentActivity/DeliveryAttempts.ts";
 import * as AgentActivityRows from "../agentActivity/AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "../agentActivity/DesktopCompletionPresence.ts";
 import * as Devices from "../agentActivity/Devices.ts";
 import * as DpopProofs from "../auth/DpopProofs.ts";
 import * as RelayTokens from "../auth/RelayTokens.ts";
@@ -1420,6 +1421,8 @@ export const layerServerApi = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const publisher = yield* AgentActivityPublisher.AgentActivityPublisher;
     const publishRateLimiter = yield* AgentActivityPublisher.AgentActivityPublishRateLimiter;
+    const activityRows = yield* AgentActivityRows.AgentActivityRows;
+    const desktopPresence = yield* DesktopCompletionPresence.DesktopCompletionPresence;
     const publishSignatures = yield* EnvironmentPublishSignatures.EnvironmentPublishSignatures;
     const heldHooks = yield* HeldHooks.HeldHooks;
     const requireOwnEnvironment =
@@ -1457,6 +1460,19 @@ export const layerServerApi = HttpApiBuilder.group(
             threadId: params.threadId,
             request: payload,
           });
+          if (payload.completionReceipt) {
+            yield* activityRows.recordCompletionReceipt({
+              ...params,
+              ...payload.completionReceipt,
+              environmentPublicKey: principal.environmentPublicKey,
+            });
+            return {
+              ok: true,
+              deliveries: [],
+              supportsMobileCompletionAlerts: true as const,
+              supportsDesktopCompletionPresence: true as const,
+            };
+          }
           return yield* publisher.publish({
             environmentId: params.environmentId,
             environmentPublicKey: principal.environmentPublicKey,
@@ -1573,12 +1589,37 @@ export const layerServerApi = HttpApiBuilder.group(
               reason: "upstream_unavailable",
               traceId,
             }),
+          DesktopCompletionPresenceError: (_error, traceId) =>
+            new RelayInternalError({
+              code: "internal_error",
+              reason: "persistence_failed",
+              traceId,
+            }),
         }),
         mapRelayCommonApiErrors("not_authorized"),
       ),
     );
 
     return activityHandlers
+      .handle(
+        "renewDesktopCompletionPresence",
+        Effect.fn("relay.api.server.renewDesktopCompletionPresence")(
+          function* ({ params, payload }) {
+            yield* requireOwnEnvironment(params.environmentId);
+            const principal = yield* RelayEnvironmentPrincipal;
+            const ok = yield* desktopPresence.renew({
+              userId: payload.userId,
+              environmentId: params.environmentId,
+              environmentPublicKey: principal.environmentPublicKey,
+            });
+            return { ok };
+          },
+          Effect.catchTags({
+            DesktopCompletionPresenceError: () => relayInternalErrorResponse("persistence_failed"),
+          }),
+          mapRelayCommonApiErrors("not_authorized"),
+        ),
+      )
       .handle(
         "registerManagedEndpointRecovery",
         Effect.fn("relay.api.server.registerManagedEndpointRecovery")(

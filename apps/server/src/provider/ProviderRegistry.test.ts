@@ -134,6 +134,7 @@ const layerTestHttpClient = Layer.succeed(
 
 const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
   reportClientActivity: () => Effect.void,
+  hasAttendedDesktopFor: () => Effect.succeed(false),
   removeRpcClient: () => Effect.void,
   snapshot: Effect.succeed({
     hostPower: {

@@ -33,7 +33,7 @@ import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
-import { useAppActive } from "../../lib/appState";
+import { isAppViewing, useAppActive, useAppViewing } from "../../lib/appState";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -106,6 +106,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -439,12 +440,6 @@ const wakeAwareVisitShell = Atom.family((key: string) => {
     }
     return { ...shell, wokeAt };
   }).pipe(Atom.withLabel(`mobile-thread-visit-shell:${key}`));
-});
-
-const threadVisitTracker = createThreadVisitTracker({
-  threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
-  sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
-  visit: threadEnvironment.visit,
 });
 
 // Past the composer's 180 ms height animation.
@@ -1362,10 +1357,22 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
-  // Showing the thread counts as viewing it, before its live shell arrives too.
+  const routeFocused = useIsFocused();
+  const appViewing = useAppViewing();
+  const threadVisitTracker = useMemo(
+    () =>
+      createThreadVisitTracker({
+        reportSeenCompletions: true,
+        isViewing: () => isAppViewing() && navigation.isFocused(),
+        threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
+        sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
+        visit: threadEnvironment.visit,
+      }),
+    [navigation],
+  );
   useAtomMount(
     threadVisitTracker(
-      showContent && !props.draftMode
+      showContent && routeFocused && appViewing && !props.draftMode
         ? { environmentId: props.environmentId, threadId: props.selectedThread.id }
         : null,
     ),

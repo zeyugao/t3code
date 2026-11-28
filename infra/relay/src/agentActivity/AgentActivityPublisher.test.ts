@@ -15,6 +15,7 @@ import * as DeliveryAttempts from "./DeliveryAttempts.ts";
 import type { SignedApnsDeliveryJob } from "./apnsDeliveryJobs.ts";
 
 import * as AgentActivityRows from "./AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
 import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as LiveActivities from "./LiveActivities.ts";
 import * as AgentActivityPublisher from "./AgentActivityPublisher.ts";
@@ -95,6 +96,7 @@ function makeAgentActivityRows(
   return {
     upsert: () => Effect.void,
     remove: () => Effect.void,
+    recordCompletionReceipt: () => Effect.void,
     pruneTerminal: () => Effect.void,
     listForUser: () => Effect.succeed([state]),
     getForUserThread: () => Effect.succeed(state),
@@ -445,6 +447,7 @@ describe("AgentActivityPublisher", () => {
           ),
         ),
         Layer.provide(ApnsDeliveryQueue.layer.pipe(Layer.provide(NodeCryptoLayer.layer))),
+        Layer.provide(Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {})),
       );
 
       return Effect.gen(function* () {

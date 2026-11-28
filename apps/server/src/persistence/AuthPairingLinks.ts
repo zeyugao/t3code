@@ -94,6 +94,7 @@ export type GetActiveAuthPairingLinkByIdInput = typeof GetActiveAuthPairingLinkB
 
 export const FindPendingConnectPairingLinkInput = Schema.Struct({
   proofKeyThumbprint: Schema.String,
+  subject: Schema.String,
   now: Schema.DateTimeUtcFromString,
 });
 export type FindPendingConnectPairingLinkInput = typeof FindPendingConnectPairingLinkInput.Type;
@@ -408,10 +409,11 @@ export const make = Effect.gen(function* () {
   const findPendingConnectPairingLinkRow = SqlSchema.findOneOption({
     Request: FindPendingConnectPairingLinkInput,
     Result: AuthPairingLinkRawDbRow,
-    execute: ({ proofKeyThumbprint, now }) =>
+    execute: ({ proofKeyThumbprint, subject, now }) =>
       sql`
         ${selectRow}
         WHERE proof_key_thumbprint = ${proofKeyThumbprint}
+          AND subject = ${subject}
           AND requires_connect_approval = 1
           -- A denied request stays the device's answer until it expires, so retries get a
           -- dead credential back instead of prompting the approver again.
