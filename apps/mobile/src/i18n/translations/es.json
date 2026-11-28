@@ -913,8 +913,6 @@
   "1c7254ae11bf7cdc": "{days} d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {El chat lateral necesita una respuesta} approval {El chat lateral necesita aprobación} other {El chat lateral te necesita}}} other {{need, select, input {El subagente necesita una respuesta} approval {El subagente necesita aprobación} other {El subagente te necesita}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} chats laterales necesitan una respuesta} approval {{count} chats laterales necesitan aprobación} other {{count} chats laterales te necesitan}}} subagent {{need, select, input {{count} subagentes necesitan una respuesta} approval {{count} subagentes necesitan aprobación} other {{count} subagentes te necesitan}}} other {{need, select, input {{count} hilos necesitan una respuesta} approval {{count} hilos necesitan aprobación} other {{count} hilos te necesitan}}}}",
-  "4bed196a655ab14f": "{live} de {total} agentes trabajando",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente terminado} other {{count} agentes terminados}}",
   "4dd09c829329a994": "Mensaje en cola",
   "3f0b962160edbe6d": "No se pudo sincronizar el hilo.",
   "752b4d69669b0019": "No se pudo cargar la actividad anterior.",
@@ -4557,7 +4555,7 @@
   "318f262e7c81966a": "Agente gestionado por el proveedor. Su trabajo aparece en la transcripción.",
   "8f4c65f679c5c2ae": "Abre el hilo de este agente",
   "bf1748c788d31e19": "Abre una vista de solo lectura del hilo de este agente en {label}",
-  "4c0433f2ec281a32": "No hay agentes en este turno.",
+  "bc5f7c6821578b8f": "Agentes anteriores",
   "5ac48d6092dee115": "Fijados",
   "df36626cdb914078": "Activos",
   "586ef142b4ee87e8": "Pospuestos",
@@ -4861,7 +4859,6 @@
   "d5aaded9f81a6501": "Actualizar mensaje en cola",
   "c6339e4d34ec73c1": "Muestra el estado completo de Pi",
   "18c6460bce3132af": "Abrir agentes, {agents}",
-  "5e3c9bba8874ee07": "Abre los subagentes de este turno",
   "033b171a794d21df": "{count, plural, one {Abrir la cola, {count} mensaje} other {Abrir la cola, {count} mensajes}}",
   "8b860386e64fd37e": "Abre los mensajes en cola para enviarlos ahora, editarlos o quitarlos",
   "9d95dabc4cf982ea": "{count, plural, one {{count} en cola} other {{count} en cola}}",
@@ -5751,5 +5748,11 @@
   "60adb3db11fb1248": "¿Descartar el borrador sin guardar?",
   "0915605053c61daf": "Continuar la edición",
   "698e21c263abd547": "Editar archivo",
-  "4b5d28dc3c3d4a74": "Borradores de archivos"
+  "4b5d28dc3c3d4a74": "Borradores de archivos",
+  "40254dde4e7437c9": "Cerrar detalles del chat",
+  "e58a1d884fa1d8f2": "Detalles del chat",
+  "2273aba82be68a20": "Servidores",
+  "16fb3b76d0abbb2e": "Ventana de contexto",
+  "590afd501b5c7f39": "No hay detalles del chat disponibles.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}"
 }

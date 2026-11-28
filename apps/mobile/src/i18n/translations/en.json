@@ -913,8 +913,6 @@
   "1c7254ae11bf7cdc": "{days}d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Side chat needs input} approval {Side chat needs approval} other {Side chat needs you}}} other {{need, select, input {Subagent needs input} approval {Subagent needs approval} other {Subagent needs you}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} side chats need input} approval {{count} side chats need approval} other {{count} side chats need you}}} subagent {{need, select, input {{count} subagents need input} approval {{count} subagents need approval} other {{count} subagents need you}}} other {{need, select, input {{count} threads need input} approval {{count} threads need approval} other {{count} threads need you}}}}",
-  "4bed196a655ab14f": "{live} of {total} agents working",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent done} other {{count} agents done}}",
   "4dd09c829329a994": "Queued message",
   "3f0b962160edbe6d": "Could not synchronize the thread.",
   "752b4d69669b0019": "Could not load earlier activity.",
@@ -4566,7 +4564,7 @@
   "318f262e7c81966a": "Provider-managed agent. Its work appears in the transcript.",
   "8f4c65f679c5c2ae": "Opens this agent's thread",
   "bf1748c788d31e19": "Opens a read-only view of this agent's thread on {label}",
-  "4c0433f2ec281a32": "No agents in this turn.",
+  "bc5f7c6821578b8f": "Previous agents",
   "5ac48d6092dee115": "Pinned",
   "df36626cdb914078": "Active",
   "586ef142b4ee87e8": "Snoozed",
@@ -4870,7 +4868,6 @@
   "d5aaded9f81a6501": "Update queued message",
   "c6339e4d34ec73c1": "Shows the full Pi status",
   "18c6460bce3132af": "Open agents, {agents}",
-  "5e3c9bba8874ee07": "Opens this turn's subagents",
   "033b171a794d21df": "{count, plural, other {Open queue, {count} messages}}",
   "8b860386e64fd37e": "Opens queued messages to send now, edit, or remove",
   "9d95dabc4cf982ea": "{count, plural, other {{count} queued}}",
@@ -5759,5 +5756,11 @@
   "60adb3db11fb1248": "Discard the unsaved draft?",
   "0915605053c61daf": "Resume editing",
   "698e21c263abd547": "Edit file",
-  "4b5d28dc3c3d4a74": "File drafts"
+  "4b5d28dc3c3d4a74": "File drafts",
+  "40254dde4e7437c9": "Close thread details",
+  "e58a1d884fa1d8f2": "Thread details",
+  "2273aba82be68a20": "Servers",
+  "16fb3b76d0abbb2e": "Context window",
+  "590afd501b5c7f39": "No thread details available.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}"
 }

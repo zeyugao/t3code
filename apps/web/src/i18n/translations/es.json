@@ -914,8 +914,6 @@
   "1c7254ae11bf7cdc": "{days} d",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {El chat lateral necesita una respuesta} approval {El chat lateral necesita aprobación} other {El chat lateral te necesita}}} other {{need, select, input {El subagente necesita una respuesta} approval {El subagente necesita aprobación} other {El subagente te necesita}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} chats laterales necesitan una respuesta} approval {{count} chats laterales necesitan aprobación} other {{count} chats laterales te necesitan}}} subagent {{need, select, input {{count} subagentes necesitan una respuesta} approval {{count} subagentes necesitan aprobación} other {{count} subagentes te necesitan}}} other {{need, select, input {{count} hilos necesitan una respuesta} approval {{count} hilos necesitan aprobación} other {{count} hilos te necesitan}}}}",
-  "4bed196a655ab14f": "{live} de {total} agentes trabajando",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente terminado} other {{count} agentes terminados}}",
   "4dd09c829329a994": "Mensaje en cola",
   "3f0b962160edbe6d": "No se pudo sincronizar el hilo.",
   "752b4d69669b0019": "No se pudo cargar la actividad anterior.",
@@ -13015,5 +13013,6 @@
     " más en Elementos vinculados"
   ],
   "66e71de800be8ecd": "Omitir avisos en el móvil mientras usas T3 en el ordenador",
-  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador."
+  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}"
 }

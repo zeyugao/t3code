@@ -1,4 +1,4 @@
-import { WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS, type DiscoveredLocalServer, type ThreadId } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
 import { Atom } from "effect/reactivity";
 
@@ -9,6 +9,15 @@ import {
   createEnvironmentRpcQueryAtomFamily,
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.ts";
+
+export function threadDiscoveredServers(
+  servers: ReadonlyArray<DiscoveredLocalServer>,
+  threadId: ThreadId,
+) {
+  return servers.filter(
+    (server) => server.terminal?.threadId === threadId || server.agent?.threadId === threadId,
+  );
+}
 
 export function createPreviewEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,

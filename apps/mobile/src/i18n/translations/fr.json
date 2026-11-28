@@ -913,8 +913,6 @@
   "1c7254ae11bf7cdc": "{days} j",
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {La discussion annexe attend une réponse} approval {La discussion annexe attend une approbation} other {La discussion annexe a besoin de vous}}} other {{need, select, input {Le sous-agent attend une réponse} approval {Le sous-agent attend une approbation} other {Le sous-agent a besoin de vous}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} discussions annexes attendent une réponse} approval {{count} discussions annexes attendent une approbation} other {{count} discussions annexes ont besoin de vous}}} subagent {{need, select, input {{count} sous-agents attendent une réponse} approval {{count} sous-agents attendent une approbation} other {{count} sous-agents ont besoin de vous}}} other {{need, select, input {{count} fils attendent une réponse} approval {{count} fils attendent une approbation} other {{count} fils ont besoin de vous}}}}",
-  "4bed196a655ab14f": "{live} agents sur {total} en cours",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent terminé} other {{count} agents terminés}}",
   "4dd09c829329a994": "Message en file d’attente",
   "3f0b962160edbe6d": "Impossible de synchroniser le fil.",
   "752b4d69669b0019": "Impossible de charger l’activité antérieure.",
@@ -4558,7 +4556,7 @@
   "318f262e7c81966a": "Agent géré par le fournisseur. Son travail apparaît dans la transcription.",
   "8f4c65f679c5c2ae": "Ouvre le fil de cet agent",
   "bf1748c788d31e19": "Ouvre une vue en lecture seule du fil de cet agent sur {label}",
-  "4c0433f2ec281a32": "Aucun agent dans ce tour.",
+  "bc5f7c6821578b8f": "Agents précédents",
   "5ac48d6092dee115": "Épinglés",
   "df36626cdb914078": "Actifs",
   "586ef142b4ee87e8": "Reportés",
@@ -4862,7 +4860,6 @@
   "d5aaded9f81a6501": "Mettre à jour le message en file d’attente",
   "c6339e4d34ec73c1": "Affiche le statut complet de Pi",
   "18c6460bce3132af": "Ouvrir les agents, {agents}",
-  "5e3c9bba8874ee07": "Ouvre les sous-agents de ce tour",
   "033b171a794d21df": "{count, plural, one {Ouvrir la file d’attente, {count} message} other {Ouvrir la file d’attente, {count} messages}}",
   "8b860386e64fd37e": "Ouvre les messages en file d’attente pour les envoyer maintenant, les modifier ou les supprimer",
   "9d95dabc4cf982ea": "{count, plural, one {{count} en attente} other {{count} en attente}}",
@@ -5751,5 +5748,11 @@
   "60adb3db11fb1248": "Abandonner le brouillon non enregistré ?",
   "0915605053c61daf": "Reprendre la modification",
   "698e21c263abd547": "Modifier le fichier",
-  "4b5d28dc3c3d4a74": "Brouillons de fichiers"
+  "4b5d28dc3c3d4a74": "Brouillons de fichiers",
+  "40254dde4e7437c9": "Fermer les détails de la conversation",
+  "e58a1d884fa1d8f2": "Détails de la conversation",
+  "2273aba82be68a20": "Serveurs",
+  "16fb3b76d0abbb2e": "Fenêtre de contexte",
+  "590afd501b5c7f39": "Aucun détail de conversation disponible.",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}"
 }
