@@ -41,8 +41,8 @@ export class KnownWorkspaces extends Context.Service<
   {
     /** Takes a symlink-resolved path. */
     readonly contains: (realPath: string) => Effect.Effect<boolean>;
-    /** Fails unless `cwd` exists and resolves inside a known workspace. */
-    readonly assertContains: (cwd: string) => Effect.Effect<void, UnknownWorkspaceError>;
+    /** Resolves `cwd` and returns the exact directory checked for workspace membership. */
+    readonly resolveKnownRoot: (cwd: string) => Effect.Effect<string, UnknownWorkspaceError>;
   }
 >()("t3/workspace/KnownWorkspaces") {}
 
@@ -140,17 +140,18 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  const assertContains: KnownWorkspaces["Service"]["assertContains"] = Effect.fn(
-    "KnownWorkspaces.assertContains",
+  const resolveKnownRoot: KnownWorkspaces["Service"]["resolveKnownRoot"] = Effect.fn(
+    "KnownWorkspaces.resolveKnownRoot",
   )(function* (cwd) {
     // `..` collapses on the path as named before symlinks resolve, as the write does.
     const realCwd = yield* fileSystem
       .realPath(path.resolve(cwd))
       .pipe(Effect.mapError((cause) => new UnknownWorkspaceError({ cwd, cause })));
     if (!(yield* contains(realCwd))) return yield* new UnknownWorkspaceError({ cwd });
+    return realCwd;
   });
 
-  return KnownWorkspaces.of({ contains, assertContains });
+  return KnownWorkspaces.of({ contains, resolveKnownRoot });
 });
 
 export const layer = Layer.effect(KnownWorkspaces, make);

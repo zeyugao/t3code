@@ -9,6 +9,7 @@ import { msg } from "gt-react-native";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 
+import { fileEditDraftStore } from "../features/files/file-edit-draft-store";
 import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 import { m } from "../i18n/messages";
 import { useConnectionController } from "../features/connection/useConnectionController";
@@ -182,13 +183,18 @@ export function useRemoteConnections() {
     updates: { readonly label: string; readonly displayUrl: string },
   ) => controller.updateEnvironment(environmentId, updates);
 
-  const onRemoveEnvironmentPress = (environmentId: EnvironmentId) => {
+  const onRemoveEnvironmentPress = async (environmentId: EnvironmentId) => {
     const environment = connectedEnvironments.find(
       (candidate) => candidate.environmentId === environmentId,
     );
     if (!environment) {
       return;
     }
+    await fileEditDraftStore.hydrate();
+    const draftWarning =
+      fileEditDraftStore.count(environmentId) > 0 || fileEditDraftStore.status() === "unavailable"
+        ? "\n\n" + m(msg("Any unsaved file drafts for this connection will be deleted."))
+        : "";
     const remove = {
       text: m(msg("Remove")),
       style: "destructive",
@@ -212,7 +218,7 @@ export function useRemoteConnections() {
           msg("Forget {name} and its cached threads on this device.", {
             name: environment.environmentLabel,
           }),
-        )}\n\n${m(RELAY_REMOVAL_ACCOUNT_NOTE[registration])}`,
+        )}\n\n${m(RELAY_REMOVAL_ACCOUNT_NOTE[registration])}${draftWarning}`,
         registration === "unregistered" || !hasCloudPublicConfig()
           ? [cancel, remove]
           : [cancel, openAccount, remove],
@@ -226,7 +232,7 @@ export function useRemoteConnections() {
           "Forget {name} and its cached threads on this device. Switch it off instead to keep it saved.",
           { name: environment.environmentLabel },
         ),
-      ),
+      ) + draftWarning,
       [{ text: m(msg("Cancel")), style: "cancel" }, remove],
     );
   };
