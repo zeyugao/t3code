@@ -482,8 +482,12 @@ export const ProjectReadFileInput = Schema.Struct({
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
   // Optional files can be absent without failing the read.
   allowMissing: Schema.optional(Schema.Boolean),
+  withRevision: Schema.optionalKey(Schema.Boolean),
 });
 export type ProjectReadFileInput = typeof ProjectReadFileInput.Type;
+
+export const PROJECT_EDIT_FILE_MAX_BYTES = 256 * 1024;
+const ProjectFileRevision = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 
 export const ProjectReadFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
@@ -494,6 +498,8 @@ export const ProjectReadFileResult = Schema.Struct({
   exists: Schema.optional(Schema.Boolean),
   // True when a link takes a workspace path outside the root, where writes are refused.
   readOnly: Schema.optional(Schema.Boolean),
+  revision: Schema.optionalKey(ProjectFileRevision),
+  hasUtf8Bom: Schema.optionalKey(Schema.Boolean),
 });
 export type ProjectReadFileResult = typeof ProjectReadFileResult.Type;
 
@@ -565,6 +571,23 @@ export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
 });
 export type ProjectWriteFileResult = typeof ProjectWriteFileResult.Type;
+
+export const ProjectSaveFileInput = Schema.Struct({
+  ...ProjectWriteFileInput.fields,
+  contents: Schema.String.check(Schema.isMaxLength(PROJECT_EDIT_FILE_MAX_BYTES)),
+  expectedRevision: ProjectFileRevision,
+});
+export type ProjectSaveFileInput = typeof ProjectSaveFileInput.Type;
+
+export const ProjectSaveFileResult = Schema.Union([
+  Schema.TaggedStruct("Saved", {
+    relativePath: Schema.NonEmptyString,
+    revision: ProjectFileRevision,
+  }),
+  Schema.TaggedStruct("Changed", {}),
+  Schema.TaggedStruct("Missing", {}),
+]);
+export type ProjectSaveFileResult = typeof ProjectSaveFileResult.Type;
 
 export const ProjectEnsureScratchResult = Schema.Struct({
   projectId: ProjectId,

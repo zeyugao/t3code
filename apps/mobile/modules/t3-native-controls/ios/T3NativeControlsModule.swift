@@ -58,6 +58,34 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    View(T3FileEditorView.self) {
+      ViewName("FileEditor")
+      Events("onTextChange", "onCaretChange")
+      Prop("initialText") { (view: T3FileEditorView, value: String) in view.initialText = value }
+      Prop("initialCaret") { (view: T3FileEditorView, value: Int) in view.initialCaret = value }
+      Prop("autoFocus") { (view: T3FileEditorView, value: Bool) in view.autoFocus = value }
+      Prop("writable") { (view: T3FileEditorView, value: Bool) in view.setWritable(value) }
+      Prop("label") { (view: T3FileEditorView, value: String) in view.setLabel(value) }
+      Prop("color") { (view: T3FileEditorView, value: UIColor) in view.setColor(value) }
+      Prop("fontSize") { (view: T3FileEditorView, value: Double) in view.setFontSize(CGFloat(value)) }
+      AsyncFunction("snapshot") { (view: T3FileEditorView) in view.snapshot() }
+    }
+
+    AsyncFunction("prepareFileDraftDirectory") { () throws -> String in
+      let manager = FileManager.default
+      var directory = try manager.url(
+        for: .applicationSupportDirectory,
+        in: .userDomainMask,
+        appropriateFor: nil,
+        create: true
+      ).appendingPathComponent("T3FileDrafts", isDirectory: true)
+      try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+      var properties = URLResourceValues()
+      properties.isExcludedFromBackup = true
+      try directory.setResourceValues(properties)
+      return directory.path
+    }
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { (privateKey: Data, publicKey: Data) in
