@@ -1,10 +1,33 @@
 import ExpoModulesCore
 
 public class T3ReviewDiffModule: Module {
+  private final class ViewportCapture {
+    weak var view: T3ReviewDiffView?
+    var detached: [String: Any]?
+  }
+
+  // Fabric may unregister the view tag before JavaScript observes a native pop.
+  private var viewportCaptures: [(id: String, capture: ViewportCapture)] = []
+
   public func definition() -> ModuleDefinition {
     Name("T3ReviewDiffSurface")
 
+    AsyncFunction("captureViewportAnchor") { (id: String) -> [String: Any]? in
+      let capture = self.viewportCaptures.last(where: { $0.id == id })?.capture
+      if let view = capture?.view, view.window != nil { return view.captureViewportAnchor() }
+      return capture?.detached
+    }.runOnQueue(.main)
+
     View(T3ReviewDiffView.self) {
+      Prop("viewportCaptureId") { (view: T3ReviewDiffView, id: String) in
+        let capture = ViewportCapture()
+        capture.view = view
+        self.viewportCaptures.removeAll { $0.id == id }
+        self.viewportCaptures.append((id, capture))
+        if self.viewportCaptures.count > 32 { self.viewportCaptures.removeFirst() }
+        view.onViewportDetach = { [weak capture] sample in capture?.detached = sample }
+      }
+
       Prop("contentInsetTop") { (view: T3ReviewDiffView, value: Double) in
         view.setContentInsetTop(CGFloat(value))
       }
@@ -61,6 +84,10 @@ public class T3ReviewDiffModule: Module {
         view.setInitialRowIndex(initialRowIndex)
       }
 
+      Prop("initialRowAnchorJson") { (view: T3ReviewDiffView, json: String) in
+        view.setInitialRowAnchorJson(json)
+      }
+
       Prop("initialFileId") { (view: T3ReviewDiffView, fileId: String) in
         view.setInitialFileId(fileId)
       }
@@ -89,7 +116,8 @@ public class T3ReviewDiffModule: Module {
         "onPressLine",
         "onToggleComment",
         "onPressNotice",
-        "onPullToRefresh"
+        "onPullToRefresh",
+        "onViewportAnchor"
       )
 
       AsyncFunction("scrollToFile") { (view: T3ReviewDiffView, fileId: String, animated: Bool) in

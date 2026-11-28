@@ -85,6 +85,12 @@ Use **Reply to this response** (the curved arrow) below a reply to reference it 
 
 When you switch threads on mobile, returning opens the conversation where you left off. If you left it at the end, it opens at the newest message.
 
+## Keep files open while you chat
+
+On mobile, opening a file in a thread keeps it in a tab. Use the file tabs menu to switch between open files. Each tab keeps its reading position and view mode, even after you restart the app. Going back to the chat leaves your tabs open. On a phone, tap the folder in the chat header to return to the last viewed file.
+
+Use **Close file** to forget that tab and its reading position, or **Close other files** to keep only the file you're viewing.
+
 ## Recall a sent prompt
 
 On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.

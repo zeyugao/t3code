@@ -55,6 +55,9 @@ const MobileDatabaseOperation = Schema.Literals([
   "inspect-caches",
   "load-preferences",
   "save-preferences",
+  "load-file-viewer",
+  "save-file-viewer",
+  "clear-file-viewer",
 ]);
 
 export class MobileDatabaseError extends Schema.TaggedError<MobileDatabaseError>()(
@@ -108,6 +111,15 @@ export class MobileDatabase extends Context.Service<
       ReadonlyArray<ClientCacheSummaryRow>,
       MobileDatabaseError
     >;
+    readonly loadFileViewerEntries: Effect.Effect<ReadonlyArray<string>, MobileDatabaseError>;
+    readonly saveFileViewerEntry: (
+      environmentId: string,
+      key: string,
+      payload: string | null,
+    ) => Effect.Effect<void, MobileDatabaseError>;
+    readonly clearFileViewerEnvironment: (
+      environmentId: string,
+    ) => Effect.Effect<void, MobileDatabaseError>;
     readonly loadPreferencesJson: Effect.Effect<
       Option.Option<StoredPreferencesJson>,
       MobileDatabaseError
@@ -155,6 +167,14 @@ const makeAvailable = Effect.gen(function* () {
 
               CREATE INDEX IF NOT EXISTS client_cache_environment_updated
                 ON client_cache (environment_id, updated_at DESC);
+
+              CREATE TABLE IF NOT EXISTS file_viewer_state (
+                environment_id TEXT NOT NULL,
+                entry_key TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                PRIMARY KEY (environment_id, entry_key)
+              ) WITHOUT ROWID;
 
               CREATE TABLE IF NOT EXISTS client_preferences (
                 singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
@@ -310,6 +330,48 @@ const makeAvailable = Effect.gen(function* () {
         })),
       ),
     ),
+    loadFileViewerEntries: Effect.tryPromise({
+      try: async () =>
+        (
+          await database.getAllAsync<{ payload: string }>(
+            "SELECT payload FROM file_viewer_state ORDER BY sequence",
+          )
+        ).map((row) => row.payload),
+      catch: databaseError("load-file-viewer"),
+    }),
+    saveFileViewerEntry: Effect.fn("MobileDatabase.saveFileViewerEntry")(
+      (environmentId, key, payload) =>
+        Effect.tryPromise({
+          try: () =>
+            payload === null
+              ? database.runAsync(
+                  "DELETE FROM file_viewer_state WHERE environment_id = ? AND entry_key = ?",
+                  environmentId,
+                  key,
+                )
+              : database.runAsync(
+                  `INSERT INTO file_viewer_state (environment_id, entry_key, payload, sequence)
+             VALUES (?, ?, ?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM file_viewer_state))
+             ON CONFLICT (environment_id, entry_key) DO UPDATE SET
+               payload = excluded.payload, sequence = excluded.sequence`,
+                  environmentId,
+                  key,
+                  payload,
+                ),
+          catch: databaseError("save-file-viewer"),
+        }).pipe(Effect.asVoid),
+    ),
+    clearFileViewerEnvironment: Effect.fn("MobileDatabase.clearFileViewerEnvironment")(
+      (environmentId) =>
+        Effect.tryPromise({
+          try: () =>
+            database.runAsync(
+              "DELETE FROM file_viewer_state WHERE environment_id = ?",
+              environmentId,
+            ),
+          catch: databaseError("clear-file-viewer"),
+        }).pipe(Effect.asVoid),
+    ),
     loadPreferencesJson: Effect.tryPromise({
       try: () =>
         database.getFirstAsync<StoredPreferencesJson>(
@@ -348,6 +410,9 @@ function makeUnavailable(error: MobileDatabaseError): MobileDatabase["Service"] 
     clearEnvironmentCache: Effect.fn("MobileDatabase.clearEnvironmentCache")(() => fail),
     clearAllCaches: fail,
     inspectCaches: fail,
+    loadFileViewerEntries: fail,
+    saveFileViewerEntry: Effect.fn("MobileDatabase.saveFileViewerEntry")(() => fail),
+    clearFileViewerEnvironment: Effect.fn("MobileDatabase.clearFileViewerEnvironment")(() => fail),
     loadPreferencesJson: fail,
     savePreferencesJson: Effect.fn("MobileDatabase.savePreferencesJson")(() => fail),
   });
