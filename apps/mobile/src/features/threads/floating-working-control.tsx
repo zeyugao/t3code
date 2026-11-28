@@ -63,6 +63,7 @@ export const FLOATING_WORKING_CONTROL_COVERAGE = CONTROL_OVERLAY_OFFSET + CONTRO
 export function FloatingWorkingControl(props: {
   readonly colorScheme: "light" | "dark";
   readonly status: FloatingWorkingStatus | null;
+  readonly runningWork: { readonly label: string; readonly onPress: () => void } | null;
   readonly extensionStatus?: { readonly label: string; readonly onPress: () => void } | null;
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
@@ -91,6 +92,8 @@ export function FloatingWorkingControl(props: {
         ? [props.status.action]
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
+  const [runningWorkWidth, setRunningWorkWidth] = useState(0);
+  const runningWork = props.runningWork;
   const hasQueue = props.queuedCount > 0;
   const hasPreview = props.devicePreview !== null || props.browserPreview !== null;
   const [previewWidth, setPreviewWidth] = useState(0);
@@ -98,15 +101,20 @@ export function FloatingWorkingControl(props: {
   const hasAgents = agents !== null;
   // Only reserve the scroll button's slot while it is visible; otherwise match the composer's side inset.
   const reservedWidth = props.showScrollToEnd ? SCROLL_BUTTON_WIDTH + CONTROL_ROW_GAP + 24 : 24;
+  const contentWidth = Math.min(overlayWidth, windowWidth) - reservedWidth;
+  const freeWidth =
+    contentWidth -
+    (actions.length > 0 ? actionWidth : 0) -
+    (hasQueue ? queueWidth : 0) -
+    (hasAgents ? agentsWidth : 0) -
+    (hasPreview ? previewWidth : 0);
   const availableLabelWidth = Math.max(
     0,
-    Math.min(overlayWidth, windowWidth) -
-      reservedWidth -
-      (actions.length > 0 ? actionWidth : 0) -
-      (hasQueue ? queueWidth : 0) -
-      (hasAgents ? agentsWidth : 0) -
-      (hasPreview ? previewWidth : 0),
+    freeWidth - (runningWork !== null ? runningWorkWidth : 0),
   );
+  const workWidth = Math.max(44, Math.min(freeWidth, contentWidth * 0.8));
+  const compactWork = workWidth < 112;
+  const compactAuxiliary = runningWork !== null && contentWidth < 300;
   const labelWidth = Math.max(
     0,
     availableLabelWidth - (extensionStatus === null ? 0 : extensionWidth),
@@ -142,7 +150,7 @@ export function FloatingWorkingControl(props: {
     capsuleWidth.set(first ? width : withTiming(width, CONTROL_TIMING));
   };
   const hasStatus = props.status !== null;
-  const hasCapsule = hasStatus || hasQueue || hasAgents || hasPreview;
+  const hasCapsule = hasStatus || hasQueue || hasAgents || hasPreview || runningWork !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the Reanimated capsule width value and measured width when the status goes away
   useEffect(() => {
     if (!hasStatus) {
@@ -167,6 +175,7 @@ export function FloatingWorkingControl(props: {
     hasStatus ||
     hasAgents ||
     hasQueue ||
+    runningWork !== null ||
     (props.devicePreview !== null && props.browserPreview !== null);
   const statusInteractive =
     props.status?.kind === "connection" ||
@@ -178,6 +187,7 @@ export function FloatingWorkingControl(props: {
     extensionStatus !== null ||
     actions.length > 0 ||
     hasQueue ||
+    runningWork !== null ||
     hasAgents ||
     hasPreview;
   const statusContent =
@@ -207,6 +217,30 @@ export function FloatingWorkingControl(props: {
 
   const capsuleContent = (
     <View className="flex-row items-center">
+      {runningWork !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={runningWork.label}
+          onPress={runningWork.onPress}
+          onLayout={(event) => setRunningWorkWidth(settleWidth(event.nativeEvent.layout.width))}
+          style={{ maxWidth: workWidth }}
+          className={
+            compactWork
+              ? "h-[44px] w-[44px] items-center justify-center active:opacity-70"
+              : "h-[44px] flex-row items-center gap-1.5 px-3 active:opacity-70"
+          }
+        >
+          <SymbolView name="terminal" size={13} tintColorClassName="accent-foreground" />
+          {compactWork ? null : (
+            <>
+              <Text className="shrink font-t3-medium text-xs" numberOfLines={1}>
+                {runningWork.label}
+              </Text>
+              <SymbolView name="chevron.right" size={10} tintColorClassName="accent-icon-muted" />
+            </>
+          )}
+        </Pressable>
+      ) : null}
       {statusContent}
       {extensionStatus !== null ? (
         <Pressable
@@ -253,7 +287,7 @@ export function FloatingWorkingControl(props: {
           className="h-11 flex-row items-center"
           onLayout={(event) => setPreviewWidth(settleWidth(event.nativeEvent.layout.width))}
         >
-          {hasStatus ? <View className="h-4 w-px bg-border" /> : null}
+          {hasStatus || runningWork !== null ? <View className="h-4 w-px bg-border" /> : null}
           {props.devicePreview !== null ? (
             <DevicePreviewButton {...props.devicePreview} compact={previewCompact} />
           ) : null}
@@ -271,11 +305,15 @@ export function FloatingWorkingControl(props: {
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
           className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
         >
-          {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
+          {hasStatus || hasPreview || runningWork !== null ? (
+            <View className="absolute left-0 h-4 w-px bg-border" />
+          ) : null}
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
-          <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
-            {agents.label}
-          </Text>
+          {compactAuxiliary ? null : (
+            <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+              {agents.label}
+            </Text>
+          )}
         </Pressable>
       ) : null}
       {hasQueue ? (
@@ -294,18 +332,20 @@ export function FloatingWorkingControl(props: {
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.45 }}
           className="h-11 flex-row items-center gap-2 px-3 active:opacity-70"
         >
-          {hasStatus || hasPreview || hasAgents ? (
+          {hasStatus || hasPreview || hasAgents || runningWork !== null ? (
             <View className="absolute left-0 h-4 w-px bg-border" />
           ) : null}
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
-          <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
-            {gt`${plural(
-              { count: props.queuedCount },
-              {
-                other: part`${{ count: props.queuedCount }} queued`,
-              },
-            )}`}
-          </Text>
+          {compactAuxiliary ? null : (
+            <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+              {gt`${plural(
+                { count: props.queuedCount },
+                {
+                  other: part`${{ count: props.queuedCount }} queued`,
+                },
+              )}`}
+            </Text>
+          )}
         </Pressable>
       ) : null}
     </View>
