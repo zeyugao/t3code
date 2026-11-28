@@ -91,6 +91,12 @@ export function ThreadStatusLine(props: {
           className="shrink flex-row items-center gap-1.5 active:opacity-70"
         >
           {body}
+          <SymbolView
+            name="chevron.right"
+            size={10}
+            tintColor={props.iconColor}
+            type="monochrome"
+          />
         </Pressable>
       ) : (
         <View
