@@ -69,6 +69,7 @@ import {
 } from "./fakePi.testkit.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import {
+  PI_T3_PROCESS_HOLD_WIDGET,
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
@@ -357,6 +358,161 @@ describe("PiAdapter", () => {
       assert.isEmpty(harness.turnItems().filter((item) => item.type !== "user_input_request"));
       assert.isEmpty(fake.requestsOf("extension_ui_response"));
     }),
+  );
+
+  it.effect(
+    "holds idle release without making the thread busy and hands off to a native wake",
+    () =>
+      Effect.gen(function* () {
+        const { fake, harness, thread, offers } = yield* openPi({ withOffers: true });
+        const runtime = harness.session;
+        const providerThread = thread.currentProviderThread();
+        const report = (widgetLines: unknown, widgetKey = PI_T3_PROCESS_HOLD_WIDGET) =>
+          fake.emit({ type: "extension_ui_request", method: "setWidget", widgetKey, widgetLines });
+        let barrier = 0;
+        const drain = Effect.fnUntraced(function* () {
+          const statusText = String(++barrier);
+          yield* fake.emit({
+            type: "extension_ui_request",
+            method: "setStatus",
+            statusKey: "barrier",
+            statusText,
+          });
+          const count = harness.events().length;
+          yield* harness.awaitEventOf(
+            "provider_session.updated",
+            (e) =>
+              e.providerSession.extensionStatuses?.some(
+                (status) => status.key === "barrier" && status.text === statusText,
+              ) === true,
+          );
+          return harness.events().slice(count);
+        });
+        yield* report(["held"]);
+        yield* report(["clear", "invalid"]);
+        yield* report(["clear"], "t3:process-hold:v2");
+        assert.deepEqual(
+          (yield* drain()).map((event) => event.type),
+          ["provider_session.updated"],
+        );
+        assert.isTrue(yield* runtime.hasIdleReleaseHold!);
+        assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+        assert.isFalse(
+          yield* runtime.hasPendingBackgroundWorkForThread!(providerThread, {
+            includeSubagents: true,
+          }),
+        );
+
+        yield* fake.emit({ type: "agent_start" });
+        yield* Queue.take(offers);
+        yield* report(["clear"]);
+        yield* drain();
+        assert.isFalse(yield* runtime.hasIdleReleaseHold!);
+        assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
+        assert.isFalse(fake.allRequests().some((request) => request["type"] === "prompt"));
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("bounds native extension statuses and lets cleared keys free capacity", () =>
+    Effect.gen(function* () {
+      const { fake, harness } = yield* openPiSession();
+      const runtime = harness.session;
+      for (let index = 0; index < 35; index++) {
+        yield* fake.emit({
+          type: "extension_ui_request",
+          method: "setStatus",
+          statusKey: `key-${index}`,
+          statusText: index === 1 ? "w".repeat(20000) : "Watching",
+        });
+      }
+      for (const update of [
+        { statusKey: "" },
+        { statusKey: "x".repeat(257) },
+        { statusKey: "malformed", statusText: null },
+      ]) {
+        yield* fake.emit({
+          type: "extension_ui_request",
+          method: "setStatus",
+          statusText: "Invalid",
+          ...update,
+        });
+      }
+      yield* fake.emit({ type: "extension_ui_request", method: "setStatus", statusKey: "key-0" });
+      yield* fake.emit({
+        type: "extension_ui_request",
+        method: "setStatus",
+        statusKey: "replacement",
+        statusText: "New status",
+      });
+      yield* fake.emit({
+        type: "extension_ui_request",
+        id: "status-barrier",
+        method: "input",
+        title: "Continue?",
+      });
+      yield* harness.awaitRequest();
+      const statuses = runtime.providerSession.extensionStatuses ?? [];
+      assert.lengthOf(statuses, 32);
+      assert.equal(statuses[0]?.key, "key-1");
+      assert.equal(statuses[0]?.text.length, 4096);
+      assert.deepEqual(statuses.at(-1), { key: "replacement", text: "New status" });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("publishes extension status while native work awaits adoption", () =>
+    Effect.gen(function* () {
+      const { fake, harness, offers } = yield* openPi({ withOffers: true });
+      const runtime = harness.session;
+      yield* fake.emit({ type: "agent_start" });
+      yield* Queue.take(offers);
+      yield* fake.emit({
+        type: "extension_ui_request",
+        method: "setStatus",
+        statusKey: "watch",
+        statusText: "Native wake",
+      });
+      yield* fake.emit({
+        type: "extension_ui_request",
+        id: "status-barrier",
+        method: "input",
+        title: "Continue?",
+      });
+      yield* harness.awaitRequest();
+      assert.deepEqual(runtime.providerSession.extensionStatuses, [
+        { key: "watch", text: "Native wake" },
+      ]);
+      assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "keeps extension status through turn settlement and clears it on native session replacement",
+    () =>
+      Effect.gen(function* () {
+        const { fake, harness, thread } = yield* openPi();
+        const runtime = harness.session;
+        const first = yield* beginTurn(thread, fake);
+        yield* fake.emit({
+          type: "extension_ui_request",
+          method: "setStatus",
+          statusKey: "watch",
+          statusText: "Watching",
+        });
+        yield* fake.emit({ type: "agent_settled" });
+        yield* first.awaitTerminal();
+        assert.deepInclude(runtime.providerSession, {
+          status: "ready",
+          extensionStatuses: [{ key: "watch", text: "Watching" }],
+        });
+        const second = yield* beginTurn(thread, fake, "Hello again");
+        assert.deepEqual(runtime.providerSession.extensionStatuses, [
+          { key: "watch", text: "Watching" },
+        ]);
+        yield* fake.emit({ type: "agent_settled" });
+        yield* second.awaitTerminal();
+        yield* harness.ensureThread();
+        assert.deepInclude(runtime.providerSession, { extensionStatuses: [] });
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   piEach(

@@ -95,6 +95,7 @@ import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
+  PI_T3_PROCESS_HOLD_WIDGET,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
@@ -730,6 +731,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       // Open while registration's lifecycle request may terminate Pi, so the pump awaits its replacement.
       let registrationLifecycle: Deferred.Deferred<void> | null = null;
       let pendingWake: PiWake | null = null;
+      let idleReleaseHeld = false;
       let extensionStatusReset: {
         previous: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>;
         readonly touched: Set<string>;
@@ -987,6 +989,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         );
         connection = started.connection;
+        idleReleaseHeld = false;
         // The replaced Pi's compaction never ends, so prompts it held would wait forever.
         yield* sessionEventPermit.withPermits(1)(
           Effect.sync(() => {
@@ -2515,6 +2518,19 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             reset.touched.clear();
             yield* clearExtensionStatuses();
             yield* Deferred.succeed(reset.ready, undefined);
+          }
+          return;
+        }
+        if (
+          event["type"] === "extension_ui_request" &&
+          event["method"] === "setWidget" &&
+          event["widgetKey"] === PI_T3_PROCESS_HOLD_WIDGET
+        ) {
+          // Apply in stdout order, not when buffered wake events are replayed on adoption.
+          const lines = event["widgetLines"];
+          if (Array.isArray(lines) && lines.length === 1) {
+            if (lines[0] === "held") idleReleaseHeld = true;
+            else if (lines[0] === "clear") idleReleaseHeld = false;
           }
           return;
         }
@@ -4163,6 +4179,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             asyncCompletionWakeHolds.size > 0 ||
             hasOutlivedOpenTools(),
         ),
+        hasIdleReleaseHold: Effect.sync(() => !closed && idleReleaseHeld),
         hasPendingBackgroundWorkForThread: (providerThread, probe) =>
           Effect.sync(
             () =>
