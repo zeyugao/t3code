@@ -2,6 +2,9 @@ import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
+import { isDuoDevice } from "../../lib/device-type";
+import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
+import { useDeviceType } from "../../native/native-layout-metrics";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -23,17 +26,21 @@ export function ThreadHeader(props: {
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly onOpenDetails?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
+  const nativeColumns = useNativeWorkspaceColumnsSupported();
+  const deviceType = useDeviceType();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible =
     (props.inspectorMode === "files" || props.inspectorMode === "route") &&
     panes.auxiliaryPaneVisible;
+  const detailsVisible = props.inspectorMode === "details" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
@@ -46,7 +53,37 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  let menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  if (props.onOpenDetails) {
+    const label = detailsVisible ? gt("Close thread details") : gt("Thread details");
+    const onPress = detailsVisible ? toggleAuxiliaryPane : props.onOpenDetails;
+    if (layout.usesSplitView || (nativeColumns && isDuoDevice(deviceType))) {
+      actions.push({
+        accessibilityLabel: label,
+        icon: "info.circle",
+        selected: detailsVisible,
+        separateBackground: false,
+        onPress,
+      });
+    } else {
+      menus = [
+        {
+          title: gt("More actions"),
+          icon: "ellipsis",
+          separateBackground: false,
+          items: [
+            { id: "thread-details", title: label, icon: "info.circle", onPress },
+            ...menus.map((menu) => ({
+              id: menu.title,
+              title: menu.title,
+              icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
+              items: menu.items,
+            })),
+          ],
+        },
+      ];
+    }
+  }
 
   return (
     <AppBar

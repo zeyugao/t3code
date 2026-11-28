@@ -9,6 +9,9 @@ import type { ThreadStructure } from "./models.ts";
 
 export type ThreadRelationshipKind = "parent" | "fork" | "subagent" | "transfer";
 
+export const THREAD_RELATIONSHIP_INITIAL_COUNT = 6;
+export const THREAD_RELATIONSHIP_PAGE_SIZE = 12;
+
 export interface ThreadRelationshipNode {
   readonly threadId: ThreadId;
   readonly thread: OrchestrationV2ThreadShell | null;
