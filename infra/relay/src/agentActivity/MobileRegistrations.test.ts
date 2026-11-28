@@ -13,6 +13,7 @@ import { FetchHttpClient } from "effect/http";
 
 import * as Devices from "./Devices.ts";
 import * as AgentActivityRows from "./AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
 import * as DeliveryAttempts from "./DeliveryAttempts.ts";
 import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as LiveActivities from "./LiveActivities.ts";
@@ -81,6 +82,7 @@ function makeAgentActivityRows(
   return {
     upsert: () => Effect.void,
     remove: () => Effect.void,
+    recordCompletionReceipt: () => Effect.void,
     pruneTerminal: () => Effect.void,
     listForUser: () => {
       const activeState: RelayAgentActivityState = {
@@ -172,6 +174,7 @@ function layerRegistrationReplay(input: {
       Layer.mergeAll(
         Layer.succeed(Devices.Devices, input.devices),
         Layer.succeed(AgentActivityRows.AgentActivityRows, makeAgentActivityRows()),
+        Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {}),
         Layer.succeed(EnvironmentLinks.EnvironmentLinks, makeEnvironmentLinks()),
         Layer.succeed(LiveActivities.LiveActivities, input.liveActivities),
         Layer.succeed(DeliveryAttempts.DeliveryAttempts, makeDeliveryAttempts()),

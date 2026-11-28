@@ -8,6 +8,7 @@ import type {
 import {
   bigint,
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -78,6 +79,7 @@ export const relayEnvironmentLinks = pgTable(
     managedTunnelsEnabled: boolean("managed_tunnels_enabled").notNull().default(false),
     holdWebhooksWhileOffline: boolean("hold_webhooks_while_offline").notNull().default(false),
     createdByDeviceId: varchar("created_by_device_id", { length: 191 }),
+    desktopCompletionActiveUntil: varchar("desktop_completion_active_until", { length: 64 }),
     revokedAt: varchar("revoked_at", { length: 64 }),
     createdAt: varchar("created_at", { length: 64 }).notNull(),
     updatedAt: varchar("updated_at", { length: 64 }).notNull(),
@@ -160,6 +162,34 @@ export const relayAgentActivityRows = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.environmentId, table.environmentPublicKey, table.threadId] }),
+  ],
+);
+
+export const relayCompletionReceipts = pgTable(
+  "relay_completion_receipts",
+  {
+    environmentId: varchar("environment_id", { length: 191 }).notNull(),
+    environmentPublicKey: text("environment_public_key").notNull(),
+    threadId: varchar("thread_id", { length: 512 }).notNull(),
+    userId: varchar("user_id", { length: 191 }).notNull(),
+    completedAt: varchar("completed_at", { length: 64 }).notNull(),
+    receivedAt: varchar("received_at", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.environmentId,
+        table.environmentPublicKey,
+        table.threadId,
+        table.userId,
+        table.completedAt,
+      ],
+    }),
+    foreignKey({
+      columns: [table.userId, table.environmentId],
+      foreignColumns: [relayEnvironmentLinks.userId, relayEnvironmentLinks.environmentId],
+    }).onDelete("cascade"),
+    index("idx_relay_completion_receipts_received").on(table.receivedAt),
   ],
 );
 

@@ -14,7 +14,11 @@ Get push alerts, Live Activities, and home-screen widgets on iOS and Android whe
 - **Silent live updates (Android 8+)**: Keep **Ongoing agent activity** on and disable **Agent alerts** in Android system notification settings.
 - **iOS widget**: Add the **Agent Activity** widget to your Home Screen or Lock Screen (refreshes when you open T3; marks unfinished work stale after 10 minutes).
 
+## Avoid repeat completion alerts
+
+In the desktop app, turn on **Settings → General → Delay phone alerts while using desktop**. Ordinary completion alerts wait while a T3 desktop window is in the foreground and you're using it, across environments linked to the same T3 Connect account. Reading a result cancels its pending alert. Unread alerts can arrive after desktop activity expires, as long as the completion is still current. Approval and input requests, failures, and live updates continue during the wait. An older T3 Connect pairing may need to be renewed to report that you've read a result.
+
 ## Notes
 
-- Ordinary alerts are muted while the mobile app is in the foreground, though viewing a thread on another device does not silence your phone.
+- Ordinary alerts are muted while the mobile app is in the foreground.
 - Force-stopping T3 Code in Android system Settings pauses push delivery until you reopen the app.

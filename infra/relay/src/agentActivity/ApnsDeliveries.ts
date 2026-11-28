@@ -33,6 +33,8 @@ import {
   ApnsDeliveryJobLiveActivityAggregateMissing,
   ApnsDeliveryJobPushNotificationMissing,
   ApnsDeliveryJobQueuePayloadInvalid,
+  type ApnsCompletionIdentity,
+  type ApnsDeliveryJobPayload,
   type ApnsLiveActivityAlert,
   type ApnsNotificationPayload,
   SignedApnsDeliveryJob,
@@ -40,6 +42,12 @@ import {
   type ApnsDeliveryJobVerificationError,
 } from "./apnsDeliveryJobs.ts";
 import * as AgentActivityRows from "./AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
+import {
+  completionAlertDelaySeconds,
+  completionAlertForUser,
+  readCompletionDelivery,
+} from "./completionAlerts.ts";
 import * as DeliveryAttempts from "./DeliveryAttempts.ts";
 import * as LiveActivities from "./LiveActivities.ts";
 import * as RelayConfiguration from "../Config.ts";
@@ -47,8 +55,11 @@ import * as ApnsDeliveryQueue from "./ApnsDeliveryQueue.ts";
 import { withSpanAttributes } from "../observability.ts";
 
 import {
+  alertForActivityRows,
   alertForAttentionTransition,
   alertForNewlyTerminal,
+  attentionTransitionRows,
+  terminalTransitionRows,
   alertForTerminalAggregate,
   rowPhasesChanged,
   shouldAlertForActivity,
@@ -93,6 +104,8 @@ export type ApnsDeliveryError =
   | ApnsDeliveryJobVerificationError
   | ApnsDeliveryJobClaimInFlight
   | DeliveryAttempts.DeliveryAttemptRecordPersistenceError
+  | AgentActivityRows.AgentActivityRowListPersistenceError
+  | DesktopCompletionPresence.DesktopCompletionPresenceError
   | LiveActivities.LiveActivityTargetListPersistenceError
   | LiveActivities.LiveActivityDeliveryMarkPersistenceError;
 
@@ -195,14 +208,36 @@ function notificationForState(input: {
   readonly target: LiveActivities.TargetRow;
   readonly state?: RelayAgentActivityState | null;
   readonly nowMs: number;
+  readonly deferred?: boolean;
 }): ApnsNotificationPayload | null {
   const state = input.state;
-  if (!input.target.push_token || !state || isExpiredAgentActivityState(state, input.nowMs)) {
+  if (
+    !state ||
+    (!input.deferred && state.hiddenFromActivity) ||
+    isExpiredAgentActivityState(state, input.nowMs)
+  ) {
     return null;
   }
   const preferences = parsePreferences(input.target.preferences_json);
   if (!shouldAlertForActivity({ ...state, preferences, nowMs: input.nowMs })) return null;
-  return notificationForActivity({ ...state, status: statusForPhase(state.phase) });
+  const completion = completionAlertForUser(state, input.target.user_id);
+  if (
+    input.deferred
+      ? !completion || (completion.seen && !completion.holdWhileDesktopActive)
+      : completion !== undefined
+  )
+    return null;
+  return {
+    ...notificationForActivity({ ...state, status: statusForPhase(state.phase) }),
+    ...(completion ? { completionAt: completion.completedAt } : {}),
+    ...(completion?.holdWhileDesktopActive ? { holdWhileDesktopActive: true as const } : {}),
+  };
+}
+
+function isFreshlyArmed(target: LiveActivities.TargetRow, nowMs: number): boolean {
+  const armedAt =
+    target.remote_started_at && Option.getOrNull(DateTime.make(target.remote_started_at));
+  return Boolean(armedAt && nowMs - armedAt.epochMilliseconds < FRESHLY_ARMED_GRACE_MS);
 }
 
 // Suppressed Live Activity updates must not fall back to alert pushes or unchanged replays would ring.
@@ -211,6 +246,7 @@ function chooseLiveActivityDelivery(input: {
   readonly aggregate: RelayAgentActivityAggregateState | null;
   readonly nowMs: number;
   readonly replay?: boolean;
+  readonly hasCompletionFallback: boolean;
 }): ChosenLiveActivityDelivery | "suppressed" | null {
   const preferences = parsePreferences(input.target.preferences_json);
   if (preferences?.liveActivitiesEnabled === false) {
@@ -228,13 +264,7 @@ function chooseLiveActivityDelivery(input: {
   }
   if (input.aggregate === null) {
     // Registration replay can precede a new thread's first publish; preserve a freshly armed card until state arrives.
-    const armedAtMs = Option.match(
-      input.target.remote_started_at === null
-        ? Option.none()
-        : DateTime.make(input.target.remote_started_at),
-      { onNone: () => null, onSome: (dt) => dt.epochMilliseconds },
-    );
-    if (armedAtMs !== null && input.nowMs - armedAtMs < FRESHLY_ARMED_GRACE_MS) {
+    if (!input.hasCompletionFallback && isFreshlyArmed(input.target, input.nowMs)) {
       return null;
     }
     return {
@@ -246,12 +276,14 @@ function chooseLiveActivityDelivery(input: {
   }
   const nextAggregate = input.aggregate;
   const previousAggregate = parseAggregate(input.target.last_aggregate_json);
-  return shouldUpdateLiveActivity({
-    previousAggregate,
-    nextAggregate,
-    lastDeliveryAt: input.target.last_live_activity_delivery_at,
-    nowMs: input.nowMs,
-  })
+  // A completion can disappear from the aggregate on settle, but still needs its only alert route.
+  return input.hasCompletionFallback ||
+    shouldUpdateLiveActivity({
+      previousAggregate,
+      nextAggregate,
+      lastDeliveryAt: input.target.last_live_activity_delivery_at,
+      nowMs: input.nowMs,
+    })
     ? {
         kind: "live_activity_update",
         token: input.target.activity_push_token,
@@ -280,6 +312,7 @@ function chooseDelivery(input: {
   readonly state?: RelayAgentActivityState | null;
   readonly nowMs: number;
   readonly replay?: boolean;
+  readonly hasCompletionFallback: boolean;
 }): ChosenDelivery | null {
   const liveActivityDelivery = chooseLiveActivityDelivery(input);
   if (liveActivityDelivery === "suppressed") {
@@ -426,6 +459,8 @@ interface SendLiveActivityDeliveryInputBase {
   readonly target: LiveActivityDeliveryTarget;
   readonly token: string;
   readonly sourceJobId: string;
+  readonly completionFallback?: ApnsDeliveryJobPayload["completionFallback"];
+  readonly queuedAt?: number;
 }
 
 export type SendLiveActivityDeliveryInput =
@@ -501,6 +536,7 @@ export class ApnsDeliveries extends Context.Service<
       readonly token: string;
       readonly sourceJobId: string;
       readonly notification: ApnsNotificationPayload;
+      readonly queuedAt?: number;
     }) => Effect.Effect<RelayDeliveryResult, ApnsDeliveryError>;
   }
 >()("t3code-relay/agentActivity/ApnsDeliveries") {}
@@ -513,6 +549,7 @@ const make = Effect.gen(function* () {
   const mac = yield* Mac.Mac;
   const apns = yield* Apns.ApnsClient;
   const activityRows = yield* AgentActivityRows.AgentActivityRows;
+  const presence = yield* DesktopCompletionPresence.DesktopCompletionPresence;
 
   const userHasContentToShow = Effect.fnUntraced(function* (userId: string) {
     const now = yield* DateTime.now;
@@ -546,13 +583,16 @@ const make = Effect.gen(function* () {
         userId: input.userId,
         environmentId: input.environmentId,
         threadId: input.threadId,
+        requireNotificationsEnabled: true,
       })
       .pipe(
         Effect.map(
           (current) =>
             current !== null &&
+            !current.hiddenFromActivity &&
             current.phase === input.phase &&
-            current.updatedAt === input.updatedAt,
+            current.updatedAt === input.updatedAt &&
+            !completionAlertForUser(current, input.userId),
         ),
         // Fail closed: this recheck is what stops a transferred environment's
         // content from reaching the previous owner's devices.
@@ -566,40 +606,90 @@ const make = Effect.gen(function* () {
       );
   });
 
-  const aggregateRowsAreCurrent = Effect.fnUntraced(function* (input: {
+  const recheckAggregate = Effect.fnUntraced(function* (input: {
     readonly userId: string;
     readonly aggregate: RelayAgentActivityAggregateState;
+    readonly deliveredAggregate: RelayAgentActivityAggregateState | null;
+    readonly nowMs: number;
   }) {
     return yield* activityRows.listForUser({ userId: input.userId }).pipe(
       Effect.map((currentStates) => {
-        const currentByThread = new Map(
-          currentStates.map((current) => [
-            `${current.environmentId}\u0000${current.threadId}`,
-            current,
-          ]),
-        );
-        return input.aggregate.activities.every((row) => {
-          const current = currentByThread.get(`${row.environmentId}\u0000${row.threadId}`);
-          return (
-            current !== undefined &&
+        const rowKey = (row: Pick<RelayAgentActivityState, "environmentId" | "threadId">) =>
+          `${row.environmentId}\u0000${row.threadId}`;
+        const currentByThread = new Map(currentStates.map((state) => [rowKey(state), state]));
+        const matchingState = (row: RelayAgentActivityAggregateState["activities"][number]) => {
+          const current = currentByThread.get(rowKey(row));
+          return current &&
+            !current.hiddenFromActivity &&
             current.phase === row.phase &&
-            current.updatedAt === row.updatedAt
-          );
-        });
+            current.updatedAt === row.updatedAt &&
+            Boolean(completionAlertForUser(current, input.userId)) ===
+              Boolean(row.completionAlertHandledSeparately)
+            ? current
+            : null;
+        };
+        const queued = new Map<string, RelayAgentActivityState>();
+        for (const row of input.aggregate.activities) {
+          const state = matchingState(row);
+          if (!state) return null;
+          queued.set(rowKey(row), state);
+        }
+        if (!input.deliveredAggregate) return input.aggregate;
+        // At the row cap, keep equally important rows already visible ahead of older queued rows.
+        const delivered = new Map<string, RelayAgentActivityState>();
+        for (const row of input.deliveredAggregate.activities) {
+          const state = matchingState(row);
+          if (state) delivered.set(rowKey(row), state);
+        }
+        const states = new Map([...delivered, ...queued]);
+        return states.size === queued.size
+          ? input.aggregate
+          : makeAggregateState({
+              activeStates: [...states.values()],
+              userId: input.userId,
+              terminalState: null,
+              nowMs: input.nowMs,
+            });
       }),
       Effect.catchCause((cause) =>
         Effect.logWarning("agent-activity aggregate recheck failed; skipping queued delivery", {
           cause,
           userId: input.userId,
-        }).pipe(Effect.as(false)),
+        }).pipe(Effect.as(null)),
       ),
     );
+  });
+
+  const unreadCompletion = Effect.fnUntraced(function* (
+    userId: string,
+    completion: ApnsCompletionIdentity,
+  ) {
+    const current = yield* activityRows
+      .getForUserThread({
+        userId,
+        environmentId: completion.environmentId,
+        threadId: completion.threadId,
+        requireNotificationsEnabled: true,
+        unseenCompletionAt: completion.completedAt,
+      })
+      .pipe(Effect.orElseSucceed(() => null));
+    const alert = current && completionAlertForUser(current, userId);
+    return alert && alert.completedAt === completion.completedAt && !alert.seen ? current : null;
   });
 
   const notificationStateIsCurrent = Effect.fnUntraced(function* (input: {
     readonly userId: string;
     readonly notification: ApnsNotificationPayload;
   }) {
+    if (input.notification.completionAt !== undefined) {
+      return (
+        (yield* unreadCompletion(input.userId, {
+          environmentId: input.notification.environmentId,
+          threadId: input.notification.threadId,
+          completedAt: input.notification.completionAt,
+        })) !== null
+      );
+    }
     if (input.notification.phase === undefined || input.notification.updatedAt === undefined) {
       return true;
     }
@@ -648,9 +738,8 @@ const make = Effect.gen(function* () {
     });
     let deliveryTarget = input.target;
     const now = yield* DateTime.now;
-    const aggregate =
+    let aggregate =
       input.aggregate === null ? null : sanitizeAgentActivityAggregateState(input.aggregate);
-    let alert = input.alert ?? null;
     const recoverTransportError = (cause: Apns.ApnsError) =>
       recoverApnsDeliveryTransportError(
         {
@@ -688,49 +777,141 @@ const make = Effect.gen(function* () {
       return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
     }
     deliveryTarget = currentTarget;
-    if (alert) {
-      const preferences = parsePreferences(currentTarget.preferences_json);
-      const previousAggregate = parseAggregate(currentTarget.last_aggregate_json);
-      alert =
-        !preferences?.notificationsEnabled || !aggregate
-          ? null
-          : (alertForAttentionTransition({
-              previousAggregate,
-              nextAggregate: aggregate,
-              preferences,
-            }) ??
-            alertForNewlyTerminal({
-              previousAggregate,
-              nextAggregate: aggregate,
-              preferences,
-              nowMs: now.epochMilliseconds,
-              includeUnobserved: true,
-            }));
-    }
-    if (
-      aggregate !== null &&
-      !(yield* aggregateRowsAreCurrent({
+    if (aggregate !== null) {
+      aggregate = yield* recheckAggregate({
         userId: input.target.user_id,
         aggregate,
-      }))
-    ) {
-      yield* attempts.completeSourceJob({
-        sourceJobId: input.sourceJobId,
-        apnsReason: "Stale agent activity state skipped.",
+        deliveredAggregate: input.completionFallback
+          ? parseAggregate(currentTarget.last_aggregate_json)
+          : null,
+        nowMs: now.epochMilliseconds,
       });
-      return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
+      if (aggregate === null) {
+        yield* attempts.completeSourceJob({
+          sourceJobId: input.sourceJobId,
+          apnsReason: "Stale agent activity state skipped.",
+        });
+        return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
+      }
     }
+    const preferences = parsePreferences(currentTarget.preferences_json);
     // A contentless end must not retire a card that newer work now owns. An
     // end for a device that turned Live Activities off still goes out.
     if (
       input.kind === "live_activity_end" &&
       aggregate === null &&
-      parsePreferences(currentTarget.preferences_json)?.liveActivitiesEnabled !== false &&
+      preferences?.liveActivitiesEnabled !== false &&
       (yield* userHasContentToShow(input.target.user_id))
     ) {
       yield* attempts.completeSourceJob({
         sourceJobId: input.sourceJobId,
         apnsReason: "Stale APNs end job skipped.",
+      });
+      return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
+    }
+    let alert: ApnsLiveActivityAlert | null = null;
+    if (input.alert && preferences?.notificationsEnabled && aggregate) {
+      const transition = {
+        previousAggregate: parseAggregate(currentTarget.last_aggregate_json),
+        nextAggregate: aggregate,
+        preferences,
+      };
+      const allowed = (rows: Iterable<RelayAgentActivityAggregateState["activities"][number]>) =>
+        Effect.filter(
+          rows,
+          (row) => stateIdentityIsCurrent({ ...row, userId: input.target.user_id }),
+          { concurrency: 4 },
+        );
+      const attention = yield* allowed(attentionTransitionRows(transition));
+      const candidates =
+        attention.length > 0
+          ? attention
+          : yield* allowed(
+              terminalTransitionRows({
+                ...transition,
+                nowMs: now.epochMilliseconds,
+                includeUnobserved: true,
+              }),
+            );
+      alert = alertForActivityRows(candidates);
+    }
+    let completionAlertId: string | undefined;
+    const fallback = input.completionFallback;
+    let fallbackHeld = false;
+    if (!alert && fallback && preferences?.notificationsEnabled) {
+      const managed = fallback.holdWhileDesktopActive
+        ? yield* readCompletionDelivery(activityRows, presence, {
+            ...fallback,
+            userId: input.target.user_id,
+            queuedAt: input.queuedAt,
+          })
+        : null;
+      const current = fallback.holdWhileDesktopActive
+        ? managed?.state
+        : yield* unreadCompletion(input.target.user_id, fallback);
+      if (
+        current &&
+        shouldAlertForActivity({
+          ...current,
+          preferences,
+          nowMs: now.epochMilliseconds,
+          desktopHeld: managed?.desktopHeld ? true : fallback.desktopHeld,
+        })
+      ) {
+        if (managed?.delaySeconds != null) {
+          yield* deliveryQueue.enqueueLiveActivity({
+            kind: input.kind,
+            userId: currentTarget.user_id,
+            deviceId: currentTarget.device_id,
+            token: input.token,
+            bundleId: currentTarget.bundle_id,
+            apsEnvironment: currentTarget.aps_environment,
+            aggregate,
+            completionFallback: { ...fallback, desktopHeld: true },
+            delaySeconds: managed.delaySeconds,
+          });
+          fallbackHeld = true;
+        } else {
+          // Only a current card that will actually alert may claim the completion's deduplication key.
+          const claim = yield* attempts.claimSourceJob({
+            userId: input.target.user_id,
+            environmentId: fallback.environmentId,
+            threadId: fallback.threadId,
+            deviceId: input.target.device_id,
+            kind: input.kind,
+            sourceJobId: fallback.alertId,
+            token: input.token,
+          });
+          if (claim === "claimed") {
+            const { title, body } = notificationForActivity({
+              ...current,
+              status: statusForPhase(current.phase),
+            });
+            alert = { title, body };
+            completionAlertId = fallback.alertId;
+          }
+        }
+      }
+    }
+    if (
+      !alert &&
+      ((fallback?.desktopHeld && input.kind === "live_activity_update") ||
+        (fallbackHeld && input.kind === "live_activity_end"))
+    ) {
+      yield* attempts.completeSourceJob({ sourceJobId: input.sourceJobId });
+      return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
+    }
+    if (
+      input.kind === "live_activity_end" &&
+      aggregate === null &&
+      fallback &&
+      !alert &&
+      preferences?.liveActivitiesEnabled !== false &&
+      isFreshlyArmed(currentTarget, now.epochMilliseconds)
+    ) {
+      yield* attempts.completeSourceJob({
+        sourceJobId: input.sourceJobId,
+        apnsReason: "Quiet fallback end skipped during Live Activity arming.",
       });
       return staleJobResult({ deviceId: input.target.device_id, kind: input.kind });
     }
@@ -752,6 +933,12 @@ const make = Effect.gen(function* () {
           ApnsHttpRequestError: recoverTransportError,
         }),
       );
+    if (completionAlertId) {
+      yield* attempts.completeSourceJob({
+        sourceJobId: completionAlertId,
+        ...deliveryAttemptOutcome(result),
+      });
+    }
     if (result.ok) {
       yield* liveActivities.markDelivery({
         userId: input.target.user_id,
@@ -803,7 +990,46 @@ const make = Effect.gen(function* () {
     let deliveryTarget = input.target;
     const now = yield* DateTime.now;
     const epochSeconds = Math.floor(now.epochMilliseconds / 1_000);
-    const notification = sanitizeApnsNotificationPayload(input.notification);
+    let notification = sanitizeApnsNotificationPayload(input.notification);
+    const completionAt = notification.completionAt;
+    const managedCompletion = notification.holdWhileDesktopActive && completionAt !== undefined;
+    if (managedCompletion) {
+      const delivery = yield* readCompletionDelivery(activityRows, presence, {
+        ...notification,
+        userId: input.target.user_id,
+        completedAt: completionAt,
+        queuedAt: input.queuedAt,
+      });
+      if (!delivery)
+        return staleJobResult({ deviceId: input.target.device_id, kind: "push_notification" });
+      if (delivery.desktopHeld) notification = { ...notification, desktopHeld: true };
+      if (delivery.delaySeconds !== null) {
+        const currentTarget = yield* currentSignedJobTarget({
+          target: input.target,
+          kind: "push_notification",
+          token: input.token,
+        });
+        if (
+          !currentTarget ||
+          !shouldAlertForActivity({
+            ...delivery.state,
+            preferences: parsePreferences(currentTarget.preferences_json),
+            nowMs: now.epochMilliseconds,
+            desktopHeld: true,
+          })
+        )
+          return staleJobResult({ deviceId: input.target.device_id, kind: "push_notification" });
+        return yield* deliveryQueue.enqueuePushNotification({
+          userId: currentTarget.user_id,
+          deviceId: currentTarget.device_id,
+          token: input.token,
+          bundleId: currentTarget.bundle_id,
+          apsEnvironment: currentTarget.aps_environment,
+          notification,
+          delaySeconds: delivery.delaySeconds,
+        });
+      }
+    }
     yield* Effect.annotateCurrentSpan({
       "relay.environment_id": notification.environmentId,
       "relay.thread_id": notification.threadId,
@@ -855,6 +1081,7 @@ const make = Effect.gen(function* () {
       });
     }
     if (
+      !managedCompletion &&
       !(yield* notificationStateIsCurrent({
         userId: input.target.user_id,
         notification,
@@ -941,6 +1168,7 @@ const make = Effect.gen(function* () {
       job: signedJob,
       nowMs: now.epochMilliseconds,
     }).pipe(Effect.provideService(Mac.Mac, mac));
+    const queuedAt = DateTime.makeUnsafe(payload.createdAt).epochMilliseconds;
     yield* Effect.annotateCurrentSpan({
       "relay.mobile.device_id": payload.target.deviceId,
       "relay.delivery.kind": payload.kind,
@@ -971,6 +1199,8 @@ const make = Effect.gen(function* () {
             kind: payload.kind,
             aggregate: payload.aggregate,
             alert: payload.alert ?? null,
+            completionFallback: payload.completionFallback,
+            queuedAt,
           });
         case "live_activity_end":
           return sendLiveActivity({
@@ -985,6 +1215,8 @@ const make = Effect.gen(function* () {
             kind: payload.kind,
             aggregate: payload.aggregate,
             alert: payload.alert ?? null,
+            completionFallback: payload.completionFallback,
+            queuedAt,
           });
         case "push_notification":
           if (payload.notification === null) {
@@ -1006,6 +1238,7 @@ const make = Effect.gen(function* () {
             token: payload.target.token,
             sourceJobId: payload.jobId,
             notification: payload.notification,
+            queuedAt,
           });
       }
     }).pipe(withSpanAttributes({ "user.id": payload.target.userId }));
@@ -1044,10 +1277,36 @@ const make = Effect.gen(function* () {
     processBatch,
     sendForTarget: Effect.fnUntraced(function* (input) {
       if (!config.apns) return null;
-      const delivery = chooseDelivery(input);
-      if (!delivery) {
-        return null;
-      }
+      const completion = input.state && completionAlertForUser(input.state, input.target.user_id);
+      const pending =
+        completion && !input.replay && notificationForState({ ...input, deferred: true });
+      const deferred =
+        pending && input.target.push_token
+          ? yield* deliveryQueue.enqueuePushNotification({
+              userId: input.target.user_id,
+              deviceId: input.target.device_id,
+              token: input.target.push_token,
+              bundleId: input.target.bundle_id,
+              apsEnvironment: input.target.aps_environment,
+              notification: pending,
+              delaySeconds: completionAlertDelaySeconds(completion.deliverAfter, input.nowMs),
+            })
+          : null;
+      // Live Activity-only iPhones have no ordinary token. Use the card's alert even if the result settled out of the aggregate.
+      const fallback =
+        pending &&
+        pending.completionAt &&
+        !input.target.push_token &&
+        input.target.activity_push_token
+          ? {
+              environmentId: pending.environmentId,
+              threadId: pending.threadId,
+              completedAt: pending.completionAt,
+              ...(pending.holdWhileDesktopActive ? { holdWhileDesktopActive: true as const } : {}),
+            }
+          : null;
+      const delivery = chooseDelivery({ ...input, hasCompletionFallback: fallback !== null });
+      if (!delivery) return deferred;
       if (delivery.kind === "push_notification") {
         const result = yield* deliveryQueue.enqueuePushNotification({
           userId: input.target.user_id,
@@ -1080,6 +1339,7 @@ const make = Effect.gen(function* () {
         apsEnvironment: input.target.aps_environment,
         aggregate: delivery.aggregate,
         alert,
+        completionFallback: fallback ?? undefined,
       });
       if (delivery.kind === "live_activity_end" && notification && input.target.push_token) {
         yield* deliveryQueue.enqueuePushNotification({

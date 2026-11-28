@@ -4,6 +4,7 @@ import type {
 } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import { completionAlertForUser } from "./completionAlerts.ts";
 import {
   isExpiredAgentActivityState,
   isTerminalPhase,
@@ -31,7 +32,7 @@ export function statusForPhase(phase: RelayAgentActivityState["phase"]): string 
   }
 }
 
-function aggregateRowForState(state: RelayAgentActivityState) {
+function aggregateRowForState(state: RelayAgentActivityState, userId?: string) {
   return {
     environmentId: state.environmentId,
     threadId: state.threadId,
@@ -39,19 +40,25 @@ function aggregateRowForState(state: RelayAgentActivityState) {
     threadTitle: state.threadTitle,
     modelTitle: state.modelTitle,
     phase: state.phase,
+    ...(userId && completionAlertForUser(state, userId)
+      ? { completionAlertHandledSeparately: true as const }
+      : {}),
     status: statusForPhase(state.phase),
     updatedAt: state.updatedAt,
     deepLink: state.deepLink,
   };
 }
 
-function terminalAggregateState(state: RelayAgentActivityState): RelayAgentActivityAggregateState {
+function terminalAggregateState(
+  state: RelayAgentActivityState,
+  userId?: string,
+): RelayAgentActivityAggregateState {
   return sanitizeAgentActivityAggregateState({
     title: "T3 Code",
     subtitle: state.phase === "failed" ? "Agent work failed" : "Agent work completed",
     activeCount: 0,
     updatedAt: state.updatedAt,
-    activities: [aggregateRowForState(state)],
+    activities: [aggregateRowForState(state, userId)],
   });
 }
 
@@ -75,16 +82,18 @@ export function makeAggregateState(input: {
   readonly activeStates: ReadonlyArray<RelayAgentActivityState>;
   readonly terminalState: RelayAgentActivityState | null;
   readonly nowMs: number;
+  readonly userId?: string;
 }): RelayAgentActivityAggregateState | null {
-  const activeStates = input.activeStates.filter(
+  const visibleStates = input.activeStates.filter((state) => !state.hiddenFromActivity);
+  const activeStates = visibleStates.filter(
     (state) => !isTerminalPhase(state) && !isExpiredAgentActivityState(state, input.nowMs),
   );
   if (activeStates.length === 0) {
-    if (input.terminalState !== null) {
-      return terminalAggregateState(input.terminalState);
+    if (input.terminalState !== null && !input.terminalState.hiddenFromActivity) {
+      return terminalAggregateState(input.terminalState, input.userId);
     }
     // Alerts compare with the delivered aggregate; replays must repaint without buzzing.
-    const recentTerminal = input.activeStates
+    const recentTerminal = visibleStates
       .filter((state) => isRecentTerminalState(state, input.nowMs))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const newest = recentTerminal[0];
@@ -96,10 +105,12 @@ export function makeAggregateState(input: {
       subtitle: newest.phase === "failed" ? "Agent work failed" : "Agent work completed",
       activeCount: 0,
       updatedAt: newest.updatedAt,
-      activities: recentTerminal.slice(0, MAX_ACTIVITY_ROWS).map(aggregateRowForState),
+      activities: recentTerminal
+        .slice(0, MAX_ACTIVITY_ROWS)
+        .map((state) => aggregateRowForState(state, input.userId)),
     });
   }
-  const recentTerminalStates = input.activeStates
+  const recentTerminalStates = visibleStates
     .filter((state) => isRecentTerminalState(state, input.nowMs))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const displayedStates = [
@@ -116,7 +127,7 @@ export function makeAggregateState(input: {
     subtitle: "Agent work in progress",
     activeCount: activeStates.length,
     updatedAt,
-    activities: displayedStates.map(aggregateRowForState),
+    activities: displayedStates.map((state) => aggregateRowForState(state, input.userId)),
   });
 }
 
