@@ -50,6 +50,7 @@ function threadVisitTrackerFor(view: Window) {
     visit: threadEnvironment.visit,
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
+    reportSeenCompletions: true,
     viewingAtom: Atom.make((get) => {
       get.addFinalizer(subscribeDocumentActivity(() => get.setSelf(isViewed()), view));
       return isViewed();

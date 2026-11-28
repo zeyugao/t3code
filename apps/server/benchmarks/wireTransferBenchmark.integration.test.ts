@@ -1,3 +1,4 @@
+import { AgentAwarenessRelay } from "../src/relay/AgentAwarenessRelay.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
@@ -989,7 +990,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
                 settingsClient: connection.settingsClient,
                 directFileAttachments: connection.directFileAttachments,
               }),
-              Ws.layerServerLifecycleAndTelemetryWsRpc(connection.session.sessionId),
+              Ws.layerServerLifecycleAndTelemetryWsRpc(connection.session),
               Ws.layerOrchestrationReadWsRpc,
               Ws.layerOrchestrationDispatchWsRpc({
                 currentSession: connection.session,
@@ -2301,5 +2302,15 @@ it.live("enforces bidirectional RX+TX wire transfer benchmarks across real serve
 
     yield* Effect.log(markdown);
     assert.deepEqual(wireTransferBenchmarkViolations(report), []);
-  }).pipe(Effect.provide(NodeServices.layer)),
+  }).pipe(
+    Effect.provideService(AgentAwarenessRelay, {
+      publishThread: () => Effect.void,
+      drain: Effect.void,
+      requestCatchUp: () => Effect.void,
+      start: () => Effect.void,
+      renewDesktopCompletionPresence: () => Effect.void,
+      recordCompletionVisit: () => Effect.void,
+    }),
+    Effect.provide(NodeServices.layer),
+  ),
 );

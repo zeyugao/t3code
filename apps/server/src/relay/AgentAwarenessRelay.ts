@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts/relay";
 import {
   type SubagentRequestAwareness,
+  hasCompletedAgentAwareness,
   projectThreadAwarenessV2,
   subagentUserWait,
   turnItemCanChangeUserWait,
@@ -23,7 +24,11 @@ import {
 import { turnItemUpdateCanEndBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
-import { normalizeRelayIssuer, RELAY_ACTIVITY_PUBLISH_TYP } from "@t3tools/shared/relayJwt";
+import {
+  normalizeRelayIssuer,
+  RELAY_ACTIVITY_PUBLISH_TYP,
+  RELAY_COMPLETION_RECEIPT_TYP,
+} from "@t3tools/shared/relayJwt";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -44,8 +49,11 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import type { MobileCompletionAlertViewer } from "../auth/EnvironmentAuth.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import {
   AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
+  CLOUD_LINKED_USER_ID,
   isAgentActivityPublishingEnabledValue,
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
@@ -64,6 +72,14 @@ export class AgentAwarenessRelay extends Context.Service<
   {
     readonly publishThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly drain: Effect.Effect<void>;
+    readonly renewDesktopCompletionPresence: (
+      viewer: MobileCompletionAlertViewer,
+    ) => Effect.Effect<void>;
+    readonly recordCompletionVisit: (
+      viewer: MobileCompletionAlertViewer,
+      threadId: ThreadId,
+      visitedAt: string,
+    ) => Effect.Effect<void>;
     readonly requestCatchUp: () => Effect.Effect<void>;
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
   }
@@ -286,6 +302,7 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
   readonly environmentId: string;
   readonly threadId: ThreadId;
   readonly state: RelayAgentActivityState | null;
+  readonly completionReceipt?: RelayAgentActivityPublishProofPayload["completionReceipt"];
   readonly jti: string;
 }) {
   const now = yield* DateTime.now;
@@ -300,9 +317,13 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
     environmentId: input.environmentId as RelayAgentActivityPublishProofPayload["environmentId"],
     threadId: input.threadId,
     state: input.state,
+    ...(input.completionReceipt ? { completionReceipt: input.completionReceipt } : {}),
   } satisfies RelayAgentActivityPublishProofPayload;
   const signingKey = yield* EnvironmentSigningKey;
-  return yield* signingKey.sign({ typ: RELAY_ACTIVITY_PUBLISH_TYP, payload });
+  return yield* signingKey.sign({
+    typ: input.completionReceipt ? RELAY_COMPLETION_RECEIPT_TYP : RELAY_ACTIVITY_PUBLISH_TYP,
+    payload,
+  });
 });
 
 function describeThreadShellForAwareness(
@@ -462,6 +483,8 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
+  const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+  const httpClient = yield* HttpClient.HttpClient;
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
   const catchUpRequests = yield* Queue.dropping<void>(1);
@@ -509,6 +532,22 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       else pendingRemovals.delete(threadId);
       return savePendingRemovals;
     });
+  const completionDecisions = new Map<
+    ThreadId,
+    {
+      readonly completedAt: string;
+      readonly userId: string;
+      deliverAfter: string | null;
+      seen: boolean;
+      desktopAttendedAtVisit?: true;
+      holdWhileDesktopActive?: true;
+      publication?: "attempted" | "published";
+    }
+  >();
+  const completionVisits = new Map<
+    ThreadId,
+    { readonly userId: string; readonly visitedAt: number }
+  >();
 
   const readSecretString = (name: string) =>
     secrets
@@ -520,16 +559,17 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       );
 
   const readRelayConfig = Effect.gen(function* () {
-    const [url, issuer, environmentCredential] = yield* Effect.all(
+    const [url, issuer, environmentCredential, userId] = yield* Effect.all(
       [
         readSecretString(RELAY_URL_SECRET),
         readSecretString(RELAY_ISSUER_SECRET),
         readSecretString(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
+        readSecretString(CLOUD_LINKED_USER_ID),
       ],
       { concurrency: "unbounded" },
     );
     return url && environmentCredential
-      ? { url, issuer: issuer ?? url, environmentCredential }
+      ? { url, issuer: issuer ?? url, environmentCredential, userId }
       : null;
   });
 
@@ -544,10 +584,18 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     HttpApiClient.make(RelayApi, {
       baseUrl: relayConfig.url,
       transformClient: relayEnvironmentClient(relayConfig.environmentCredential),
-    });
+    }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
 
   let cachedRelayClient: Effect.Success<ReturnType<typeof makeRelayClient>> | undefined;
   let publishedRelayConfig: NonNullable<Effect.Success<typeof readRelayConfig>> | undefined;
+  let relaySupportsCompletionAlerts: boolean | undefined;
+  let relaySupportsDesktopCompletionPresence = false;
+  let lastDesktopPresenceRenewal: { userId: string; at: number } | undefined;
+  const isPublishedRelayConfig = (config: NonNullable<typeof publishedRelayConfig>) =>
+    publishedRelayConfig?.url === config.url &&
+    publishedRelayConfig?.issuer === config.issuer &&
+    publishedRelayConfig?.environmentCredential === config.environmentCredential &&
+    publishedRelayConfig?.userId === config.userId;
 
   // Confirm through the same worker so tombstones cannot race live updates; recovery clears the deadline.
   const publishConfirmDeadlines = new Map<ThreadId, number>();
@@ -599,6 +647,10 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   });
   const resetPublishedConnection = Effect.gen(function* () {
     publishedRelayConfig = undefined;
+    relaySupportsCompletionAlerts = undefined;
+    relaySupportsDesktopCompletionPresence = false;
+    completionDecisions.clear();
+    completionVisits.clear();
     cachedRelayClient = undefined;
     publishConfirmDeadlines.clear();
     heldCompletions.clear();
@@ -633,21 +685,69 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       });
       return;
     }
-    if (
-      publishedRelayConfig?.url !== relayConfig.url ||
-      publishedRelayConfig.issuer !== relayConfig.issuer ||
-      publishedRelayConfig.environmentCredential !== relayConfig.environmentCredential
-    ) {
+    if (!isPublishedRelayConfig(relayConfig)) {
       yield* resetPublishedConnection;
       publishedRelayConfig = relayConfig;
     }
     const environmentId = yield* serverEnvironment.getEnvironmentId;
+    const withCompletionAlert = Effect.fnUntraced(function* (
+      state: RelayAgentActivityState | null,
+      completedAt: DateTime.Utc | null | undefined,
+    ) {
+      if (state?.phase !== "completed" || !completedAt || !relayConfig.userId) return state;
+      const userId = relayConfig.userId;
+      const completion = DateTime.formatIso(completedAt);
+      let decision = completionDecisions.get(threadId);
+      if (decision?.completedAt !== completion || decision.userId !== userId) {
+        decision = {
+          completedAt: completion,
+          userId,
+          deliverAfter: null,
+          seen: false,
+        };
+        completionDecisions.set(threadId, decision);
+      }
+      if (!relaySupportsCompletionAlerts) return state;
+      if (
+        !decision.deliverAfter &&
+        !decision.publication &&
+        (relaySupportsDesktopCompletionPresence ||
+          decision.desktopAttendedAtVisit ||
+          (yield* backgroundPolicy.hasAttendedDesktopFor(userId)))
+      ) {
+        const now = yield* DateTime.now;
+        if (relaySupportsDesktopCompletionPresence) {
+          decision.holdWhileDesktopActive = true;
+          decision.deliverAfter = DateTime.formatIso(now);
+        } else {
+          decision.deliverAfter = DateTime.formatIso(DateTime.add(now, { seconds: 30 }));
+        }
+      }
+      if (!decision.deliverAfter) return state;
+      const visit = completionVisits.get(threadId);
+      if (visit?.userId === userId && visit.visitedAt === completedAt.epochMilliseconds)
+        decision.seen = true;
+      return {
+        ...state,
+        mobileCompletionAlert: {
+          userId,
+          completedAt: decision.completedAt,
+          deliverAfter: decision.deliverAfter,
+          seen: decision.seen,
+          ...(decision.holdWhileDesktopActive ? { holdWhileDesktopActive: true as const } : {}),
+        },
+      };
+    });
 
     const publishState = Effect.fn("relay.agent_activity.publish")(function* (input: {
       readonly projectId: string | null;
       readonly state: RelayAgentActivityState | null;
       readonly reason: string;
     }) {
+      const decision =
+        input.state?.phase === "completed" ? completionDecisions.get(threadId) : undefined;
+      // The relay may have queued an alert even if the response is lost.
+      if (decision && !decision.publication) decision.publication = "attempted";
       if (cachedRelayClient === undefined) {
         cachedRelayClient = yield* makeRelayClient(relayConfig);
       }
@@ -682,6 +782,9 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
         })
         .pipe(Effect.timeout("10 seconds"));
 
+      relaySupportsCompletionAlerts = response.supportsMobileCompletionAlerts === true;
+      relaySupportsDesktopCompletionPresence = response.supportsDesktopCompletionPresence === true;
+      if (decision) decision.publication = "published";
       yield* Effect.logInfo("agent activity publish completed", {
         environmentId,
         threadId,
@@ -713,20 +816,48 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       project,
       pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
     });
-    const publishIdentity = agentAwarenessPublishIdentity(
-      snapshot.state,
-      snapshot.waitRequestId,
-      threadShell?.latestRunId,
-    );
     if (
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&
       !relayMayHoldRow
     ) {
       if (Option.isNone(thread) || !terminalWorkSinceStart(thread.value, startedAt)) return;
     }
+    const completedAt = Option.isSome(thread) ? thread.value.latestRunCompletedAt : null;
+    const decision = completionDecisions.get(threadId);
+    const publishedDeferredCompletion =
+      decision?.publication === "published" &&
+      decision.deliverAfter !== null &&
+      completedAt != null &&
+      decision.completedAt === DateTime.formatIso(completedAt);
+    const settledCompletion =
+      snapshot.state === null &&
+      publishedDeferredCompletion &&
+      Option.isSome(thread) &&
+      thread.value.settledOverride === "settled"
+        ? resolveAgentAwarenessRelayPublishSnapshot({
+            environmentId,
+            thread: Option.some({ ...thread.value, settledOverride: null }),
+            project,
+            pendingSubagentRequest: null,
+          }).state
+        : null;
+    const completionState = yield* withCompletionAlert(snapshot.state, completedAt);
+    // Keep a settled result's delivery record without keeping its card on the phone.
+    const settledDelivery =
+      settledCompletion?.phase === "completed"
+        ? yield* withCompletionAlert(settledCompletion, completedAt)
+        : null;
+    const stateForPublish: RelayAgentActivityState | null = settledDelivery?.mobileCompletionAlert
+      ? { ...settledDelivery, hiddenFromActivity: true }
+      : completionState;
+    const publishIdentity = agentAwarenessPublishIdentity(
+      stateForPublish,
+      snapshot.waitRequestId,
+      threadShell?.latestRunId,
+    );
     const heartbeatDue =
       heartbeatDueByWorkingThread.get(threadId) === true &&
-      isHeartbeatPhase(snapshot.state?.phase) &&
+      isHeartbeatPhase(stateForPublish?.phase) &&
       publishedStateByThread.get(threadId) === publishIdentity;
     if (
       publishedStateByThread.get(threadId) === publishIdentity &&
@@ -749,7 +880,9 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     // Confirm tombstones over live state to avoid removing active cards.
     // Confirm completion: a run can end moments before its continuation starts, and the relay
     // alerts on every move into completed.
-    const requiresConfirmation = snapshot.state === null || snapshot.state?.phase === "completed";
+    const requiresConfirmation =
+      !(stateForPublish?.mobileCompletionAlert && publishedDeferredCompletion) &&
+      (snapshot.state === null || snapshot.state?.phase === "completed");
     if (snapshot.state === null && relayMayHoldRow) yield* setPendingRemoval(threadId, true);
     if (requiresConfirmation) {
       if (snapshot.state?.phase === "completed") heldCompletions.add(threadId);
@@ -792,7 +925,10 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
             })
           : null;
       if (unsettled?.state?.phase === "completed") {
-        const completion = unsettled.state;
+        const initial = yield* withCompletionAlert(unsettled.state, completedAt);
+        const completion: RelayAgentActivityState | null = initial?.mobileCompletionAlert
+          ? { ...initial, hiddenFromActivity: true }
+          : initial;
         yield* publishState({
           projectId: unsettled.projectId,
           state: completion,
@@ -800,14 +936,18 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
         }).pipe(withRelayClientTracing);
         heldCompletions.delete(threadId);
         publishedWaitByThread.delete(threadId);
-        publishConfirmDeadlines.set(threadId, nowMs + 5_000);
+        if (completion?.hiddenFromActivity) {
+          publishConfirmDeadlines.delete(threadId);
+        } else {
+          publishConfirmDeadlines.set(threadId, nowMs + 5_000);
+          yield* schedulePublishConfirm(threadId);
+        }
         yield* Ref.update(publishedStateByThreadRef, (publishedStates) =>
           new Map(publishedStates).set(
             threadId,
             agentAwarenessPublishIdentity(completion, null, threadShell?.latestRunId),
           ),
         );
-        yield* schedulePublishConfirm(threadId);
         return;
       }
     } else {
@@ -832,15 +972,15 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     const childAlert = childAlertByThread.get(threadId);
     const publishedWait = publishedWaitByThread.get(threadId);
     const projectedState =
-      snapshot.state !== null &&
+      stateForPublish !== null &&
       childRequestId !== undefined &&
       childAlert?.requestId === childRequestId
-        ? { ...snapshot.state, updatedAt: childAlert.updatedAt }
-        : snapshot.state !== null &&
+        ? { ...stateForPublish, updatedAt: childAlert.updatedAt }
+        : stateForPublish !== null &&
             publishedWait !== undefined &&
-            publishedWait.identity === waitIdentity(snapshot.state, snapshot.waitRequestId)
-          ? { ...snapshot.state, updatedAt: publishedWait.updatedAt }
-          : snapshot.state;
+            publishedWait.identity === waitIdentity(stateForPublish, snapshot.waitRequestId)
+          ? { ...stateForPublish, updatedAt: publishedWait.updatedAt }
+          : stateForPublish;
     // A fresh time makes the relay push again, which renews the activity's stale date.
     const state =
       heartbeatDue && projectedState !== null
@@ -851,6 +991,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       state,
       reason: snapshot.reason,
     }).pipe(withRelayClientTracing);
+    if (state?.phase !== "completed") completionDecisions.delete(threadId);
     if (state !== null && childRequestId !== undefined) {
       childAlertByThread.set(threadId, { requestId: childRequestId, updatedAt: state.updatedAt });
     }
@@ -1195,6 +1336,119 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   );
 
   return AgentAwarenessRelay.of({
+    renewDesktopCompletionPresence: Effect.fn("AgentAwarenessRelay.renewDesktopCompletionPresence")(
+      function* (viewer) {
+        const relayConfig = yield* readRelayConfig;
+        if (
+          !relayConfig?.userId ||
+          (viewer.kind === "connect" && viewer.userId !== relayConfig.userId)
+        )
+          return;
+        const now = yield* DateTime.now;
+        if (
+          lastDesktopPresenceRenewal?.userId === relayConfig.userId &&
+          now.epochMilliseconds - lastDesktopPresenceRenewal.at < 10_000
+        )
+          return;
+        lastDesktopPresenceRenewal = { userId: relayConfig.userId, at: now.epochMilliseconds };
+        const environmentId = yield* serverEnvironment.getEnvironmentId;
+        const relayClient = yield* makeRelayClient(relayConfig);
+        yield* relayClient.server.renewDesktopCompletionPresence({
+          params: { environmentId },
+          payload: { userId: relayConfig.userId },
+        });
+      },
+      Effect.timeout("5 seconds"),
+      withRelayClientTracing,
+      Effect.catchCause((cause) =>
+        Effect.logDebug("desktop completion presence renewal failed", { cause }),
+      ),
+      Effect.asVoid,
+      (effect) => effect.pipe(Effect.forkIn(scope), Effect.asVoid),
+    ),
+    recordCompletionVisit: Effect.fn("AgentAwarenessRelay.recordCompletionVisit")(function* (
+      viewer,
+      threadId,
+      visitedAt,
+    ) {
+      if (relaySupportsCompletionAlerts === false) return;
+      const relayConfig =
+        publishedRelayConfig ?? (yield* readRelayConfig.pipe(Effect.orElseSucceed(() => null)));
+      const userId = relayConfig?.userId;
+      if (!relayConfig || !userId || (viewer.kind === "connect" && viewer.userId !== userId))
+        return;
+      const watermark = Option.getOrNull(DateTime.make(visitedAt));
+      const now = yield* DateTime.now;
+      if (!watermark || watermark.epochMilliseconds > now.epochMilliseconds) return;
+      const decision = completionDecisions.get(threadId);
+      const matchesDecision =
+        decision?.userId === userId && decision.completedAt === DateTime.formatIso(watermark);
+      if (matchesDecision && (decision.seen || (!decision.deliverAfter && decision.publication)))
+        return;
+      const previous = completionVisits.get(threadId);
+      if (previous?.userId === userId && previous.visitedAt >= watermark.epochMilliseconds) return;
+      if (!matchesDecision) {
+        // Relay jobs survive an environment restart, even if this process never published the completion.
+        const shell = yield* readAwarenessThread(threadId).pipe(Effect.orElseSucceed(() => null));
+        if (
+          !shell ||
+          shell.latestRunCompletedAt?.epochMilliseconds !== watermark.epochMilliseconds ||
+          now.epochMilliseconds - shell.updatedAt.epochMilliseconds > 120_000 ||
+          !isListedThreadLineage(shell.lineage) ||
+          !hasCompletedAgentAwareness(shell)
+        )
+          return;
+      }
+      completionVisits.delete(threadId);
+      completionVisits.set(threadId, { userId, visitedAt: watermark.epochMilliseconds });
+      if (completionVisits.size > 1_024) {
+        const oldest = completionVisits.keys().next().value;
+        if (oldest !== undefined) completionVisits.delete(oldest);
+      }
+      if (matchesDecision) {
+        decision.seen = true;
+        if (!decision.deliverAfter) {
+          // The desktop can lose focus between this read and confirmation.
+          if (yield* backgroundPolicy.hasAttendedDesktopFor(userId)) {
+            decision.desktopAttendedAtVisit = true;
+          }
+          return;
+        }
+      }
+      // Do not wait behind card publishes: unrelated timeouts can outlast the alert delay.
+      const completionReceipt = { userId, completedAt: watermark };
+      const sendReceipt = Effect.gen(function* () {
+        if (publishedRelayConfig && !isPublishedRelayConfig(relayConfig)) return;
+        const environmentId = yield* serverEnvironment.getEnvironmentId;
+        const relayClient = cachedRelayClient ?? (yield* makeRelayClient(relayConfig));
+        const proof = yield* makePublishProof({
+          relayIssuer: relayConfig.issuer,
+          environmentId,
+          threadId,
+          state: null,
+          completionReceipt,
+          jti: yield* random.uuidV4(),
+        }).pipe(Effect.provideService(EnvironmentSigningKey, signingKey));
+        yield* relayClient.server.publishAgentActivity({
+          params: { environmentId, threadId },
+          payload: { state: null, completionReceipt, proof },
+        });
+      });
+      yield* sendReceipt.pipe(
+        Effect.timeout("2 seconds"),
+        Effect.retry({ times: 1 }),
+        withRelayClientTracing,
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.logWarning("completion receipt delivery failed", { threadId, cause }).pipe(
+                Effect.andThen(enqueueThreadPublish(threadId)),
+              ),
+        ),
+        Effect.interruptible,
+        Effect.forkIn(scope, { startImmediately: true }),
+      );
+    }, Effect.uninterruptible),
     publishThread,
     drain: catchUpIdle.await.pipe(Effect.andThen(worker.drain)),
     requestCatchUp: Effect.fn("AgentAwarenessRelay.requestCatchUp")(function () {

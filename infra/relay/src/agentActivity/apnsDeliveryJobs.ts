@@ -37,6 +37,9 @@ export const ApnsNotificationPayload = Schema.Struct({
   deepLink: Schema.String,
   phase: Schema.optional(RelayAgentAwarenessPhase),
   updatedAt: Schema.optional(Schema.String),
+  completionAt: Schema.optionalKey(Schema.String),
+  holdWhileDesktopActive: Schema.optionalKey(Schema.Literal(true)),
+  desktopHeld: Schema.optionalKey(Schema.Literal(true)),
 });
 export type ApnsNotificationPayload = typeof ApnsNotificationPayload.Type;
 
@@ -45,6 +48,15 @@ export const ApnsLiveActivityAlert = Schema.Struct({
   body: Schema.String,
 });
 export type ApnsLiveActivityAlert = typeof ApnsLiveActivityAlert.Type;
+
+const ApnsCompletionIdentity = Schema.Struct({
+  environmentId: Schema.String,
+  threadId: Schema.String,
+  completedAt: Schema.String,
+  holdWhileDesktopActive: Schema.optionalKey(Schema.Literal(true)),
+  desktopHeld: Schema.optionalKey(Schema.Literal(true)),
+});
+export type ApnsCompletionIdentity = typeof ApnsCompletionIdentity.Type;
 
 export const ApnsDeliveryJobPayload = Schema.Struct({
   version: Schema.Literal(1),
@@ -60,6 +72,12 @@ export const ApnsDeliveryJobPayload = Schema.Struct({
   aggregate: Schema.NullOr(RelayAgentActivityAggregateState),
   notification: Schema.NullOr(ApnsNotificationPayload),
   alert: Schema.optional(Schema.NullOr(ApnsLiveActivityAlert)),
+  completionFallback: Schema.optionalKey(
+    Schema.Struct({
+      ...ApnsCompletionIdentity.fields,
+      alertId: Schema.String,
+    }),
+  ),
   createdAt: Schema.String,
   expiresAt: Schema.String,
 });
@@ -235,6 +253,7 @@ export function makeApnsDeliveryJobPayload(input: {
   readonly aggregate: ApnsDeliveryJobPayload["aggregate"];
   readonly notification?: ApnsNotificationPayload | null;
   readonly alert?: ApnsLiveActivityAlert | null | undefined;
+  readonly completionFallback?: ApnsDeliveryJobPayload["completionFallback"];
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly jobId: string;
@@ -254,6 +273,7 @@ export function makeApnsDeliveryJobPayload(input: {
     notification: input.notification ?? null,
     // Omit absent fields to preserve signatures from older relay builds.
     ...(input.alert ? { alert: input.alert } : {}),
+    ...(input.completionFallback ? { completionFallback: input.completionFallback } : {}),
     createdAt: input.createdAt,
     expiresAt: input.expiresAt,
   };

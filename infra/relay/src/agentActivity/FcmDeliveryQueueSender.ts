@@ -8,7 +8,8 @@ export class FcmDeliveryQueueSender extends Context.Service<
   FcmDeliveryQueueSender,
   {
     readonly send: (
-      body: FcmDeliveries.FcmDeliveryJob,
+      body: FcmDeliveries.FcmDeliveryMessage,
+      delaySeconds?: number,
     ) => Effect.Effect<void, Cloudflare.Queues.SendError>;
   }
 >()("t3code-relay/agentActivity/FcmDeliveryQueueSender") {}

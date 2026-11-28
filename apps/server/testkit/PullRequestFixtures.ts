@@ -176,6 +176,7 @@ export function backgroundPolicyTestLayer(
 ): Layer.Layer<BackgroundPolicy.BackgroundPolicy> {
   return Layer.succeed(BackgroundPolicy.BackgroundPolicy, {
     reportClientActivity: () => Effect.void,
+    hasAttendedDesktopFor: () => Effect.succeed(false),
     removeRpcClient: () => Effect.void,
     snapshot: Effect.die(new Error("Unexpected call to BackgroundPolicy.snapshot")),
     shouldRunScopeWork: () => Effect.succeed(true),

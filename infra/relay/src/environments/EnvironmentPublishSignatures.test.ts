@@ -7,7 +7,7 @@ import type {
   RelayAgentActivityPublishRequest,
   RelayAgentActivityState,
 } from "@t3tools/contracts/relay";
-import { RELAY_ACTIVITY_PUBLISH_TYP } from "@t3tools/shared/relayJwt";
+import { RELAY_ACTIVITY_PUBLISH_TYP, RELAY_COMPLETION_RECEIPT_TYP } from "@t3tools/shared/relayJwt";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
@@ -58,18 +58,20 @@ const isEnvironmentPublishSignatureInvalid = Schema.is(
   EnvironmentPublishSignatures.EnvironmentPublishSignatureInvalid,
 );
 
-function signTestJwt(payload: object, privateKey: string): string {
-  const header = Buffer.from(
-    JSON.stringify({ alg: "EdDSA", typ: RELAY_ACTIVITY_PUBLISH_TYP }),
-  ).toString("base64url");
+function signTestJwt(
+  payload: object,
+  privateKey: string,
+  typ = RELAY_ACTIVITY_PUBLISH_TYP,
+): string {
+  const header = Buffer.from(JSON.stringify({ alg: "EdDSA", typ })).toString("base64url");
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signingInput = `${header}.${encodedPayload}`;
   return `${signingInput}.${NodeCrypto.sign(null, Buffer.from(signingInput), privateKey).toString("base64url")}`;
 }
 
-const freshRequest = Effect.gen(function* () {
+const freshPayload = Effect.gen(function* () {
   const now = yield* DateTime.now;
-  const payload = {
+  return {
     iss: "t3-env:env",
     aud: "https://relay.example.test",
     sub: "env",
@@ -80,9 +82,12 @@ const freshRequest = Effect.gen(function* () {
     threadId: state.threadId,
     state,
   } satisfies RelayAgentActivityPublishProofPayload;
+});
+
+const freshRequest = Effect.gen(function* () {
   return {
     state,
-    proof: signTestJwt(payload, keyPair.privateKey),
+    proof: signTestJwt(yield* freshPayload, keyPair.privateKey),
   } satisfies RelayAgentActivityPublishRequest;
 });
 
@@ -161,6 +166,42 @@ describe("EnvironmentPublishSignatures", () => {
             stage: "validate_claims",
           });
         }
+      }
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect("binds the account and exact completion time without authorizing a tombstone", () =>
+    Effect.gen(function* () {
+      const signatures = yield* EnvironmentPublishSignatures.EnvironmentPublishSignatures;
+      const principal = {
+        environmentId: state.environmentId,
+        threadId: state.threadId,
+        environmentPublicKey: keyPair.publicKey,
+      };
+      const completionReceipt = { userId: "account-1", completedAt: yield* DateTime.now };
+      const proof = signTestJwt(
+        { ...(yield* freshPayload), state: null, completionReceipt },
+        keyPair.privateKey,
+        RELAY_COMPLETION_RECEIPT_TYP,
+      );
+      yield* signatures.verify({
+        ...principal,
+        request: { state: null, completionReceipt, proof },
+      });
+      for (const request of [
+        { state: null, completionReceipt: { ...completionReceipt, userId: "other" }, proof },
+        {
+          state: null,
+          completionReceipt: {
+            ...completionReceipt,
+            completedAt: DateTime.add(completionReceipt.completedAt, { seconds: 1 }),
+          },
+          proof,
+        },
+        { state: null, proof },
+      ]) {
+        const result = yield* Effect.result(signatures.verify({ ...principal, request }));
+        expect(Result.isFailure(result)).toBe(true);
       }
     }).pipe(Effect.provide(layer())),
   );

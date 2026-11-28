@@ -255,7 +255,7 @@ const make = Effect.gen(function* () {
               });
             yield* db
               .update(relayEnvironmentLinks)
-              .set({ revokedAt: now, updatedAt: now })
+              .set({ revokedAt: now, updatedAt: now, desktopCompletionActiveUntil: null })
               .where(
                 and(
                   eq(relayEnvironmentLinks.environmentId, environmentId),
@@ -528,6 +528,7 @@ const make = Effect.gen(function* () {
         .set({
           revokedAt,
           updatedAt: revokedAt,
+          desktopCompletionActiveUntil: null,
         })
         .where(
           and(

@@ -329,6 +329,7 @@ function layerBackgroundPolicy(shouldRunScopeWork: (scope: BackgroundScope) => b
     BackgroundPolicy.BackgroundPolicy,
     BackgroundPolicy.BackgroundPolicy.of({
       reportClientActivity: () => Effect.void,
+      hasAttendedDesktopFor: () => Effect.succeed(false),
       removeRpcClient: () => Effect.void,
       snapshot: Effect.succeed({
         hostPower: {

@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "6758750b-ed13-435e-bde5-36bc991a322d",
+  "prevIds": ["d117cb37-ee1a-4377-a128-69143c9e9d7b"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_environment_links",
+        "desktop_completion_active_until"
+      ],
+      "writes": [
+        "s|col|public.relay_environment_links.desktop_completion_active_until",
+        "n|col|public.relay_environment_links.desktop_completion_active_until",
+        "e|col|public.relay_environment_links.desktop_completion_active_until"
+      ],
+      "reads": ["n|tbl|public.relay_environment_links", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_environment_links",
+        "name": "desktop_completion_active_until",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

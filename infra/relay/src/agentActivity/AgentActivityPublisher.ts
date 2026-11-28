@@ -90,6 +90,7 @@ const make = Effect.gen(function* () {
       targets.some((target) => target.platform !== "android" && target.activity_push_token)
         ? makeAggregateState({
             activeStates: yield* rows.listForUser({ userId: input.deliveryUser.userId }),
+            userId: input.deliveryUser.userId,
             terminalState: input.state && isTerminalPhase(input.state) ? input.state : null,
             nowMs: input.nowMs,
           })
@@ -136,6 +137,7 @@ const make = Effect.gen(function* () {
       const now = yield* DateTime.now;
       const aggregate = makeAggregateState({
         activeStates,
+        userId: input.userId,
         terminalState: null,
         nowMs: now.epochMilliseconds,
       });
@@ -162,6 +164,7 @@ const make = Effect.gen(function* () {
             const activeStates = yield* rows.listForUser({ userId });
             const aggregate = makeAggregateState({
               activeStates,
+              userId,
               terminalState: null,
               nowMs: now.epochMilliseconds,
             });
@@ -238,6 +241,8 @@ const make = Effect.gen(function* () {
       const deliveries = deliveriesByUser.flat();
       return {
         ok: true,
+        supportsMobileCompletionAlerts: true,
+        supportsDesktopCompletionPresence: true,
         deliveries: deliveries.filter(
           (delivery): delivery is RelayDeliveryResult => delivery !== null,
         ),
