@@ -1,3 +1,8 @@
+import {
+  deriveThreadPendingBackgroundTasks,
+  findThreadWorkCommand,
+  threadTurnBlocksBackgroundStop,
+} from "@t3tools/client-runtime/state/thread-execution";
 import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
 import {
@@ -16,7 +21,6 @@ import {
   snapshotComposerSend,
   withMessageContext,
   deriveAvailableRevertTurnCounts,
-  deriveThreadPendingBackgroundTasks,
   resolveProactiveTurnDiffAction,
 } from "./ChatView.logic";
 import {
@@ -1315,6 +1319,31 @@ describe("deriveTimelineWorking", () => {
   );
 });
 
+describe("threadTurnBlocksBackgroundStop", () => {
+  it.each([
+    ["queued", false, false, false, true],
+    ["starting", false, false, false, true],
+    ["running", false, false, false, true],
+    ["waiting", true, true, true, false],
+    ["idle", true, false, false, true],
+    ["idle", false, true, false, true],
+    ["idle", false, false, true, true],
+    ["idle", false, false, false, false],
+  ] as const)(
+    "handles runtime %s with dispatch=%s compaction=%s and runless work=%s",
+    (status, isDispatching, isCompacting, runlessWorkActive, expected) => {
+      expect(
+        threadTurnBlocksBackgroundStop({
+          runtime: { ...readySession, status },
+          isDispatching,
+          isCompacting,
+          runlessWorkActive,
+        }),
+      ).toBe(expected);
+    },
+  );
+});
+
 describe("planComposerTurn", () => {
   const base = {
     messageText: "hello",
@@ -1622,6 +1651,42 @@ describe("deriveThreadPendingBackgroundTasks", () => {
         }),
       ),
     ).toEqual([{ taskId: "b1htjkjev", kind: "monitor" }]);
+  });
+
+  it("uses stamped command IDs to distinguish current and earlier work", () => {
+    const current = {
+      ...item(2, "command_execution", "current-native", "echo current"),
+      threadId: base.thread.id,
+    };
+    const prior = {
+      ...item(1, "command_execution", "prior-native", "echo prior"),
+      threadId: current.threadId,
+    };
+    const currentRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-current",
+      itemId: current.id,
+    };
+    const priorRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-prior",
+      nativeItemId: "prior-native",
+    };
+    const thread = projection({
+      runs: [run(1, "completed"), run(2, "running")],
+      turnItems: [current, prior],
+      providerThreads: [
+        {
+          id: base.thread.activeProviderThreadId,
+          pendingBackgroundTasks: [currentRosterTask, priorRosterTask],
+        },
+      ],
+    });
+    const background = deriveThreadPendingBackgroundTasks(thread);
+    expect(background).toEqual([priorRosterTask]);
+    expect(findThreadWorkCommand(priorRosterTask, thread.turnItems)).toMatchObject({
+      id: prior.id,
+    });
   });
 
   it("keeps the provider roster while a follow-up run only waits in the queue", () => {
