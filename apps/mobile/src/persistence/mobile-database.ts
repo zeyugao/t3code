@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { SQLiteDatabase } from "expo-sqlite";
 
 const DATABASE_NAME = "t3code-client.db";
-const DATABASE_SCHEMA_VERSION = 2;
+const DATABASE_SCHEMA_VERSION = 3;
 
 export const ClientCacheKind = Schema.Literals([
   "shell",
@@ -56,6 +56,9 @@ const MobileDatabaseOperation = Schema.Literals([
   "inspect-caches",
   "load-preferences",
   "save-preferences",
+  "load-file-viewer",
+  "save-file-viewer",
+  "clear-file-viewer",
 ]);
 
 export class MobileDatabaseError extends Schema.TaggedError<MobileDatabaseError>()(
@@ -109,6 +112,15 @@ export class MobileDatabase extends Context.Service<
       ReadonlyArray<ClientCacheSummaryRow>,
       MobileDatabaseError
     >;
+    readonly loadFileViewerEntries: Effect.Effect<ReadonlyArray<string>, MobileDatabaseError>;
+    readonly saveFileViewerEntry: (
+      environmentId: string,
+      key: string,
+      payload: string | null,
+    ) => Effect.Effect<void, MobileDatabaseError>;
+    readonly clearFileViewerEnvironment: (
+      environmentId: string,
+    ) => Effect.Effect<void, MobileDatabaseError>;
     readonly loadPreferencesJson: Effect.Effect<
       Option.Option<StoredPreferencesJson>,
       MobileDatabaseError
@@ -171,6 +183,14 @@ const makeLazy = Effect.gen(function* () {
 
                 CREATE INDEX IF NOT EXISTS client_cache_environment_updated
                   ON client_cache (environment_id, updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS file_viewer_state (
+                environment_id TEXT NOT NULL,
+                entry_key TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                PRIMARY KEY (environment_id, entry_key)
+              ) WITHOUT ROWID;
 
                 CREATE TABLE IF NOT EXISTS client_preferences (
                   singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
@@ -339,6 +359,42 @@ const makeLazy = Effect.gen(function* () {
             payloadBytes: row.payloadBytes,
           })),
         ),
+      ),
+      loadFileViewerEntries: withDatabase("load-file-viewer", async (database) =>
+        (
+          await database.getAllAsync<{ payload: string }>(
+            "SELECT payload FROM file_viewer_state ORDER BY sequence",
+          )
+        ).map((row) => row.payload),
+      ),
+      saveFileViewerEntry: Effect.fn("MobileDatabase.saveFileViewerEntry")(
+        (environmentId, key, payload) =>
+          withDatabase("save-file-viewer", (database) =>
+            payload === null
+              ? database.runAsync(
+                  "DELETE FROM file_viewer_state WHERE environment_id = ? AND entry_key = ?",
+                  environmentId,
+                  key,
+                )
+              : database.runAsync(
+                  `INSERT INTO file_viewer_state (environment_id, entry_key, payload, sequence)
+             VALUES (?, ?, ?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM file_viewer_state))
+             ON CONFLICT (environment_id, entry_key) DO UPDATE SET
+               payload = excluded.payload, sequence = excluded.sequence`,
+                  environmentId,
+                  key,
+                  payload,
+                ),
+          ).pipe(Effect.asVoid),
+      ),
+      clearFileViewerEnvironment: Effect.fn("MobileDatabase.clearFileViewerEnvironment")(
+        (environmentId) =>
+          withDatabase("clear-file-viewer", (database) =>
+            database.runAsync(
+              "DELETE FROM file_viewer_state WHERE environment_id = ?",
+              environmentId,
+            ),
+          ).pipe(Effect.asVoid),
       ),
       loadPreferencesJson: withDatabase("load-preferences", (database) =>
         database.getFirstAsync<StoredPreferencesJson>(

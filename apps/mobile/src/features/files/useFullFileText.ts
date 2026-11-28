@@ -38,29 +38,39 @@ const fullFileTextAtom = Atom.family((key: string) => {
 const noFullFileTextAtom = Atom.make(AsyncResult.success(null));
 
 /**
- * Downloads a thread file's full text past the 1 MB RPC preview; null while loading, after a
- * failure, or when disabled. A new `revision` downloads it again.
+ * Downloads a file's full text past the 1 MB RPC preview. A new `revision` downloads it again.
  */
 export function useFullFileText(input: {
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId | null;
   readonly absolutePath: string | null;
+  readonly cwd: string | null;
+  readonly relativePath: string | null;
   readonly revision: string;
-}): string | null {
-  const { threadId, absolutePath } = input;
+}) {
+  const { threadId, absolutePath, cwd, relativePath } = input;
   // Workspace-file URLs serve only previewable types; an attachment download serves any file.
   const resource = useMemo<AssetResource | null>(
     () =>
-      threadId === null || absolutePath === null
+      absolutePath === null
         ? null
-        : { _tag: "media-file", threadId, path: absolutePath, disposition: "attachment" },
-    [threadId, absolutePath],
+        : threadId !== null
+          ? { _tag: "media-file", threadId, path: absolutePath, disposition: "attachment" }
+          : cwd !== null && relativePath !== null
+            ? { _tag: "draft-workspace-file", cwd, path: relativePath, disposition: "attachment" }
+            : null,
+    [threadId, absolutePath, cwd, relativePath],
   );
   const assetUrl = useAssetUrlState(input.environmentId, resource, input.revision);
   const uri = resource !== null && assetUrl._tag === "Success" ? assetUrl.url : null;
   const result = useAtomValue(
     uri === null ? noFullFileTextAtom : fullFileTextAtom(JSON.stringify([uri, input.revision])),
   );
-  // The caller keeps showing the 1 MB preview and its partial-file notice.
-  return AsyncResult.isSuccess(result) ? result.value : null;
+  return {
+    text: AsyncResult.isSuccess(result) ? result.value : null,
+    pending:
+      resource !== null &&
+      (assetUrl._tag === "Loading" ||
+        (uri !== null && (AsyncResult.isInitial(result) || result.waiting))),
+  };
 }

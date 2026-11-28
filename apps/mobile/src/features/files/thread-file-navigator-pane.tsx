@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { use } from "react";
 import { SheetPane } from "../../components/ui/SheetPane";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -13,20 +13,23 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { useActiveFilePath } from "./file-viewer-store";
+import type { ViewerScope } from "./file-viewer-state";
 
 export function ThreadFileNavigatorPane(props: {
   readonly cwd: string;
   readonly environmentId: EnvironmentId;
   readonly projectName: string;
-  readonly selectedPath: string | null;
+  readonly selectedPath?: string | null;
+  readonly viewerScope?: ViewerScope;
   readonly onSelectFile: (path: string) => void;
 }) {
   const gt = useGT();
   const workspaceKey = JSON.stringify([props.environmentId, props.cwd]);
-  // The pane stays mounted across thread switches; a query only filters the workspace it was typed in.
-  const [search, setSearch] = useState({ workspaceKey, query: "" });
-  const searchQuery = search.workspaceKey === workspaceKey ? search.query : "";
-  const setSearchQuery = (query: string) => setSearch({ workspaceKey, query });
+  const closeInspectorSheet = use(InspectorSheetContext);
+  const activePath = useActiveFilePath(props.viewerScope ?? null);
+  const selectedPath = props.selectedPath === undefined ? activePath : props.selectedPath;
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
@@ -45,9 +48,12 @@ export function ThreadFileNavigatorPane(props: {
   const { canReadFiles } = fileAccess;
   const entriesQuery = useFileTreeEntries({
     environmentId: props.environmentId,
-    cwd: canReadFiles ? props.cwd : null,
-    searchQuery,
+    cwd: props.cwd,
+    enabled: canReadFiles,
+    selectedPath,
+    selectionScope: props.viewerScope,
   });
+  const { searchQuery, setSearchQuery } = entriesQuery;
   const handlePreviewFile = (relativePath: string) => {
     preloadWorkspaceFileContents({
       cwd: props.cwd,
@@ -60,6 +66,9 @@ export function ThreadFileNavigatorPane(props: {
     <FileTreeBrowser
       key={workspaceKey}
       revealSelection={entriesQuery.revealSelection}
+      ready={entriesQuery.ready || !canReadFiles}
+      anchor={canReadFiles ? entriesQuery.anchor : null}
+      onAnchorChange={entriesQuery.onAnchorChange}
       expandedPaths={entriesQuery.expandedPaths}
       setExpandedPaths={entriesQuery.setExpandedPaths}
       entries={entriesQuery.entries}
@@ -77,12 +86,13 @@ export function ThreadFileNavigatorPane(props: {
       searchQuery={searchQuery}
       searchResultPaths={entriesQuery.searchResultPaths}
       searchTruncated={entriesQuery.searchTruncated}
-      selectedPath={props.selectedPath ?? entriesQuery.selectedPath}
+      selectedPath={selectedPath}
+      selectionViewerKey={props.viewerScope?.key}
       onPreviewFile={handlePreviewFile}
       onRefresh={entriesQuery.refresh}
       onSelectFile={(path) => {
-        entriesQuery.selectPath(path);
-        props.onSelectFile(path);
+        if (closeInspectorSheet) closeInspectorSheet(() => props.onSelectFile(path));
+        else props.onSelectFile(path);
       }}
     />
   );
