@@ -116,8 +116,6 @@ import {
 import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
 import { fileRoutePathSegments } from "../files/filePath";
 import { fileTabScope } from "../files/file-viewer-state";
-import { fileViewerStore, hydrateFileViewer } from "../files/file-viewer-store";
-import { hydrateForFocusedThread } from "../files/file-viewer-navigation";
 import type { InspectorContent } from "../layout/inspector-panes";
 import {
   threadDetailErrorIsCurrent,
@@ -608,18 +606,8 @@ function ThreadRouteContent(
     setChosenInspectorMode("git");
     showInspector();
   };
-  const handleOpenFilesInspector = async () => {
+  const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
-    if (props.renderInspector === undefined) {
-      if (!(await hydrateForFocusedThread(hydrateFileViewer, navigation))) return;
-      const activePath = fileViewerStore.tabs(
-        fileTabScope(selectedThread.environmentId, selectedThreadCwd, selectedThread.id),
-      ).activePath;
-      if (activePath !== null) {
-        handleSelectInspectorFile(activePath);
-        return;
-      }
-    }
     navigation.setParams({ inspector: undefined });
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
     showInspector();

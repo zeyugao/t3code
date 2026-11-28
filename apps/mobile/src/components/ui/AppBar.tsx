@@ -95,11 +95,15 @@ export function AppBar(props: AppBarProps) {
   const { search, menus } = props;
   const menu = menus?.[0];
   const searchBarRef = useRef<SearchBarCommands>(null);
-  const nativeSearchText = useRef(search?.value ?? "");
+  const nativeSearchText = useRef(search?.value);
   const searchValue = search?.value;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native search bar keeps its own text; a value the caller changes (a reset) has to be pushed into it
   useLayoutEffect(() => {
-    if (searchValue === undefined || searchValue === nativeSearchText.current) return;
+    if (searchValue === undefined) {
+      nativeSearchText.current = undefined;
+      return;
+    }
+    if (searchValue === nativeSearchText.current) return;
     nativeSearchText.current = searchValue;
     searchBarRef.current?.setText(searchValue);
   }, [searchValue]);
@@ -108,7 +112,7 @@ export function AppBar(props: AppBarProps) {
     search?.onChangeText(text);
   };
   const compactSearch =
-    search !== undefined &&
+    search != null &&
     (search.compactToolbar ?? !layout.usesSplitView) &&
     usesNativeMailSearchToolbar;
   const trailingMenus = compactSearch ? (menus?.slice(1) ?? []) : (menus ?? []);
@@ -117,6 +121,7 @@ export function AppBar(props: AppBarProps) {
   const groupTrailing =
     usesNativeWorkspaceColumns &&
     isDuoDevice(deviceType) &&
+    !props.keepTrailingItemsVisible &&
     props.onClose === undefined &&
     (props.actions?.length ?? 0) + trailingMenus.length > 1;
   const actions = groupTrailing ? [] : (props.actions ?? []);
@@ -149,7 +154,7 @@ export function AppBar(props: AppBarProps) {
   // Where the mail toolbar isn't used, the Duo keeps search at the bottom of the pane like its
   // workspace lists; elsewhere inline search is a button in the bar.
   const duoBottomSearch =
-    search !== undefined &&
+    search != null &&
     !compactSearch &&
     NATIVE_MAIL_SEARCH_TOOLBAR_SUPPORTED &&
     isDuoDevice(deviceType);
@@ -215,7 +220,12 @@ export function AppBar(props: AppBarProps) {
                       onCancelButtonPress: () => reportSearchText(""),
                     },
               }
-            : undefined),
+            : search === null
+              ? {
+                  headerSearchBarOptions: undefined,
+                  unstable_headerToolbarItems: () => [],
+                }
+              : undefined),
         }}
       />
       {props.onClose ? (
@@ -283,6 +293,14 @@ export function AppBar(props: AppBarProps) {
             ),
           )}
           {visibleMenus.map(createNativeHeaderMenu)}
+          {closeInspector ? (
+            <ScreenHeaderButton
+              accessibilityLabel={gt("Close inspector")}
+              icon="xmark"
+              onPress={closeInspector}
+              separateBackground
+            />
+          ) : null}
           {props.trailing}
           {props.confirm?.loading ? (
             <Toolbar.Custom>
@@ -304,14 +322,6 @@ export function AppBar(props: AppBarProps) {
               accessibilityLabel={props.confirm.label}
               disabled={props.confirm.disabled}
               onPress={props.confirm.onPress}
-            />
-          ) : null}
-          {closeInspector ? (
-            <ScreenHeaderButton
-              accessibilityLabel={gt("Close inspector")}
-              icon="xmark"
-              onPress={closeInspector}
-              separateBackground
             />
           ) : null}
         </Toolbar>
