@@ -124,7 +124,10 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
-import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { fileRoutePathSegments } from "../files/filePath";
+import { fileTabScope } from "../files/file-viewer-state";
+import { fileViewerStore, hydrateFileViewer } from "../files/file-viewer-store";
+import { hydrateForFocusedThread } from "../files/file-viewer-navigation";
 import type { InspectorContent } from "../layout/inspector-panes";
 import {
   threadDetailErrorIsCurrent,
@@ -854,9 +857,17 @@ function ThreadRouteContent(
     setChosenInspectorMode("git");
     showInspector();
   };
-  const handleOpenFilesInspector = () => {
-    if (selectedThread === null || selectedThreadCwd === null) {
-      return;
+  const handleOpenFilesInspector = async () => {
+    if (selectedThread === null || selectedThreadCwd === null) return;
+    if (props.renderInspector === undefined) {
+      if (!(await hydrateForFocusedThread(hydrateFileViewer, navigation))) return;
+      const activePath = fileViewerStore.tabs(
+        fileTabScope(selectedThread.environmentId, selectedThreadCwd, selectedThread.id),
+      ).activePath;
+      if (activePath !== null) {
+        handleSelectInspectorFile(activePath);
+        return;
+      }
     }
     navigation.setParams({ inspector: undefined });
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
@@ -869,7 +880,7 @@ function ThreadRouteContent(
     const params = {
       environmentId: String(selectedThread.environmentId),
       threadId: String(selectedThread.id),
-      path: path.split("/").filter((segment) => segment.length > 0),
+      path: fileRoutePathSegments(path),
     };
     navigation.navigate("ThreadFile", params);
   };
@@ -887,6 +898,11 @@ function ThreadRouteContent(
             cwd={selectedThreadCwd}
             environmentId={selectedThread.environmentId}
             projectName={selectedThreadProject?.title ?? gt`Files`}
+            viewerScope={fileTabScope(
+              selectedThread.environmentId,
+              selectedThreadCwd,
+              selectedThread.id,
+            )}
             selectedPath={null}
             onSelectFile={(path) =>
               closeInspectorSheet

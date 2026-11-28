@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import { StyleSheet, View, type NativeSyntheticEvent, type ViewProps } from "react-native";
-import { requireNativeView } from "expo";
+import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { msg, useMessages } from "gt-react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -22,7 +22,15 @@ const NATIVE_REVIEW_DIFF_PAYLOAD_RETRY_FRAMES = 60;
 
 interface ExpoGlobalWithViewConfig {
   readonly expo?: {
-    getViewConfig?: (moduleName: string, viewName?: string) => unknown;
+    getViewConfig?: (
+      moduleName: string,
+      viewName?: string,
+    ) => {
+      readonly validAttributes?: Readonly<Record<string, unknown>>;
+      readonly directEventTypes?: Readonly<
+        Record<string, { readonly registrationName?: string }>
+      > | null;
+    } | null;
   };
 }
 
@@ -123,6 +131,15 @@ export interface NativeReviewDiffStyle {
   readonly fileHeaderStatusFontWeight?: string;
 }
 
+export interface NativeViewportAnchor {
+  readonly rowIndex: number;
+  readonly offset: number;
+}
+
+export interface NativeViewportSample extends NativeViewportAnchor {
+  readonly sequence: number;
+}
+
 export interface NativeReviewDiffViewProps extends ViewProps {
   readonly contentInsetTop?: number;
   readonly contentInsetBottom?: number;
@@ -142,6 +159,9 @@ export interface NativeReviewDiffViewProps extends ViewProps {
   /** Android ignores this and measures the widest row. */
   readonly contentWidth: number;
   readonly initialRowIndex?: number;
+  readonly initialRowAnchor?: NativeViewportAnchor;
+  readonly viewportCaptureId?: string;
+  readonly onViewportAnchor?: (event: NativeSyntheticEvent<NativeViewportSample>) => void;
   readonly initialFileId?: string;
   readonly scrollEnabled?: boolean;
   readonly bounces?: boolean;
@@ -191,8 +211,9 @@ interface NativeReviewDiffViewRef {
 
 type NativeReviewDiffRawViewProps = Omit<
   NativeReviewDiffViewProps,
-  "nativeViewRef" | "rowsJson" | "tokensJson" | "tokensPatchJson"
+  "nativeViewRef" | "rowsJson" | "tokensJson" | "tokensPatchJson" | "initialRowAnchor"
 > & {
+  readonly initialRowAnchorJson?: string;
   readonly refreshEnabled: boolean;
   readonly ref?: Ref<NativeReviewDiffViewRef>;
 };
@@ -295,6 +316,15 @@ function getExpoViewConfig(moduleName: string) {
   );
 }
 
+export function resolveNativeViewportCapture() {
+  const config = getExpoViewConfig(NATIVE_REVIEW_DIFF_MODULE_NAME);
+  if (config?.validAttributes?.viewportCaptureId !== true) return null;
+  const nativeModule = requireOptionalNativeModule<{
+    captureViewportAnchor?: (id: string) => Promise<NativeViewportSample | null>;
+  }>(NATIVE_REVIEW_DIFF_MODULE_NAME);
+  return nativeModule?.captureViewportAnchor ?? null;
+}
+
 function NativeReviewDiffView(props: NativeReviewDiffViewProps) {
   const messages = useMessages();
   const [failedRowsJson, setFailedRowsJson] = useState<string | null>(null);
@@ -342,6 +372,8 @@ function NativeReviewDiffContent(
     onRowsFailure,
     onDebug,
     loadingFallback,
+    initialRowAnchor,
+    onViewportAnchor,
     ...nativeProps
   } = props;
   const nativeRef = useRef<NativeReviewDiffViewRef>(null);
@@ -419,9 +451,19 @@ function NativeReviewDiffContent(
   }
 
   /* oxlint-disable react/refs -- The native view receives this ref; only event callbacks access its current value. */
+  const config =
+    onViewportAnchor || initialRowAnchor ? getExpoViewConfig(NATIVE_REVIEW_DIFF_MODULE_NAME) : null;
+  const supportsAnchor = config?.validAttributes?.initialRowAnchorJson === true;
+  const supportsAnchorEvent = Object.values(config?.directEventTypes ?? {}).some(
+    ({ registrationName }) => registrationName === "onViewportAnchor",
+  );
   const nativeView = createElement(RawNativeView, {
     ...nativeProps,
     style: StyleSheet.absoluteFill,
+    ...(supportsAnchor
+      ? { initialRowAnchorJson: JSON.stringify(initialRowAnchor ?? { rowIndex: 0, offset: 0 }) }
+      : {}),
+    ...(supportsAnchorEvent && onViewportAnchor ? { onViewportAnchor } : {}),
     refreshEnabled: props.onPullToRefresh !== undefined,
     onDebug: (event) => {
       const { message } = event.nativeEvent;
