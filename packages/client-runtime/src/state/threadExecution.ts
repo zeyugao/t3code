@@ -46,6 +46,7 @@ import * as DateTime from "effect/DateTime";
 
 import {
   threadRuntimeIsActive,
+  type EnvironmentThreadShell,
   type ThreadRunSummary,
   type ThreadRuntimeSummary,
   type ThreadStructure,
@@ -688,6 +689,106 @@ export function threadRuntimeHasInterruptibleRun(
     runtime?.activeRunId !== null &&
     runtime?.activeRunId !== undefined
   );
+}
+
+export function threadTurnBlocksBackgroundStop(input: {
+  readonly runtime: ThreadStructureRuntime | null | undefined;
+  readonly isDispatching: boolean;
+  readonly isCompacting: boolean;
+  readonly runlessWorkActive: boolean;
+}): boolean {
+  // A waiting run is checkpoint drain; Stop then reaches the background work.
+  return (
+    input.runtime?.status !== "waiting" &&
+    (threadRuntimeIsActive(input.runtime) ||
+      input.isDispatching ||
+      input.isCompacting ||
+      input.runlessWorkActive)
+  );
+}
+
+// Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
+const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
+
+function liveThreadRunIds(runs: ThreadStructure["runs"]) {
+  return new Set(runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id));
+}
+
+function taskMatchesTurnItem(
+  task: OrchestrationV2PendingBackgroundTask,
+  item: ThreadStructureTurnItem,
+) {
+  if (task.sourceThreadId !== undefined && task.sourceThreadId !== item.threadId) return false;
+  if (task.itemId !== undefined) return task.itemId === item.id;
+  return (
+    (task.runId === undefined || task.runId === item.runId) &&
+    (task.taskId === item.id || (task.nativeItemId ?? task.taskId) === item.nativeItemRef?.nativeId)
+  );
+}
+
+export function findThreadWorkCommand(
+  task: OrchestrationV2PendingBackgroundTask,
+  turnItems: ThreadStructure["turnItems"],
+) {
+  return turnItems.findLast(
+    (item): item is Extract<ThreadStructureTurnItem, { type: "command_execution" }> =>
+      item.type === "command_execution" && taskMatchesTurnItem(task, item),
+  );
+}
+
+/**
+ * Background work the provider still runs after an earlier run ended. It
+ * stays listed while a later run is live; that live run's own items are its
+ * foreground work, so they never count as background.
+ */
+export function deriveThreadPendingBackgroundTasks(
+  projection: ThreadStructure | null,
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
+) {
+  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
+    return shell.pendingBackgroundTasks;
+  }
+  if (projection === null) return [];
+  const sessionError =
+    projection.providerSessions.findLast(
+      (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+    )?.lastError ?? null;
+  const liveRunIds = liveThreadRunIds(projection.runs);
+  const foreground = projection.turnItems.filter(
+    (item) => item.runId !== null && liveRunIds.has(item.runId),
+  );
+  const latestRun =
+    usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
+    latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
+  const backgroundItems = projection.turnItems.filter(
+    (item) => item.runId === null || !liveRunIds.has(item.runId),
+  );
+  const tasks = derivePendingBackgroundWork({
+    latestRun,
+    providerThreads: projection.providerThreads.map((thread) => ({
+      ...thread,
+      pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+        (task) =>
+          (task.runId === undefined || !liveRunIds.has(task.runId)) &&
+          !foreground.some((item) => taskMatchesTurnItem(task, item)),
+      ),
+    })),
+    turnItems: backgroundItems,
+    activeProviderThreadId: projection.thread.activeProviderThreadId,
+    hasActiveRun: false,
+    runs: projection.runs,
+    pullRequests: projection.thread.pullRequests,
+  });
+  const commandIds = new Set<string>();
+  return tasks.filter((task) => {
+    if (task.kind !== "command" && task.kind !== "monitor") return true;
+    const item = findThreadWorkCommand(task, backgroundItems);
+    if (item === undefined) return true;
+    const key = JSON.stringify([item.threadId, item.id]);
+    if (commandIds.has(key)) return false;
+    commandIds.add(key);
+    return true;
+  });
 }
 
 type BackgroundWorkKind = OrchestrationV2PendingBackgroundTask["kind"];

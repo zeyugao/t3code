@@ -1,3 +1,8 @@
+import {
+  deriveThreadPendingBackgroundTasks,
+  findThreadWorkCommand,
+  threadTurnBlocksBackgroundStop,
+} from "@t3tools/client-runtime/state/thread-execution";
 import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
 import {
@@ -9,7 +14,10 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import {
   planComposerTurn,
   deriveAvailableRevertTurnCounts,
-  deriveThreadPendingBackgroundTasks,
+  resolveProactiveTurnDiffAction,
+  isThreadEnvironmentLocked,
+  recallCheckoutIsRepo,
+  rememberCheckoutIsRepo,
 } from "./ChatView.logic";
 import { resolveThreadErrorBanner } from "./ChatView.logic";
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
@@ -610,6 +618,31 @@ describe("waitForRevertedMessage", () => {
   );
 });
 
+describe("threadTurnBlocksBackgroundStop", () => {
+  it.each([
+    ["queued", false, false, false, true],
+    ["starting", false, false, false, true],
+    ["running", false, false, false, true],
+    ["waiting", true, true, true, false],
+    ["idle", true, false, false, true],
+    ["idle", false, true, false, true],
+    ["idle", false, false, true, true],
+    ["idle", false, false, false, false],
+  ] as const)(
+    "handles runtime %s with dispatch=%s compaction=%s and runless work=%s",
+    (status, isDispatching, isCompacting, runlessWorkActive, expected) => {
+      expect(
+        threadTurnBlocksBackgroundStop({
+          runtime: { ...readySession, status },
+          isDispatching,
+          isCompacting,
+          runlessWorkActive,
+        }),
+      ).toBe(expected);
+    },
+  );
+});
+
 describe("planComposerTurn", () => {
   const base = {
     messageText: "hello",
@@ -821,6 +854,167 @@ describe("deriveThreadPendingBackgroundTasks", () => {
       ).toEqual([{ taskId: "shell-1", description: "sleep 600", kind: "command" }]);
     },
   );
+
+  it("does not list a live run's child from the provider roster as background", () => {
+    // The roster is not run-tied; Muse keys it by the child session id its rows carry.
+    expect(
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [run(1, "completed"), run(2, "running")],
+          providerThreads: [
+            {
+              id: "provider-thread-1",
+              providerInstanceId: base.thread.providerInstanceId,
+              pendingBackgroundTasks: [
+                { taskId: "child-session-1", kind: "subagent" },
+                { taskId: "child-session-2", kind: "subagent" },
+              ],
+            },
+          ],
+          turnItems: [
+            { ...item(1, "subagent", "child-session-1", ""), prompt: "child 1" },
+            { ...item(2, "subagent", "child-session-2", ""), prompt: "child 2" },
+          ],
+        }),
+      ),
+    ).toEqual([
+      {
+        taskId: "child-session-1",
+        kind: "subagent",
+        providerInstanceId: base.thread.providerInstanceId,
+      },
+    ]);
+  });
+
+  it("keeps an earlier run's roster-only monitor while a follow-up run executes", () => {
+    // Claude completes the Monitor launch row on success; only the roster tracks the task.
+    expect(
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [run(1, "completed"), run(2, "running")],
+          providerThreads: [
+            {
+              id: "provider-thread-1",
+              providerInstanceId: base.thread.providerInstanceId,
+              pendingBackgroundTasks: [{ taskId: "b1htjkjev", kind: "monitor" }],
+            },
+          ],
+          turnItems: [
+            { ...item(1, "dynamic_tool", "toolu-monitor", ""), status: "completed" },
+            item(2, "command_execution", "shell-2", "sleep 15"),
+          ],
+        }),
+      ),
+    ).toEqual([{ taskId: "b1htjkjev", kind: "monitor" }]);
+  });
+
+  it("uses stamped command IDs to distinguish current and earlier work", () => {
+    const current = {
+      ...item(2, "command_execution", "current-native", "echo current"),
+      threadId: base.thread.id,
+    };
+    const prior = {
+      ...item(1, "command_execution", "prior-native", "echo prior"),
+      threadId: current.threadId,
+    };
+    const currentRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-current",
+      itemId: current.id,
+    };
+    const priorRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-prior",
+      nativeItemId: "prior-native",
+    };
+    const thread = projection({
+      runs: [run(1, "completed"), run(2, "running")],
+      turnItems: [current, prior],
+      providerThreads: [
+        {
+          id: base.thread.activeProviderThreadId,
+          pendingBackgroundTasks: [currentRosterTask, priorRosterTask],
+        },
+      ],
+    });
+    const background = deriveThreadPendingBackgroundTasks(thread);
+    expect(background).toEqual([priorRosterTask]);
+    expect(findThreadWorkCommand(priorRosterTask, thread.turnItems)).toMatchObject({
+      id: prior.id,
+    });
+  });
+
+  it("keeps the provider roster while a follow-up run only waits in the queue", () => {
+    expect(
+      deriveThreadPendingBackgroundTasks(
+        projection({
+          runs: [run(1, "waiting"), run(2, "queued")],
+          providerThreads: [
+            {
+              id: "provider-thread-1",
+              providerInstanceId: base.thread.providerInstanceId,
+              pendingBackgroundTasks: [{ taskId: "task-1", kind: "background_task" }],
+            },
+          ],
+        }),
+      ),
+    ).toEqual([{ taskId: "task-1", kind: "background_task" }]);
+  });
+});
+
+describe("prepareRevertedMessageAttachments", () => {
+  it("suppresses a repeated image after restoring a rewound message", async () => {
+    using _fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
+    const [file] = await prepareRevertedMessageAttachments({
+      message: {
+        id: MessageId.make("rewound"),
+        role: "user",
+        text: "",
+        runId: null,
+        streaming: false,
+        createdAt: now,
+        updatedAt: now,
+        attachments: [
+          { type: "image", id: "restored", name: "image.png", mimeType: "image/png", sizeBytes: 3 },
+        ],
+      },
+      environmentId: EnvironmentId.make("rewind-images"),
+      httpBaseUrl: "http://localhost",
+      createAssetUrl: async () =>
+        AsyncResult.success({ relativeUrl: "/attachment/image.png", expiresAt: 0 }),
+    });
+    const target = DraftId.make("rewind-image-repeat");
+    const store = useComposerDraftStore.getState();
+    using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+    store.addImages(
+      target,
+      [
+        {
+          type: "image",
+          id: "restored",
+          name: file!.name,
+          mimeType: file!.type,
+          sizeBytes: file!.size,
+          file: file!,
+          previewUrl: "data:image/png;base64,AQID",
+        },
+      ],
+      { allowDuplicates: true },
+    );
+    const repeat = hydrateImagesFromPersisted([
+      {
+        id: "repeat",
+        name: "image.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+        dataUrl: "data:image/png;base64,AQID",
+      },
+    ]);
+    expect(store.addImages(target, repeat)).toEqual([]);
+    expect(store.getComposerDraft(target)?.images.map(({ id }) => id)).toEqual(["restored"]);
+  });
 });
 
 describe("resolveThreadErrorBanner", () => {
