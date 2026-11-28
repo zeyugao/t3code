@@ -23577,5 +23577,15 @@
     ]
   ],
   "f4be7b736cecce20": "Omitir avisos en el móvil mientras usas T3 en el ordenador",
-  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador."
+  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agente en ejecución"],
+        "other": [["count"], " agentes en ejecución"]
+      }
+    ]
+  ]
 }

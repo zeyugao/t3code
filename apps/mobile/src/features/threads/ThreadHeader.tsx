@@ -28,6 +28,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { isDuoDevice } from "../../lib/device-type";
+import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
+import { useDeviceType } from "../../native/native-layout-metrics";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -53,12 +56,15 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly onOpenDetails?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
+  const nativeColumns = useNativeWorkspaceColumnsSupported();
+  const deviceType = useDeviceType();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -120,17 +126,19 @@ export function ThreadHeader(props: {
   const filesVisible =
     (props.inspectorMode === "files" || props.inspectorMode === "route") &&
     panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = [];
-  if (props.hasThreadCwd) {
-    actions.push({
-      accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
-      icon: "folder",
-      selected: filesVisible,
-      disabled: !props.gitControls.canOpenFiles,
-      separateBackground: false,
-      onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
-    });
-  }
+  const detailsVisible = props.inspectorMode === "details" && panes.auxiliaryPaneVisible;
+  const actions: AppBarAction[] = props.hasThreadCwd
+    ? [
+        {
+          accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
+          icon: "folder",
+          selected: filesVisible,
+          disabled: !props.gitControls.canOpenFiles,
+          separateBackground: false,
+          onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+        },
+      ]
+    : [];
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
@@ -155,7 +163,37 @@ export function ThreadHeader(props: {
     gitMenu && props.activityMenu
       ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
       : (gitMenu ?? props.activityMenu);
-  const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
+  let menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
+  if (props.onOpenDetails) {
+    const label = detailsVisible ? gt("Close thread details") : gt("Thread details");
+    const onPress = detailsVisible ? toggleAuxiliaryPane : props.onOpenDetails;
+    if (layout.usesSplitView || (nativeColumns && isDuoDevice(deviceType))) {
+      actions.push({
+        accessibilityLabel: label,
+        icon: "info.circle",
+        selected: detailsVisible,
+        separateBackground: false,
+        onPress,
+      });
+    } else {
+      menus = [
+        {
+          title: gt("More actions"),
+          icon: "ellipsis",
+          separateBackground: false,
+          items: [
+            { id: "thread-details", title: label, icon: "info.circle", onPress },
+            ...menus.map((menu) => ({
+              id: menu.title,
+              title: menu.title,
+              icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
+              items: menu.items,
+            })),
+          ],
+        },
+      ];
+    }
+  }
 
   const bar = (
     <AppBar
