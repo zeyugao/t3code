@@ -116,6 +116,13 @@ export const RelayDeviceUnregistrationParams = Schema.Struct({
 });
 export type RelayDeviceUnregistrationParams = typeof RelayDeviceUnregistrationParams.Type;
 
+const MobileCompletionAlert = Schema.Struct({
+  userId: TrimmedNonEmptyString,
+  completedAt: TrimmedNonEmptyString,
+  deliverAfter: TrimmedNonEmptyString,
+  seen: Schema.Boolean,
+});
+
 export const RelayAgentActivityState = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
@@ -124,6 +131,8 @@ export const RelayAgentActivityState = Schema.Struct({
   phase: RelayAgentAwarenessPhase,
   headline: TrimmedNonEmptyString,
   detail: Schema.optional(TrimmedNonEmptyString),
+  mobileCompletionAlert: Schema.optionalKey(MobileCompletionAlert),
+  hiddenFromActivity: Schema.optionalKey(Schema.Literal(true)),
   modelTitle: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
@@ -137,6 +146,7 @@ export const RelayAgentActivityAggregateRow = Schema.Struct({
   threadTitle: TrimmedNonEmptyString,
   modelTitle: TrimmedNonEmptyString,
   phase: RelayAgentAwarenessPhase,
+  completionAlertHandledSeparately: Schema.optionalKey(Schema.Literal(true)),
   status: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
@@ -258,11 +268,17 @@ export const RelayManagedEndpointRecoveryProofPayload = Schema.Union([
 export type RelayManagedEndpointRecoveryProofPayload =
   typeof RelayManagedEndpointRecoveryProofPayload.Type;
 
+const CompletionReceipt = Schema.Struct({
+  userId: TrimmedNonEmptyString,
+  completedAt: Schema.DateTimeUtcFromString,
+});
+
 export const RelayAgentActivityPublishProofPayload = Schema.Struct({
   ...RelaySignedJwtRegisteredClaims,
   environmentId: EnvironmentId,
   threadId: ThreadId,
   state: Schema.NullOr(RelayAgentActivityState),
+  completionReceipt: Schema.optionalKey(CompletionReceipt),
 });
 export type RelayAgentActivityPublishProofPayload =
   typeof RelayAgentActivityPublishProofPayload.Type;
@@ -271,8 +287,9 @@ export const RelayAgentActivityPublishRequest = Schema.Struct({
   state: Schema.NullOr(RelayAgentActivityState).annotate({
     description: "Current agent-awareness state, or null to remove the published state.",
   }),
+  completionReceipt: Schema.optionalKey(CompletionReceipt),
   proof: TrimmedNonEmptyString.annotate({
-    description: "Environment-signed JWT covering this published activity state.",
+    description: "Environment-signed JWT covering the activity state or completion receipt.",
   }),
 }).annotate({ description: "Publishes a signed agent-awareness update from an environment." });
 export type RelayAgentActivityPublishRequest = typeof RelayAgentActivityPublishRequest.Type;
@@ -994,6 +1011,7 @@ export type RelayT3ChatLinkRequestResponse = typeof RelayT3ChatLinkRequestRespon
 
 export const RelayPublishResponse = Schema.Struct({
   ok: Schema.Boolean,
+  supportsMobileCompletionAlerts: Schema.optionalKey(Schema.Literal(true)),
   deliveries: Schema.Array(RelayDeliveryResult),
 });
 export type RelayPublishResponse = typeof RelayPublishResponse.Type;

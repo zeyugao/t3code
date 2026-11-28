@@ -65,6 +65,7 @@ import * as ManagedEndpointAllocations from "../environments/ManagedEndpointAllo
 import * as ManagedEndpointProvider from "../environments/ManagedEndpointProvider.ts";
 import * as ManagedTunnelLimits from "../environments/ManagedTunnelLimits.ts";
 import * as AgentActivityPublisher from "../agentActivity/AgentActivityPublisher.ts";
+import * as AgentActivityRows from "../agentActivity/AgentActivityRows.ts";
 import * as EnvironmentPublishSignatures from "../environments/EnvironmentPublishSignatures.ts";
 import * as T3ChatAccounts from "../t3chat/T3ChatAccounts.ts";
 
@@ -1433,6 +1434,9 @@ describe("relay routing fallback", () => {
       const published: Array<
         Parameters<AgentActivityPublisher.AgentActivityPublisher["Service"]["publish"]>[0]
       > = [];
+      const receipts: Array<
+        Parameters<AgentActivityRows.AgentActivityRows["Service"]["recordCompletionReceipt"]>[0]
+      > = [];
       const verified: Array<
         Parameters<
           EnvironmentPublishSignatures.EnvironmentPublishSignatures["Service"]["verify"]
@@ -1478,7 +1482,17 @@ describe("relay routing fallback", () => {
                 Layer.mock(ManagedEndpointProvider.ManagedEndpointProvider, {}),
               ),
             ),
-            Layer.provide([layerPublisher, layerSignatures, Layer.mock(HeldHooks.HeldHooks, {})]),
+            Layer.provide([
+              layerPublisher,
+              layerSignatures,
+              Layer.mock(HeldHooks.HeldHooks, {}),
+              Layer.mock(AgentActivityRows.AgentActivityRows, {
+                recordCompletionReceipt: (input) =>
+                  Effect.sync(() => {
+                    receipts.push(input);
+                  }),
+              }),
+            ]),
           ),
         ),
         Layer.provide(layerAuth),
@@ -1519,7 +1533,39 @@ describe("relay routing fallback", () => {
           state: null,
         })),
       );
-      expect(verified.map((input) => input.threadId)).toEqual(threadIds);
+      const completedAt = "2026-10-01T00:00:00.000Z";
+      const receiptRequest = HttpServerRequest.fromWeb(
+        new Request(
+          `https://relay.test/v1/environments/${environmentId}/threads/${encodeURIComponent(threadIds[2]!)}/agent-activity`,
+          {
+            method: "POST",
+            headers: {
+              authorization: "Bearer environment-credential",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              state: null,
+              proof: "signed-proof",
+              completionReceipt: { userId: "account-1", completedAt },
+            }),
+          },
+        ),
+      );
+      const response = yield* httpEffect.pipe(
+        Effect.provideService(HttpServerRequest.HttpServerRequest, receiptRequest),
+      );
+      expect(response.status).toBe(200);
+      expect(published).toHaveLength(threadIds.length);
+      expect(receipts).toEqual([
+        {
+          environmentId,
+          environmentPublicKey,
+          threadId: threadIds[2],
+          userId: "account-1",
+          completedAt: DateTime.makeUnsafe(completedAt),
+        },
+      ]);
+      expect(verified.map((input) => input.threadId)).toEqual([...threadIds, threadIds[2]]);
     }).pipe(Effect.scoped, Effect.provide(NodeCryptoLayer.layerSignature)),
   );
 });
