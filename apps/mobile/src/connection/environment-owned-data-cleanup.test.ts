@@ -10,8 +10,12 @@ const harness = vi.hoisted(() => ({
   clearOutbox: vi.fn<(environmentId: string) => Promise<void>>(),
   clearDrafts: vi.fn<(environmentId: string) => Promise<void>>(),
   clearComposerErrors: vi.fn(),
+  clearFileViewer: vi.fn<(environmentId: string) => Promise<void>>(async () => {}),
 }));
 
+vi.mock("../features/files/file-viewer-store", () => ({
+  fileViewerStore: { removeEnvironment: harness.clearFileViewer },
+}));
 vi.mock("../state/thread-outbox-removal", () => ({
   clearThreadOutboxEnvironment: harness.clearOutbox,
 }));
@@ -50,6 +54,7 @@ describe("EnvironmentOwnedDataCleanup", () => {
       yield* cleanup.clear(ENVIRONMENT_ID);
 
       expect(draftsCleared).toBe(true);
+      expect(harness.clearFileViewer).toHaveBeenCalledWith(ENVIRONMENT_ID);
       expect(warnings).toEqual([
         [
           "Could not clear mobile environment-owned data.",

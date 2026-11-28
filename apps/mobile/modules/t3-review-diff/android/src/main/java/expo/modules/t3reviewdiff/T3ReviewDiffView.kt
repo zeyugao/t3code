@@ -32,6 +32,9 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   private val onPressLine by EventDispatcher()
   private val onToggleComment by EventDispatcher()
   private val onPressNotice by EventDispatcher()
+  private val onViewportAnchor by EventDispatcher()
+  internal var onViewportDetach: ((Map<String, Any>) -> Unit)? = null
+  private var viewportSequence = 0
   private var rows: List<DiffRow> = emptyList()
   private var visibleRows: List<DiffRow> = emptyList()
   private var visibleRowIndices = IntArray(0)
@@ -41,6 +44,10 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   private var collapsedCommentIds: Set<String> = emptySet()
   private var initialRowIndex = 0
   private var pendingInitialScroll = false
+  private var initialRowAnchor: ViewportRowAnchor? = null
+  private var hasAppliedInitialRowAnchor = false
+  private var lastViewportAnchor: ViewportRowAnchor? = null
+  private var isVerticalGestureActive = false
   private var initialFileId: String? = null
   private var pendingScrollFileId: String? = null
   private var lastVisibleFileId: String? = null
@@ -112,6 +119,9 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     canvasView.rows = emptyList()
     canvasView.tokensByRowId = emptyMap()
     lastVisibleFileId = null
+    lastViewportAnchor = null
+    isVerticalGestureActive = false
+    hasAppliedInitialRowAnchor = false
     pendingInitialScroll = true
     pendingScrollFileId = initialFileId
     canvasView.setVerticalOffset(0)
@@ -168,6 +178,16 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     pendingInitialScroll = value.isFinite() && value >= 0
     canvasView.setViewportEventsPaused(true)
     applyPendingInitialScroll()
+  }
+
+  fun setInitialRowAnchorJson(value: String) {
+    initialRowAnchor = runCatching {
+      val anchor = JSONObject(value)
+      ViewportRowAnchor(
+        anchor.getInt("rowIndex").coerceAtLeast(0),
+        dp(anchor.getDouble("offset").toFloat()).toInt().coerceAtLeast(0),
+      )
+    }.getOrNull()
   }
 
   fun setInitialFileId(value: String) {
@@ -271,6 +291,7 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        if (isVerticalGestureActive) finishVerticalGesture()
         verticalScroller.forceFinished(true)
         horizontalScroller.forceFinished(true)
         dragAxis = null
@@ -332,6 +353,7 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
         val deltaX = (lastTouchX - event.x).toInt()
         val deltaY = (lastTouchY - event.y).toInt()
         if (axis == DragAxis.VERTICAL) {
+          if (initialRowAnchor != null) isVerticalGestureActive = true
           canvasView.scrollByVertical(deltaY)
         } else {
           horizontalDragTarget?.let { canvasView.scrollByHorizontal(deltaX, it) }
@@ -374,6 +396,7 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
             }
           }
         }
+        if (axis == DragAxis.VERTICAL && verticalScroller.isFinished) finishVerticalGesture()
         dragAxis = null
         horizontalDragTarget = null
         velocityTracker?.recycle()
@@ -390,6 +413,9 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
       canvasView.setVerticalOffset(verticalScroller.currY)
       animating = true
     }
+    if (isVerticalGestureActive && dragAxis != DragAxis.VERTICAL && verticalScroller.isFinished) {
+      finishVerticalGesture()
+    }
     if (horizontalScroller.computeScrollOffset()) {
       canvasView.setHorizontalOffset(horizontalScroller.currX)
       animating = true
@@ -397,6 +423,39 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     if (animating) {
       postInvalidateOnAnimation()
     }
+  }
+
+  override fun onDetachedFromWindow() {
+    onViewportDetach?.let { save -> captureViewportAnchor()?.let(save) }
+    if (isVerticalGestureActive) finishVerticalGesture()
+    super.onDetachedFromWindow()
+  }
+
+  private fun finishVerticalGesture() {
+    isVerticalGestureActive = false
+    emitViewportAnchorIfNeeded()
+  }
+
+  internal fun captureViewportAnchor(): Map<String, Any>? =
+    if (hasAppliedInitialRowAnchor) currentViewportAnchor()?.let(::viewportSample) else null
+
+  private fun currentViewportAnchor(): ViewportRowAnchor? {
+    if (initialRowAnchor == null) return null
+    val visibleAnchor = canvasView.viewportRowAnchor() ?: return null
+    return visibleAnchor.copy(rowIndex = visibleRowIndices[visibleAnchor.rowIndex])
+  }
+
+  private fun viewportSample(anchor: ViewportRowAnchor): Map<String, Any> = mapOf(
+    "rowIndex" to anchor.rowIndex,
+    "offset" to anchor.offsetPx / resources.displayMetrics.density,
+    "sequence" to ++viewportSequence,
+  )
+
+  private fun emitViewportAnchorIfNeeded() {
+    val anchor = currentViewportAnchor() ?: return
+    if (anchor == lastViewportAnchor) return
+    lastViewportAnchor = anchor
+    onViewportAnchor(viewportSample(anchor))
   }
 
   private fun rebuildVisibleRows() {
@@ -473,10 +532,23 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
       pendingScrollFileId = null
       pendingInitialScroll = false
       canvasView.setVerticalOffset(canvasView.rowTop(index))
-    } else if (pendingInitialScroll) {
-      pendingInitialScroll = false
-      val index = initialRowIndex.coerceIn(0, visibleRows.lastIndex)
-      canvasView.setVerticalOffset(canvasView.rowTop(index))
+    } else {
+      val anchor = initialRowAnchor
+      if (pendingInitialScroll) {
+        pendingInitialScroll = false
+        val index = initialRowIndex.coerceIn(0, visibleRows.lastIndex)
+        if (anchor == null) {
+          canvasView.setVerticalOffset(canvasView.rowTop(index))
+        } else if (initialRowIndex >= 0) {
+          hasAppliedInitialRowAnchor = true
+          canvasView.setVerticalOffset(canvasView.rowTop(index) - (canvasView.height * 0.3).toInt())
+          emitViewportAnchorIfNeeded()
+        }
+      }
+      if (anchor != null && !hasAppliedInitialRowAnchor) {
+        hasAppliedInitialRowAnchor = true
+        canvasView.setVerticalOffset(canvasView.offsetForViewportAnchor(anchor))
+      }
     }
     canvasView.setViewportEventsPaused(false)
   }
@@ -505,6 +577,8 @@ class T3ReviewDiffView(context: Context, appContext: AppContext) : ExpoView(cont
     HORIZONTAL
   }
 }
+
+private data class ViewportRowAnchor(val rowIndex: Int, val offsetPx: Int)
 
 private enum class RowTapTarget {
   ROW,
@@ -908,6 +982,18 @@ private class DiffCanvasView(context: Context) : View(context) {
   override fun onTouchEvent(event: MotionEvent): Boolean = gestureDetector.onTouchEvent(event)
 
   fun rowTop(index: Int): Int = rowOffsets[index.coerceIn(0, max(0, rowOffsets.size - 2))]
+
+  fun viewportRowAnchor(): ViewportRowAnchor? {
+    if (rows.isEmpty()) return null
+    val index = rowIndexAt(verticalOffset)
+    return ViewportRowAnchor(index, verticalOffset - rowOffsets[index])
+  }
+
+  fun offsetForViewportAnchor(anchor: ViewportRowAnchor): Int {
+    val index = anchor.rowIndex.coerceIn(0, rows.lastIndex)
+    val offset = if (index == anchor.rowIndex) anchor.offsetPx.coerceIn(0, max(0, rowOffsets[index + 1] - rowOffsets[index] - 1)) else 0
+    return rowOffsets[index] + offset
+  }
 
   fun setVerticalOffset(value: Int) {
     val maxOffset = maxVerticalOffset()

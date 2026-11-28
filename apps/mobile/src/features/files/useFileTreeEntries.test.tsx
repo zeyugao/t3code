@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   ProjectListEntriesError,
+  ThreadId,
   type ProjectEntry,
   type ProjectListEntriesResult,
 } from "@t3tools/contracts";
@@ -122,18 +123,25 @@ const { Children, Nothing } = vi.hoisted(() => ({
 }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
+  AppState: { addEventListener: () => ({ remove() {} }) },
   View: Children,
   RefreshControl: Nothing,
   Pressable: ({
     children,
     onPress,
     accessibilityLabel,
+    accessibilityState,
   }: {
     children?: ReactNode;
     onPress: () => void;
     accessibilityLabel?: string;
+    accessibilityState?: { selected?: boolean };
   }) => (
-    <button aria-label={accessibilityLabel} onClick={onPress}>
+    <button
+      aria-label={accessibilityLabel}
+      data-selected={accessibilityState?.selected}
+      onClick={onPress}
+    >
       {children}
     </button>
   ),
@@ -184,13 +192,22 @@ vi.mock("../../components/ui/AppText", () => ({ AppText: Children }));
 vi.mock("../../components/PierreEntryIcon", () => ({ PierreEntryIcon: Nothing }));
 vi.mock("../../lib/cn", () => ({ cn: () => "" }));
 
+vi.mock("../../persistence/file-viewer-persistence", () => ({
+  fileViewerPersistence: { load: async () => [], write: async () => {}, clear: async () => {} },
+}));
+
 import { FileTreeBrowser } from "./FileTreeBrowser";
+import { fileTabScope, treeScope } from "./file-viewer-state";
+import { fileViewerStore } from "./file-viewer-store";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 
 type Hook = typeof useFileTreeEntries;
 type Input = Parameters<Hook>[0];
 
-function setup(withBrowser = false) {
+async function setup(withBrowser = false, options?: { deferFileSelection?: boolean }) {
+  await fileViewerStore.removeEnvironment(firstTarget.environmentId);
+  await fileViewerStore.removeEnvironment("second");
+  await fileViewerStore.hydrate();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const state = mocks.createState();
   mocks.state = state;
@@ -210,7 +227,11 @@ function setup(withBrowser = false) {
   const root = createRoot(container);
   let current: ReturnType<Hook>;
   let renders = 0;
-  let controlledSelection: string | undefined;
+  let lastTarget: Input = firstTarget;
+  const selection = new Map<string, string>();
+  const targetKey = (input: Input) => JSON.stringify([input.environmentId, input.cwd]);
+  const render = (input: Input) =>
+    root.render(<Probe {...input} selectedPath={selection.get(targetKey(input)) ?? null} />);
   function Probe(input: Input) {
     if (++renders > 100 && withBrowser) throw new Error("File tree did not settle");
     const result = useFileTreeEntries(input);
@@ -221,11 +242,15 @@ function setup(withBrowser = false) {
       <FileTreeBrowser
         key={JSON.stringify([input.environmentId, input.cwd])}
         {...result}
-        selectedPath={controlledSelection ?? result.selectedPath}
-        searchQuery=""
+        selectedPath={input.selectedPath ?? null}
+        selectionViewerKey={input.selectionScope?.key}
         onLoadDirectory={result.loadDirectory}
         onRefresh={result.refresh}
-        onSelectFile={result.selectPath}
+        onSelectFile={(path) => {
+          if (options?.deferFileSelection) return;
+          selection.set(targetKey(input), path);
+          render(input);
+        }}
       />
     ) : null;
   }
@@ -246,18 +271,22 @@ function setup(withBrowser = false) {
       return state.responseTimestamp;
     },
     controlSelection(path: string) {
-      controlledSelection = path;
+      selection.set(targetKey(lastTarget), path);
     },
     updateView(expanded: string[], selected: string) {
       renders = 0;
       act(() => {
+        selection.set(targetKey(lastTarget), selected);
         current.setExpandedPaths(() => new Set(expanded));
-        current.selectPath(selected);
+        render(lastTarget);
       });
     },
     unmount,
     get current() {
       return current;
+    },
+    get selectedRow() {
+      return container.querySelector('button[data-selected="true"]')?.getAttribute("aria-label");
     },
     get rows() {
       return [...container.querySelectorAll("button")].map((button) =>
@@ -270,10 +299,23 @@ function setup(withBrowser = false) {
       if (!button) throw new Error(`No row labelled ${label}`);
       act(() => button.click());
     },
-    render(target: Partial<Input> = {}) {
+    render({ searchQuery = "", ...target }: Partial<Input> & { searchQuery?: string } = {}) {
       renders = 0;
-      const probe = <Probe {...firstTarget} searchQuery="" {...target} />;
-      act(() => root.render(probe));
+      lastTarget = { ...firstTarget, ...target };
+      const { cwd, environmentId } = lastTarget;
+      act(() => {
+        if (cwd !== null && environmentId !== null) {
+          fileViewerStore.updateTree(treeScope(environmentId, cwd), (current) =>
+            current.searchQuery === searchQuery ? current : { ...current, searchQuery },
+          );
+        }
+        render(lastTarget);
+      });
+    },
+    remount() {
+      renders = 0;
+      act(() => root.render(null));
+      act(() => render(lastTarget));
     },
     load(path = "src", refresh = false) {
       renders = 0;
@@ -303,7 +345,7 @@ function setup(withBrowser = false) {
 
 describe("file tree workspace state", () => {
   it("retries failed folders once on reconnect", async () => {
-    using screen = setup();
+    using screen = await setup();
     screen.render();
     screen.load();
     await screen.fail(0);
@@ -317,7 +359,7 @@ describe("file tree workspace state", () => {
   });
 
   it("publishes immutable loading and loaded snapshots", async () => {
-    using screen = setup();
+    using screen = await setup();
     screen.render();
     const initial = screen.current;
     screen.load();
@@ -338,7 +380,7 @@ describe("file tree workspace state", () => {
   it.each([{ cwd: "/second" }, { environmentId: EnvironmentId.make("second") }])(
     "isolates directory state and restores it on return from %j",
     async (target) => {
-      using screen = setup();
+      using screen = await setup();
       screen.render();
       screen.load();
       await screen.succeed(0, [{ kind: "file", path: "src/first.ts" }]);
@@ -347,7 +389,6 @@ describe("file tree workspace state", () => {
       const firstView = screen.current;
       screen.render(target);
       expect([...screen.current.expandedPaths]).toEqual([]);
-      expect(screen.current.selectedPath).toBeNull();
       expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src"]);
       expect([...screen.current.loadedDirectories]).toEqual([]);
       expect([...screen.current.loadingDirectories]).toEqual([]);
@@ -360,10 +401,10 @@ describe("file tree workspace state", () => {
 
       screen.updateView([], "src/second.ts");
       expect([...firstView.expandedPaths]).toEqual(["src"]);
-      expect(firstView.selectedPath).toBe("src/first.ts");
+
       screen.render();
       expect([...screen.current.expandedPaths]).toEqual(["src"]);
-      expect(screen.current.selectedPath).toBe("src/first.ts");
+
       expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src", "src/first.ts"]);
       expect([...screen.current.loadedDirectories]).toEqual(["src"]);
       screen.load();
@@ -372,14 +413,35 @@ describe("file tree workspace state", () => {
 
       screen.render(target);
       expect([...screen.current.expandedPaths]).toEqual([]);
-      expect(screen.current.selectedPath).toBe("src/second.ts");
+
       expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src", "src/second.ts"]);
       expect([...screen.current.loadedDirectories]).toEqual(["src"]);
     },
   );
 
+  it("reopens with the workspace's cached rows, expansion, query and scroll anchor", async () => {
+    using screen = await setup();
+    screen.render();
+    screen.load();
+    await screen.succeed(0, [{ kind: "file", path: "src/file.ts" }]);
+    screen.updateView(["src"], "src/file.ts");
+    act(() => {
+      screen.current.setSearchQuery("file");
+      screen.current.onAnchorChange({ path: "src/file.ts", offset: 13 });
+    });
+    screen.remount();
+    expect(screen.current.searchQuery).toBe("file");
+    expect(screen.current.anchor).toEqual({ path: "src/file.ts", offset: 13 });
+    expect([...screen.current.expandedPaths]).toEqual(["src"]);
+    expect(screen.current.entries).toContainEqual({ kind: "file", path: "src/file.ts" });
+    screen.load();
+    expect(screen.requests).toHaveLength(2);
+    await screen.succeed(1, []);
+    expect(screen.current.anchor).toBeNull();
+  });
+
   it("ignores stale successes and failures after leaving and returning to a workspace", async () => {
-    using screen = setup();
+    using screen = await setup();
     screen.render();
     screen.load();
     screen.load("src/other");
@@ -402,7 +464,7 @@ describe("file tree workspace state", () => {
   });
 
   it("retains recent listings and expansion when leaving a large workspace", async () => {
-    using screen = setup();
+    using screen = await setup();
     screen.render();
     const paths = Array.from({ length: 70 }, (_, index) => `src/directory-${index}`);
     screen.load();
@@ -420,16 +482,15 @@ describe("file tree workspace state", () => {
     expect(screen.current.loadedDirectories.size).toBe(64);
     expect(screen.current.loadedDirectories.has(paths[69]!)).toBe(true);
     expect(screen.current.expandedPaths.size).toBe(71);
-    expect(screen.current.selectedPath).toBe(`${paths[69]}/file.ts`);
+
     for (let index = 1; index <= 8; index++) screen.render({ cwd: `/workspace-${index}` });
     screen.render();
     expect(screen.current.loadedDirectories.size).toBe(0);
     expect(screen.current.expandedPaths.size).toBe(0);
-    expect(screen.current.selectedPath).toBeNull();
   });
 
   it("retries a failed folder only when the user expands it again", async () => {
-    using screen = setup(true);
+    using screen = await setup(true);
     screen.render();
     expect(screen.rows).toEqual(["src"]);
     expect(screen.requests).toHaveLength(0);
@@ -461,8 +522,52 @@ describe("file tree workspace state", () => {
     expect(screen.requests).toHaveLength(2);
   });
 
-  it("reveals a controlled leaf-only search result after search clears", () => {
-    using screen = setup(true);
+  it("reveals a new active file on remount without reopening a deliberately collapsed folder", async () => {
+    using screen = await setup(true);
+    screen.controlSelection("src/nested/first.ts");
+    screen.render();
+    expect([...screen.current.expandedPaths]).toEqual(["src"]);
+    await screen.succeed(0, [{ kind: "directory", path: "src/nested" }]);
+    await screen.succeed(1, [{ kind: "file", path: "src/nested/first.ts" }]);
+    expect(screen.rows).toContain("src/nested/first.ts");
+    screen.press("src");
+    screen.remount();
+    expect(screen.rows).toEqual(["src"]);
+
+    screen.controlSelection("src/nested/second.ts");
+    screen.remount();
+    expect(screen.current.expandedPaths).toEqual(new Set(["src", "src/nested"]));
+    await screen.succeed(2, [{ kind: "directory", path: "src/nested" }]);
+    await screen.succeed(3, [{ kind: "file", path: "src/nested/second.ts" }]);
+    expect(screen.rows).toContain("src/nested/second.ts");
+  });
+
+  it("scopes an unresolved highlight to the viewer and yields to the route when it settles", async () => {
+    using screen = await setup(true, { deferFileSelection: true });
+    const viewer = (id: string) =>
+      fileTabScope(firstTarget.environmentId, firstTarget.cwd, ThreadId.make(id));
+    const first = { selectionScope: viewer("a") };
+    screen.render(first);
+    screen.press("src");
+    await screen.succeed(0, [
+      { kind: "file", path: "src/a.ts" },
+      { kind: "file", path: "src/b.ts" },
+    ]);
+    screen.press("src/a.ts");
+    expect(screen.selectedRow).toBe("src/a.ts");
+    screen.render({ selectionScope: viewer("b") });
+    expect(screen.selectedRow).toBeUndefined();
+    expect(screen.rows).toContain("src/a.ts");
+    screen.render(first);
+    expect(screen.selectedRow).toBeUndefined();
+    screen.press("src/a.ts");
+    screen.controlSelection("src/b.ts");
+    screen.render(first);
+    expect(screen.selectedRow).toBe("src/b.ts");
+  });
+
+  it("reveals a controlled leaf-only search result after search clears", async () => {
+    using screen = await setup(true);
     screen.render();
     screen.searchQuery.data = {
       entries: [{ kind: "file", path: "src/new/file.ts" }],
@@ -476,7 +581,7 @@ describe("file tree workspace state", () => {
   });
 
   it.each(["collapse", "delete"])("settles controlled selection after %s", async (action) => {
-    using screen = setup(true);
+    using screen = await setup(true);
     screen.render();
     screen.updateView([], "src/nested/file.ts");
     await screen.succeed(0, [{ kind: "directory", path: "src/nested" }]);
@@ -491,7 +596,6 @@ describe("file tree workspace state", () => {
     screen.rootQuery.data = { entries: [], truncated: false };
     screen.render();
     expect([...screen.current.expandedPaths]).toEqual([]);
-    expect(screen.current.selectedPath).toBeNull();
     if (action === "delete") {
       screen.controlSelection("src/nested/file.ts");
       screen.searchQuery.data = {
@@ -523,7 +627,7 @@ describe("file tree workspace state", () => {
   it.each(["return", "missing root"])(
     "revalidates retained children after %s without clearing for transient errors",
     async (scenario) => {
-      using screen = setup();
+      using screen = await setup();
       screen.render();
       screen.load();
       await screen.succeed(0, [{ kind: "file", path: "src/old.ts" }]);
@@ -532,7 +636,7 @@ describe("file tree workspace state", () => {
       screen.render();
       screen.rootQuery.error = "Connection unavailable";
       screen.render();
-      expect(screen.current.selectedPath).toBe("src/old.ts");
+
       expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src", "src/old.ts"]);
       if (scenario === "missing root") {
         screen.rootQuery.failure = new ProjectListEntriesError({
@@ -542,7 +646,6 @@ describe("file tree workspace state", () => {
         screen.rootQuery.error = screen.rootQuery.failure.message;
         expect(screen.rootQuery.error).toBe("Failed to list workspace entries in '/first'.");
         screen.render();
-        expect(screen.current.selectedPath).toBeNull();
         expect([...screen.current.expandedPaths]).toEqual([]);
         expect([...screen.current.loadedDirectories]).toEqual([]);
       }
@@ -551,20 +654,18 @@ describe("file tree workspace state", () => {
       screen.render();
       if (scenario === "missing root") {
         expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src"]);
-        expect(screen.current.selectedPath).toBeNull();
       }
       screen.load();
       expect(screen.requests).toHaveLength(2);
       await screen.succeed(1, []);
       expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src"]);
-      expect(screen.current.selectedPath).toBeNull();
     },
   );
 
   it.each(["new", "src/new"])(
     "keeps search discovery %s until its parent listing revalidates it",
     async (path) => {
-      using screen = setup();
+      using screen = await setup();
       screen.render();
       screen.load();
       await screen.succeed(0, []);
@@ -575,7 +676,6 @@ describe("file tree workspace state", () => {
       screen.render({ searchQuery: "new" });
       const expanded = path.includes("/") ? ["src", path] : [path];
       screen.updateView(expanded, `${path}/file.ts`);
-      expect(screen.current.selectedPath).toBe(`${path}/file.ts`);
       expect([...screen.current.expandedPaths]).toEqual(expanded);
       screen.load(path);
       await screen.succeed(1, [
@@ -588,7 +688,6 @@ describe("file tree workspace state", () => {
       for (const searchQuery of ["", "other"]) {
         screen.searchQuery.data = { entries: [], truncated: false };
         screen.render({ searchQuery });
-        expect(screen.current.selectedPath).toBe(`${path}/file.ts`);
         expect([...screen.current.expandedPaths]).toEqual(expanded);
         expect([...screen.current.loadedDirectories]).toEqual(["src", path]);
         expect(screen.current.entries).toContainEqual({ kind: "file", path: `${path}/file.ts` });
@@ -599,7 +698,6 @@ describe("file tree workspace state", () => {
       for (const target of [{ cwd: "/second" }, { environmentId: EnvironmentId.make("second") }]) {
         screen.render(target);
         screen.render();
-        expect(screen.current.selectedPath).toBe(`${path}/file.ts`);
         expect([...screen.current.expandedPaths]).toEqual(expanded);
         expect([...screen.current.loadedDirectories]).toEqual(["src", path]);
         expect(screen.current.entries).toContainEqual({ kind: "file", path: `${path}/other.ts` });
@@ -632,12 +730,11 @@ describe("file tree workspace state", () => {
           const cachedData = screen.rootQuery.data;
           screen.rootQuery.isPending = true;
           screen.render({ searchQuery: "new" });
-          expect(screen.current.selectedPath).toBe(`${path}/file.ts`);
+
           screen.rootQuery.isPending = false;
           expect(screen.rootQuery.data).toBe(cachedData);
           screen.render({ searchQuery: "new" });
         }
-        expect(screen.current.selectedPath).toBeNull();
         expect([...screen.current.expandedPaths]).toEqual(path.includes("/") ? ["src"] : []);
         expect([...screen.current.loadedDirectories]).toEqual(["src"]);
 
@@ -658,7 +755,7 @@ describe("file tree workspace state", () => {
           await screen.fail(requestCount);
           screen.searchQuery.success = null;
           screen.render();
-          expect(screen.current.selectedPath).toBeNull();
+
           expect([...screen.current.expandedPaths]).toEqual(path.includes("/") ? ["src"] : []);
           expect([...screen.current.loadedDirectories]).toEqual(["src"]);
           expect(
@@ -671,7 +768,6 @@ describe("file tree workspace state", () => {
         const cachedSearchData = screen.searchQuery.data;
         screen.searchQuery.isPending = true;
         screen.render({ searchQuery: "new" });
-        expect(screen.current.selectedPath).toBeNull();
         expect([...screen.current.loadedDirectories]).toEqual(["src"]);
         screen.searchQuery.isPending = false;
         if (!equalContents) {
@@ -688,7 +784,6 @@ describe("file tree workspace state", () => {
           { kind: "file", path: `${path}/file.ts` },
           { kind: "file", path: `${path}/recreated.ts` },
         ]);
-        expect(screen.current.selectedPath).toBe(`${path}/file.ts`);
         expect([...screen.current.expandedPaths]).toEqual(expanded);
         expect([...screen.current.loadedDirectories]).toEqual(["src", path]);
         expect(screen.current.entries).toContainEqual({ kind: "file", path: `${path}/file.ts` });
@@ -700,8 +795,8 @@ describe("file tree workspace state", () => {
     },
   );
 
-  it("prunes deleted directory contents, expansion and selection after a fresh parent listing", async () => {
-    using screen = setup();
+  it("prunes deleted directory contents and expansion after a fresh parent listing", async () => {
+    using screen = await setup();
     screen.render();
     screen.load();
     await screen.succeed(0, [{ kind: "directory", path: "src/nested" }]);
@@ -711,13 +806,12 @@ describe("file tree workspace state", () => {
     screen.rootQuery.data = { entries: [], truncated: true };
     screen.render();
     expect([...screen.current.loadedDirectories]).toEqual(["src", "src/nested"]);
-    expect(screen.current.selectedPath).toBe("src/nested/file.ts");
+
     screen.rootQuery.data = { entries: [], truncated: false };
     screen.render();
     expect(screen.current.entries).toEqual([]);
     expect([...screen.current.loadedDirectories]).toEqual([]);
     expect([...screen.current.expandedPaths]).toEqual([]);
-    expect(screen.current.selectedPath).toBeNull();
     screen.rootQuery.data = { entries: rootEntries, truncated: false };
     screen.render();
     expect(screen.current.entries.map((entry) => entry.path)).toEqual(["src"]);

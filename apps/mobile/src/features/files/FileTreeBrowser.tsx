@@ -3,6 +3,8 @@ import { Button } from "../../components/ui/Button";
 import { LegendList } from "@legendapp/list/react-native";
 import type { ProjectEntry } from "@t3tools/contracts";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import type { TreeAnchor } from "./file-viewer-state";
+import { useLegendScrollAnchor } from "./use-legend-scroll-anchor";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -20,8 +22,8 @@ import {
   type VisibleFileTreeNode,
 } from "./fileTree";
 
-const fileTreeCache = new WeakMap<ReadonlyArray<ProjectEntry>, ReadonlyArray<FileTreeNode>>();
 const OPTIMISTIC_SELECTION_TIMEOUT_MS = 1_000;
+const fileTreeCache = new WeakMap<ReadonlyArray<ProjectEntry>, ReadonlyArray<FileTreeNode>>();
 
 function cachedFileTree(entries: ReadonlyArray<ProjectEntry>): ReadonlyArray<FileTreeNode> {
   const cached = fileTreeCache.get(entries);
@@ -104,6 +106,9 @@ const FileTreeRow = function FileTreeRow(props: {
 
 export function FileTreeBrowser(props: {
   readonly revealSelection: (path: string | null) => void;
+  readonly ready: boolean;
+  readonly anchor: TreeAnchor | null;
+  readonly onAnchorChange: (anchor: TreeAnchor) => void;
   readonly expandedPaths: ReadonlySet<string>;
   readonly setExpandedPaths: (
     update: (current: ReadonlySet<string>) => ReadonlySet<string>,
@@ -116,6 +121,7 @@ export function FileTreeBrowser(props: {
   readonly searchResultPaths: ReadonlySet<string> | null;
   readonly searchTruncated: boolean;
   readonly selectedPath: string | null;
+  readonly selectionViewerKey?: string;
   readonly loadingDirectories: ReadonlySet<string>;
   readonly onLoadDirectory: (path: string, retry?: boolean) => void;
   readonly onPreviewFile?: (path: string) => void;
@@ -124,25 +130,22 @@ export function FileTreeBrowser(props: {
 }) {
   const { expandedPaths, setExpandedPaths } = props;
   const gt = useGT();
+  const [placed, setPlaced] = useState(false);
   const [pendingSelection, setPendingSelection] = useState<{
     readonly path: string;
     readonly selectedPathAtPress: string | null;
+    readonly viewerKey: string | undefined;
   } | null>(null);
+  const pendingIsCurrent =
+    pendingSelection !== null &&
+    pendingSelection.selectedPathAtPress === props.selectedPath &&
+    pendingSelection.viewerKey === props.selectionViewerKey;
+  if (pendingSelection !== null && !pendingIsCurrent) setPendingSelection(null);
+  const pendingSelectionTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headerInset = useContentTopInset();
   const bottomInset = useContentBottomInset();
-  const {
-    onLoadDirectory,
-    onPreviewFile,
-    onSelectFile,
-    loadingDirectories,
-    selectedPath: controlledSelectedPath,
-  } = props;
-  const pendingSelectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const selectedPath =
-    pendingSelection?.selectedPathAtPress === controlledSelectedPath
-      ? pendingSelection.path
-      : controlledSelectedPath;
+  const { onLoadDirectory, onPreviewFile, onSelectFile, loadingDirectories } = props;
+  const selectedPath = pendingIsCurrent ? pendingSelection.path : props.selectedPath;
   const tree = cachedFileTree(props.entries);
   const visibleNodes = flattenFileTree({
     nodes: tree,
@@ -150,11 +153,25 @@ export function FileTreeBrowser(props: {
     searchResultPaths: props.searchResultPaths,
   });
 
-  const { revealSelection } = props;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands the controlled selection's ancestor directories in the file tree state
+  const anchorIndex = props.anchor
+    ? visibleNodes.findIndex(({ node }) => node.path === props.anchor?.path)
+    : -1;
+  const showList =
+    props.ready && (placed || !props.anchor || anchorIndex !== -1 || !props.isPending);
+  const { attachList, scrollEvents } = useLegendScrollAnchor(
+    showList,
+    headerInset,
+    (index) => visibleNodes[index]?.node.path,
+    ({ key, offset }) => props.onAnchorChange({ path: key, offset }),
+  );
+  const { revealSelection, selectedPath: controlledSelectedPath } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals the selected file after its directory listings arrive
   useEffect(() => {
     revealSelection(controlledSelectedPath);
   }, [controlledSelectedPath, revealSelection]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the optimistic highlight's timer when the tree closes
+  useEffect(() => () => clearTimeout(pendingSelectionTimeout.current), []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests listings for expanded directories that are not yet loaded or pending
   useEffect(() => {
@@ -167,16 +184,6 @@ export function FileTreeBrowser(props: {
     };
     visit(tree);
   }, [tree, expandedPaths, onLoadDirectory]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the pending selection timer on unmount
-  useEffect(
-    () => () => {
-      if (pendingSelectionTimeoutRef.current !== null) {
-        clearTimeout(pendingSelectionTimeoutRef.current);
-      }
-    },
-    [],
-  );
 
   const toggleDirectory = (path: string, expand: boolean) => {
     if (expand) onLoadDirectory(path, true);
@@ -191,17 +198,16 @@ export function FileTreeBrowser(props: {
     });
   };
   const handleSelectFile = (path: string) => {
-    if (pendingSelectionTimeoutRef.current !== null) {
-      clearTimeout(pendingSelectionTimeoutRef.current);
-    }
+    clearTimeout(pendingSelectionTimeout.current);
     setPendingSelection({
       path,
       selectedPathAtPress: controlledSelectedPath,
+      viewerKey: props.selectionViewerKey,
     });
-    pendingSelectionTimeoutRef.current = setTimeout(() => {
-      pendingSelectionTimeoutRef.current = null;
-      setPendingSelection((current) => (current?.path === path ? null : current));
-    }, OPTIMISTIC_SELECTION_TIMEOUT_MS);
+    pendingSelectionTimeout.current = setTimeout(
+      () => setPendingSelection(null),
+      OPTIMISTIC_SELECTION_TIMEOUT_MS,
+    );
     onSelectFile(path);
   };
   const renderItem = ({ item }: { readonly item: VisibleFileTreeNode }) => (
@@ -218,9 +224,19 @@ export function FileTreeBrowser(props: {
 
   const extraData = { expandedPaths, loadingDirectories, selectedPath };
 
+  if (!showList) return <AppActivityIndicator size="small" />;
+
   // Keep the list as direct screen content so UIKit can apply header insets.
   return (
     <LegendList
+      ref={attachList}
+      {...scrollEvents}
+      initialScrollIndex={
+        anchorIndex === -1
+          ? undefined
+          : { index: anchorIndex, viewOffset: -(props.anchor?.offset ?? 0) }
+      }
+      onReady={() => setPlaced(true)}
       renderScrollComponent={NativeScrollView}
       nestedScrollEnabled={false}
       contentInset={{ top: headerInset, bottom: bottomInset }}

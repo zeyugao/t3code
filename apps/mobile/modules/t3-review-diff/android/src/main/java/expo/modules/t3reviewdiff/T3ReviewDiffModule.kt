@@ -1,6 +1,8 @@
 package expo.modules.t3reviewdiff
 
+import java.lang.ref.WeakReference
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -12,13 +14,34 @@ private val REVIEW_DIFF_EVENTS = arrayOf(
   "onPressLine",
   "onToggleComment",
   "onPressNotice",
+  "onViewportAnchor",
 )
 
 class T3ReviewDiffModule : Module() {
+  private class ViewportCapture(view: T3ReviewDiffView) {
+    val view = WeakReference(view)
+    var detached: Map<String, Any>? = null
+  }
+
+  // A native pop can detach a view before JavaScript can resolve its Fabric tag.
+  private val viewportCaptures = LinkedHashMap<String, ViewportCapture>()
+
   override fun definition() = ModuleDefinition {
     Name("T3ReviewDiffSurface")
 
+    AsyncFunction("captureViewportAnchor") { id: String ->
+      val capture = viewportCaptures[id]
+      val view = capture?.view?.get()
+      if (view?.isAttachedToWindow == true) view.captureViewportAnchor() else capture?.detached
+    }.runOnQueue(Queues.MAIN)
+
     View(T3ReviewDiffView::class) {
+      Prop("viewportCaptureId") { view: T3ReviewDiffView, id: String ->
+        val capture = ViewportCapture(view)
+        viewportCaptures[id] = capture
+        if (viewportCaptures.size > 32) viewportCaptures.remove(viewportCaptures.keys.first())
+        view.onViewportDetach = { sample -> capture.detached = sample }
+      }
       Prop("tokensResetKey") { view: T3ReviewDiffView, tokensResetKey: String ->
         view.setTokensResetKey(tokensResetKey)
       }
@@ -59,6 +82,9 @@ class T3ReviewDiffModule : Module() {
       }
       Prop("initialRowIndex") { view: T3ReviewDiffView, initialRowIndex: Double ->
         view.setInitialRowIndex(initialRowIndex)
+      }
+      Prop("initialRowAnchorJson") { view: T3ReviewDiffView, json: String ->
+        view.setInitialRowAnchorJson(json)
       }
       Prop("initialFileId") { view: T3ReviewDiffView, fileId: String ->
         view.setInitialFileId(fileId)

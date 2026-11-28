@@ -1,10 +1,17 @@
-import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { LegendList } from "@legendapp/list/react-native";
 import { T, useGT } from "gt-react-native";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import type { ComponentType } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffectEvent,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useState,
+  type ComponentType,
+  type Ref,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -15,6 +22,7 @@ import {
 } from "react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { useBarOverlap, useContentBottomInset } from "../../components/ui/useBarInset";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -23,6 +31,7 @@ import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics
 import {
   type NativeReviewDiffViewProps,
   resolveNativeReviewDiffView,
+  resolveNativeViewportCapture,
 } from "../diffs/nativeReviewDiffSurface";
 import { createNativeReviewDiffTheme } from "../review/nativeReviewDiffAdapter";
 import { REVIEW_MONO_FONT_FAMILY, renderVisibleWhitespace } from "../review/reviewDiffRendering";
@@ -45,12 +54,22 @@ import {
   selectableSourceHtml,
 } from "./source-file-document";
 import { sourceHighlightAtom } from "./sourceHighlightingState";
+import type { FileReadingPosition } from "./file-viewer-state";
+import {
+  createViewportSampleReader,
+  sourceScrollIndex,
+  type FileScrollCapture,
+} from "./file-reading-position";
+import { useLegendScrollAnchor } from "./use-legend-scroll-anchor";
 
 interface SourceFileSurfaceProps {
   readonly contents: string;
   readonly path: string;
   readonly embedded?: boolean;
   readonly initialLine?: number | null;
+  readonly position?: FileReadingPosition;
+  readonly onPositionChange?: (position: FileReadingPosition) => void;
+  readonly captureRef?: Ref<FileScrollCapture>;
   readonly headerInsetTop?: number;
   readonly selectable?: boolean;
   readonly onLongPressLine?: (line: number) => void;
@@ -157,10 +176,14 @@ function useSourceFileModel(props: SourceFileSurfaceProps) {
   const { themeAppearance: theme } = useAppearancePreferences();
   const document = prepareSourceFileDocument(props.contents);
   const { contents: normalizedContents, lines, rowsJson } = document;
-  const targetIndex =
-    props.initialLine !== null && props.initialLine !== undefined && props.initialLine > 0
-      ? Math.min(Math.floor(props.initialLine) - 1, Math.max(0, lines.length - 1))
-      : null;
+  // The native view receives rows asynchronously, after the route clears its line param.
+  const [opening] = useState(() => ({
+    targetIndex:
+      props.initialLine != null && props.initialLine > 0
+        ? sourceScrollIndex({ line: props.initialLine, offset: 0 }, lines.length).index
+        : null,
+    anchor: props.position && sourceScrollIndex(props.position, lines.length),
+  }));
   const highlightAtom = sourceHighlightAtom({
     path: props.path,
     contents: normalizedContents,
@@ -174,7 +197,7 @@ function useSourceFileModel(props: SourceFileSurfaceProps) {
       ? "ready"
       : "highlighting";
 
-  return { normalizedContents, lines, rowsJson, status, targetIndex, theme, tokens };
+  return { normalizedContents, lines, rowsJson, status, opening, tokens };
 }
 
 function SourceHighlightStatusView(props: { readonly status: SourceHighlightStatus }) {
@@ -210,9 +233,23 @@ function useSourceFileRefresh(onRefresh: SourceFileSurfaceProps["onRefresh"]) {
 function NativeSourceFileSurface(
   props: SourceFileSurfaceProps & {
     readonly NativeView: ComponentType<NativeReviewDiffViewProps>;
+    readonly captureViewport: ReturnType<typeof resolveNativeViewportCapture>;
   },
 ) {
-  const { NativeView, onLongPressLine, onRefresh } = props;
+  const { NativeView, onLongPressLine, onRefresh, captureViewport, onPositionChange } = props;
+  const captureId = useId();
+  const [acceptSample] = useState(createViewportSampleReader);
+  const capture = () =>
+    captureViewport?.(captureId).then((sample) => acceptSample(sample, onPositionChange));
+  useImperativeHandle(props.captureRef, () => capture);
+  const captureOnUnmount = useEffectEvent(capture);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finishes a native pop even if Fabric has already unregistered the view
+  useLayoutEffect(
+    () => () => {
+      void captureOnUnmount()?.catch(() => undefined);
+    },
+    [],
+  );
   const insets = useSafeAreaInsets();
   const columnMetrics = useNativeColumnLayoutMetrics();
   const safeArea = columnMetrics?.safeArea ?? insets;
@@ -220,7 +257,8 @@ function NativeSourceFileSurface(
   const { themeAppearance, themeId } = useAppearancePreferences();
   const appTheme = useUniwindTheme();
   const { width: viewportWidth } = useWindowDimensions();
-  const { rowsJson, status, targetIndex, tokens } = useSourceFileModel(props);
+  const { rowsJson, status, opening, tokens } = useSourceFileModel(props);
+  const { targetIndex, anchor } = opening;
   const { isPullRefreshing, handlePullToRefresh } = useSourceFileRefresh(onRefresh);
   const tokensJson = JSON.stringify(buildNativeSourceTokens(tokens));
   const selectedRowIdsJson = JSON.stringify(
@@ -245,6 +283,13 @@ function NativeSourceFileSurface(
         contentInsetTop={props.embedded ? 0 : (props.headerInsetTop ?? safeArea.top)}
         contentInsetBottom={props.embedded ? 0 : safeArea.bottom + 8}
         initialRowIndex={targetIndex ?? -1}
+        initialRowAnchor={
+          anchor && { rowIndex: anchor.index, offset: Math.max(0, -anchor.viewOffset) }
+        }
+        viewportCaptureId={captureViewport ? captureId : undefined}
+        onViewportAnchor={
+          onPositionChange && (({ nativeEvent }) => acceptSample(nativeEvent, onPositionChange))
+        }
         rowHeight={nativeSourceStyle.rowHeight ?? codeSurface.rowHeight}
         rowsJson={rowsJson}
         selectedRowIdsJson={selectedRowIdsJson}
@@ -269,12 +314,35 @@ function NativeSourceFileSurface(
 
 function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
   const usesAutomaticInsets = Platform.OS === "ios" && !props.embedded;
+  const barOverlap = useBarOverlap();
+  const topInset = usesAutomaticInsets ? (props.headerInsetTop ?? barOverlap) : 0;
+  const bottomInset = useContentBottomInset();
   const appTheme = useUniwindTheme();
   const foreground = appTheme["--color-foreground"];
   const { codeSurface, codeWordBreak } = useAppearanceCodeSurface();
-  const { normalizedContents, lines, status, targetIndex, tokens } = useSourceFileModel(props);
+  const { normalizedContents, lines, status, opening, tokens } = useSourceFileModel(props);
+  const { targetIndex, anchor } = opening;
+  const selectableTargetIndex = targetIndex ?? anchor?.index ?? null;
+  const initialScrollIndex =
+    targetIndex !== null
+      ? { index: targetIndex, viewPosition: 0.3 }
+      : anchor && {
+          index: anchor.index,
+          viewOffset: codeWordBreak
+            ? anchor.viewOffset
+            : Math.max(anchor.viewOffset, 1 - codeSurface.rowHeight),
+        };
   const selectableTokens = props.selectable ? boundedSelectableSourceTokens(tokens) : null;
-  const listRef = useRef<LegendListRef>(null);
+  const onAnchor = ({ key, offset }: { key: string; offset: number }) =>
+    props.onPositionChange?.({ line: Number(key) + 1, offset });
+  const { attachList, capture, captureIfScrolling, scrollEvents } = useLegendScrollAnchor(
+    !props.selectable && props.onPositionChange !== undefined,
+    topInset,
+    (index) => String(index),
+    onAnchor,
+    usesAutomaticInsets ? bottomInset : undefined,
+  );
+  useImperativeHandle(props.selectable ? undefined : props.captureRef, () => captureIfScrolling);
   const { isPullRefreshing, handlePullToRefresh } = useSourceFileRefresh(props.onRefresh);
   const refreshControl = props.onRefresh ? (
     <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
@@ -284,23 +352,6 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
   // Android lays out a full selectable TextView on the UI thread, which can stall large files.
   const usesWebSelection = props.selectable === true && Platform.OS === "android";
   const usesTextSelection = props.selectable === true && !usesWebSelection;
-
-  // Layout effect so a pending jump is cancelled in the commit that swaps the file.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list to the target line and cancels a pending jump when the file changes
-  useLayoutEffect(() => {
-    if (targetIndex === null || !usesLineList) {
-      return;
-    }
-    const frame = requestAnimationFrame(() => {
-      void listRef.current?.scrollToIndex({
-        index: targetIndex,
-        animated: false,
-        viewPosition: 0.3,
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Opening another file at the same line index, or leaving selection mode, scrolls the remounted list to it.
-  }, [props.path, targetIndex, usesLineList]);
 
   const { onLongPressLine } = props;
   const renderLine = ({ item, index }: { item: string; index: number }) => (
@@ -381,9 +432,9 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
       // Android pastes copied HTML as styled text with collapsed whitespace, so copy plain text.
       // Wrapped text reflows once the WebView reaches its final width, so scroll again then.
       injectedJavaScript={`addEventListener("copy",(event)=>{event.clipboardData.setData("text/plain",getSelection().toString());event.preventDefault();});${
-        targetIndex === null
+        selectableTargetIndex === null
           ? ""
-          : `const line=document.getElementById("L${targetIndex + 1}");const reveal=()=>line?.scrollIntoView({block:"center"});reveal();addEventListener("resize",reveal,{once:true});`
+          : `const line=document.getElementById("L${selectableTargetIndex + 1}");const reveal=()=>line?.scrollIntoView({block:"center"});reveal();addEventListener("resize",reveal,{once:true});`
       }true;`}
       domStorageEnabled={false}
       cacheEnabled={false}
@@ -395,9 +446,13 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
 
   const list = (
     <LegendList
-      ref={listRef}
+      ref={attachList}
+      {...scrollEvents}
+      initialScrollIndex={initialScrollIndex}
+      onReady={targetIndex !== null && props.onPositionChange ? capture : undefined}
       // An embedded viewer sits inside another screen's scroll surface.
       renderScrollComponent={props.embedded ? undefined : NativeScrollView}
+      scrollToOverflowEnabled={usesAutomaticInsets && props.onPositionChange !== undefined}
       contentInsetAdjustmentBehavior={usesAutomaticInsets ? "automatic" : "never"}
       automaticallyAdjustsScrollIndicatorInsets={usesAutomaticInsets}
       refreshControl={refreshControl}
@@ -407,6 +462,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
       estimatedItemSize={codeSurface.rowHeight}
       getFixedItemSize={codeWordBreak ? undefined : () => codeSurface.rowHeight}
       drawDistance={codeSurface.rowHeight * 40}
+      maintainVisibleContentPosition
       recycleItems
       contentContainerStyle={{
         minWidth: codeWordBreak ? undefined : "100%",
@@ -421,6 +477,11 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
     <ScrollView
       refreshControl={refreshControl}
       className="flex-1"
+      contentOffset={
+        selectableTargetIndex === null || codeWordBreak
+          ? undefined
+          : { x: 0, y: selectableTargetIndex * codeSurface.rowHeight }
+      }
       contentInsetAdjustmentBehavior={usesAutomaticInsets ? "automatic" : "never"}
       automaticallyAdjustsScrollIndicatorInsets={usesAutomaticInsets}
       contentContainerStyle={{
@@ -458,13 +519,26 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
 }
 
 export function SourceFileSurface(props: SourceFileSurfaceProps) {
+  const [captureViewport] = useState(() =>
+    props.onPositionChange ? resolveNativeViewportCapture() : null,
+  );
   const NativeView = resolveNativeReviewDiffView();
   const { codeWordBreak } = useAppearanceCodeSurface();
   const surface =
-    NativeView && !codeWordBreak && !props.selectable ? (
-      <NativeSourceFileSurface {...props} NativeView={NativeView} />
+    NativeView &&
+    (!props.onPositionChange || captureViewport) &&
+    !codeWordBreak &&
+    !props.selectable ? (
+      <NativeSourceFileSurface
+        {...props}
+        NativeView={NativeView}
+        captureViewport={captureViewport}
+      />
     ) : (
-      <JavaScriptSourceFileSurface {...props} />
+      <JavaScriptSourceFileSurface
+        key={`${codeWordBreak}:${props.selectable === true}`}
+        {...props}
+      />
     );
   return surface;
 }

@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   tokenAccepted: true as boolean | undefined,
   tokenCompletion: null as Promise<boolean> | null,
   onDebug: undefined as NativeReviewDiffViewProps["onDebug"],
+  sourceOpening: undefined as string | undefined,
+  onViewportAnchor: undefined as NativeReviewDiffViewProps["onViewportAnchor"],
   autoViewport: false,
   contentResetKeyLandsLate: false,
   rows: vi.fn(),
@@ -31,8 +33,10 @@ function RawView({
   ref: nativeRef,
   onDebug,
   initialFileId,
+  initialRowAnchorJson,
+  onViewportAnchor,
   contentResetKey = "",
-}: NativeReviewDiffViewProps & { ref: Ref<unknown> }) {
+}: NativeReviewDiffViewProps & { ref: Ref<unknown>; initialRowAnchorJson?: string }) {
   const [content, setContent] = useState({ resetKey: contentResetKey, rows: "" });
   // Native setContentResetKey clears rows unless the key is unchanged.
   const setContentResetKey = (resetKey: string) =>
@@ -44,6 +48,8 @@ function RawView({
   }
   useLayoutEffect(() => {
     mocks.onDebug = onDebug;
+    mocks.sourceOpening = initialRowAnchorJson;
+    mocks.onViewportAnchor = onViewportAnchor;
   });
   useImperativeHandle(nativeRef, () => ({
     async setRowsJson(value: string, resetKey?: string) {
@@ -180,9 +186,10 @@ function setup(integrated = false) {
   });
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const expo = Object.getOwnPropertyDescriptor(globalThis, "expo");
+  let viewConfig: object = {};
   Object.defineProperty(globalThis, "expo", {
     configurable: true,
-    value: { getViewConfig: () => ({}) },
+    value: { getViewConfig: () => viewConfig },
   });
   const NativeDiff = resolveNativeReviewDiffView()!;
   const container = document.createElement("div");
@@ -259,6 +266,30 @@ function setup(integrated = false) {
   }
   return {
     container,
+    async mountSource(
+      onViewportAnchor: NativeReviewDiffViewProps["onViewportAnchor"],
+      supported: boolean,
+    ) {
+      viewConfig = supported
+        ? {
+            validAttributes: { initialRowAnchorJson: true },
+            directEventTypes: { topViewportAnchor: { registrationName: "onViewportAnchor" } },
+          }
+        : {};
+      await act(async () =>
+        root.render(
+          <NativeDiff
+            rowsJson='[{"kind":"line","id":"r0"}]'
+            appearanceScheme="light"
+            themeJson="{}"
+            rowHeight={20}
+            contentWidth={300}
+            initialRowAnchor={{ rowIndex: 20, offset: 4 }}
+            onViewportAnchor={onViewportAnchor}
+          />,
+        ),
+      );
+    },
     async mountPullRequest(targetFileId?: string) {
       await act(async () => root.render(<PullRequestDiff targetFileId={targetFileId} />));
     },
@@ -345,6 +376,26 @@ it("retries transient native registration without replacing the diff with an err
   await screen.deliverPayloads();
   expect(screen.container.textContent).toBe("Rendered diff");
 });
+
+it.each([false, true])(
+  "renders source rows with or without installed viewport anchoring (%s)",
+  async (supported) => {
+    using screen = setup(true);
+    const onViewportAnchor = vi.fn();
+    await screen.mountSource(onViewportAnchor, supported);
+    await screen.deliverPayloads();
+    expect(screen.container.textContent).toBe("Rendered diff");
+    if (!supported) {
+      expect(mocks.sourceOpening).toBeUndefined();
+      expect(mocks.onViewportAnchor).toBeUndefined();
+      return;
+    }
+    expect(JSON.parse(mocks.sourceOpening!)).toEqual({ rowIndex: 20, offset: 4 });
+    const viewport = { nativeEvent: { rowIndex: 45, offset: 2 } };
+    mocks.onViewportAnchor?.(viewport as Parameters<NonNullable<typeof mocks.onViewportAnchor>>[0]);
+    expect(onViewportAnchor).toHaveBeenCalledWith(viewport);
+  },
+);
 
 it("renders identical rows after switching sections when the reset key prop lands late", async () => {
   using screen = setup(true);
