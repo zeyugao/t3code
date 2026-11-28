@@ -763,6 +763,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
   {
+    id: "defer-mobile-completion-alerts",
+    title: msg("Skip phone alerts while using desktop"),
+    to: "/settings/general",
+    desktopOnly: true,
+  },
+  {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
     to: "/settings/general",

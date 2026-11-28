@@ -1,8 +1,10 @@
 // @effect-diagnostics globalTimers:off globalDate:off - The tracker runs in atom subscriptions, outside an Effect runtime.
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { parseThreadKey, threadKey } from "./entities.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
 import { type AtomCommand, runAtomCommand } from "./runtime.ts";
 import { claimThreadOpen } from "./threadSearch.ts";
 import type { VisitThreadInput } from "../operations/commands.ts";
@@ -22,6 +24,8 @@ interface VisitedShell {
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
+  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly pendingSubagentRequest?: EnvironmentThreadShell["pendingSubagentRequest"];
   /**
    * When a scheduled wake the user is looking at took effect. A wake later
    * than `updatedAt` is an update the server never sent, so the watermark
@@ -49,6 +53,8 @@ export interface ThreadVisitTrackerOptions {
    * recorded; the open and the watermark catch up when it turns true.
    */
   readonly viewingAtom?: Atom.Atom<boolean>;
+  readonly isViewing?: () => boolean;
+  readonly reportSeenCompletions?: boolean;
 }
 
 /**
@@ -72,6 +78,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
       let lastDispatchedUpdatedAt: string | null = null;
       let lastAcceptedUpdatedAt: string | null = null;
       let retryPending = false;
+      let lastReportedCompletion: string | null = null;
       const sessionGenerationAtom = options.sessionGenerationAtom(ref.environmentId);
       let lastDispatchGeneration = registry.get(sessionGenerationAtom);
       let active = true;
@@ -94,12 +101,30 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           lastAcceptedUpdatedAt = visitedAt;
       };
 
+      const seenCompletionFor = (shell: VisitedShell, visitedAt: string) => {
+        const completedAt = shell.latestRun?.completedAt;
+        if (
+          !options.reportSeenCompletions ||
+          !completedAt ||
+          shell.pendingSubagentRequest ||
+          (shell.source && !hasCompletedAgentAwareness(shell.source))
+        )
+          return undefined;
+        const completedAtMs = Date.parse(completedAt);
+        return completedAtMs <= Date.parse(visitedAt) &&
+          (lastReportedCompletion === null || completedAtMs > Date.parse(lastReportedCompletion))
+          ? completedAt
+          : undefined;
+      };
       const dispatch = (shell: VisitedShell, visitedAt: string, opened: boolean) => {
         clearTimer();
+        if (options.isViewing?.() === false) return;
         retryPending = false;
         lastDispatchedUpdatedAt = visitedAt;
         lastDispatchAt = Date.now();
         lastDispatchGeneration = registry.get(sessionGenerationAtom);
+        const seenCompletionAt = seenCompletionFor(shell, visitedAt);
+        if (seenCompletionAt) lastReportedCompletion = seenCompletionAt;
         void runAtomCommand(
           registry,
           options.visit,
@@ -108,6 +133,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
             input: {
               threadId: shell.id,
               visitedAt,
+              ...(seenCompletionAt ? { seenCompletionAt } : {}),
               ...(opened ? { opened: true } : {}),
             },
           },
@@ -118,10 +144,14 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
             accept(visitedAt);
             return;
           }
+          if (seenCompletionAt && lastReportedCompletion === seenCompletionAt) {
+            lastReportedCompletion = null;
+          }
           // Keep acceptance across a subsequent mark-unread, even if the ack was lost.
           if (
             lastAcceptedUpdatedAt !== null &&
-            Date.parse(lastAcceptedUpdatedAt) >= Date.parse(visitedAt)
+            Date.parse(lastAcceptedUpdatedAt) >= Date.parse(visitedAt) &&
+            !seenCompletionAt
           )
             return;
           if (lastDispatchedUpdatedAt !== visitedAt) return;
@@ -133,7 +163,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
 
       const onShell = (shell: VisitedShell | null) => {
         clearTimer();
-        if (shell === null) return;
+        if (shell === null || options.isViewing?.() === false) return;
         if (options.viewingAtom && !registry.get(options.viewingAtom)) return;
 
         const shellUpdatedAtMs = Date.parse(shell.updatedAt);
@@ -151,7 +181,8 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           retryPending &&
           lastAcceptedUpdatedAt !== null &&
           lastDispatchedUpdatedAt !== null &&
-          Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt)
+          Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt) &&
+          !seenCompletionFor(shell, visitedAt)
         ) {
           retryPending = false;
           openPending = false;
@@ -171,6 +202,10 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         if (openPending) {
           openPending = false;
           dispatch(shell, visitedAt, true);
+          return;
+        }
+        if (seenCompletionFor(shell, visitedAt)) {
+          dispatch(shell, visitedAt, false);
           return;
         }
         const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;

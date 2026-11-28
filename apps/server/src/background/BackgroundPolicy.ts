@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
+import type { MobileCompletionAlertViewer } from "../auth/EnvironmentAuth.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
@@ -28,7 +29,9 @@ export class BackgroundPolicy extends Context.Service<
       sessionId: AuthSessionId,
       rpcClientId: RpcClientId,
       input: ClientActivityReportInput,
+      viewer?: MobileCompletionAlertViewer,
     ) => Effect.Effect<void>;
+    readonly hasAttendedDesktopFor: (userId: string) => Effect.Effect<boolean>;
     readonly removeRpcClient: (
       sessionId: AuthSessionId,
       rpcClientId: RpcClientId,
@@ -198,6 +201,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
+  const desktopAlertViewers = new WeakMap<ClientActivityLease, MobileCompletionAlertViewer>();
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
     Effect.map(resolveServerBackgroundActivitySettings),
@@ -216,7 +220,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
 
   const reportClientActivity: BackgroundPolicy["Service"]["reportClientActivity"] = Effect.fn(
     "BackgroundPolicy.reportClientActivity",
-  )(function* (sessionId, rpcClientId, input) {
+  )(function* (sessionId, rpcClientId, input, viewer) {
     const ttlMs = Math.min(Math.max(input.ttlMs ?? DEFAULT_LEASE_TTL_MS, 1_000), MAX_LEASE_TTL_MS);
     const now = yield* DateTime.now;
     const expiresAt = DateTime.add(now, { milliseconds: ttlMs });
@@ -234,6 +238,16 @@ export const make = Effect.fn("background.policy.make")(function* () {
       updatedAt: now,
       expiresAt,
     };
+    if (
+      viewer &&
+      input.deferMobileCompletionAlerts &&
+      input.clientKind === "desktop-renderer" &&
+      input.visible &&
+      input.focused &&
+      input.recentlyInteracted
+    ) {
+      desktopAlertViewers.set(lease, viewer);
+    }
     yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease, now));
   });
 
@@ -268,6 +282,23 @@ export const make = Effect.fn("background.policy.make")(function* () {
     backgroundActivitySettings,
   ]).pipe(Effect.map(([hostPower, settings]) => !isHostConstrained(hostPower, settings)));
 
+  const hasAttendedDesktopFor = Effect.fn("BackgroundPolicy.hasAttendedDesktopFor")(function* (
+    userId: string,
+  ) {
+    const now = yield* DateTime.now;
+    const leases = yield* Ref.get(leasesRef);
+    let hasLocalOwner = false;
+    for (const lease of leases.values()) {
+      if (!isLeaseActive(lease, now)) continue;
+      const viewer = desktopAlertViewers.get(lease);
+      if (viewer?.kind === "connect" && viewer.userId === userId) return true;
+      if (viewer?.kind === "local-owner") hasLocalOwner = true;
+    }
+    if (!hasLocalOwner) return false;
+    const power = yield* hostPowerMonitor.snapshot;
+    return power.stale || (!power.suspended && power.locked !== "true");
+  });
+
   const shouldRunOpportunisticWork = Effect.map(
     snapshot,
     (current) => current.shouldRunOpportunisticWork,
@@ -294,6 +325,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
 
   return BackgroundPolicy.of({
     reportClientActivity,
+    hasAttendedDesktopFor,
     removeRpcClient,
     snapshot,
     shouldRunScopeWork,

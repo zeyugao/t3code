@@ -1,4 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -16,6 +17,7 @@ interface Shell {
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
+  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
   readonly wokeAt?: string | null;
 }
 
@@ -24,7 +26,12 @@ function at(seconds: number) {
 }
 
 // claimThreadOpen dedupes per thread in module state, so each test opens its own thread.
-function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> | null) {
+function setup(
+  threadName: string,
+  initial: Omit<Shell, "environmentId" | "id"> | null,
+  reportSeenCompletions = false,
+  isViewing?: () => boolean,
+) {
   vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
   const threadId = ThreadId.make(threadName);
   const ref = { environmentId, threadId };
@@ -38,7 +45,11 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
   let pendingResult: Effect.Effect<void, string> | undefined;
   const attempts: Array<VisitThreadInput> = [];
   const sessionGenerationAtom = Atom.make(1);
+  const viewing = Atom.make(true);
   const tracker = createThreadVisitTracker({
+    viewingAtom: viewing,
+    ...(isViewing ? { isViewing } : {}),
+    reportSeenCompletions,
     threadShellAtom: () => shellAtom,
     sessionGenerationAtom: () => sessionGenerationAtom,
     visit: {
@@ -69,6 +80,7 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
     },
     reconnect: () => registry.set(sessionGenerationAtom, registry.get(sessionGenerationAtom) + 1),
     mount: () => registry.mount(tracker(ref)),
+    setViewing: (value: boolean) => registry.set(viewing, value),
     setOnline: (value: boolean) => {
       online = value;
     },
@@ -114,6 +126,64 @@ it("sends an unseen completion without waiting for the throttle", () => {
   t.mount();
   t.update({ updatedAt: at(20), latestRun: { completedAt: at(20) } });
   expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(20) }]);
+});
+
+it("only reports a run as seen once its awaited work finishes", () => {
+  const source = {
+    status: "completed",
+    activityRunStatus: null,
+    pendingRuntimeRequest: null,
+    pendingBackgroundTasks: [{ taskId: "awaited", kind: "command", awaited: true }],
+  } as const;
+  using t = setup(
+    "awaited-completion-receipt",
+    {
+      updatedAt: at(10),
+      latestRun: { completedAt: at(10) },
+      lastVisitedAt: at(0),
+      source,
+    },
+    true,
+  );
+  const unmount = t.mount();
+  expect(t.visits[0]?.seenCompletionAt).toBeUndefined();
+  t.update({ updatedAt: at(11), source: { ...source, pendingBackgroundTasks: [] } });
+  expect(t.visits.at(-1)?.seenCompletionAt).toBe(at(10));
+  unmount();
+});
+
+it("does not report a completion after native blur while the tracker is still mounted", () => {
+  let focused = true;
+  using t = setup(
+    "blurred-notification-receipt",
+    { updatedAt: at(10), latestRun: null, lastVisitedAt: at(0) },
+    true,
+    () => focused,
+  );
+  const unmount = t.mount();
+  focused = false;
+  t.update({ updatedAt: at(11), latestRun: { completedAt: at(11) } });
+  expect(t.visits).toHaveLength(1);
+  unmount();
+});
+
+it("reports a completion only when viewed, even if another client advanced the shared watermark", () => {
+  using t = setup(
+    "notification-receipt",
+    { updatedAt: at(10), lastVisitedAt: at(0), latestRun: null },
+    true,
+  );
+  t.mount();
+  t.setViewing(false);
+  t.update({ updatedAt: at(20), lastVisitedAt: at(20), latestRun: { completedAt: at(20) } });
+  expect(t.visits).toHaveLength(1);
+  t.setViewing(true);
+  expect(t.visits.slice(1)).toEqual([
+    { threadId: t.ref.threadId, visitedAt: at(20), seenCompletionAt: at(20) },
+  ]);
+  t.setViewing(false);
+  t.setViewing(true);
+  expect(t.visits).toHaveLength(2);
 });
 
 it("does not resend the open a palette pick already sent", () => {

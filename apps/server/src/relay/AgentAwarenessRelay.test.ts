@@ -15,7 +15,11 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
-import { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import {
+  RelayAgentActivityPublishRequest,
+  RelayAgentActivityState,
+} from "@t3tools/contracts/relay";
+import { decodeRelayJwt } from "@t3tools/shared/relayJwt";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -31,7 +35,9 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import {
+  CLOUD_LINKED_USER_ID,
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
@@ -119,8 +125,9 @@ function waitingChild(
   });
 }
 
-const PublishPayload = Schema.Struct({ state: Schema.NullOr(RelayAgentActivityState) });
-const decodePublishPayload = Schema.decodeUnknownSync(Schema.fromJsonString(PublishPayload));
+const decodePublishPayload = Schema.decodeUnknownSync(
+  Schema.fromJsonString(RelayAgentActivityPublishRequest),
+);
 const unused = () => Effect.die("Unexpected test dependency call");
 
 describe("startup agent activity", () => {
@@ -166,9 +173,13 @@ describe("startup agent activity", () => {
 
 const makeTestRelay = Effect.fnUntraced(function* (
   options: {
-    readonly respond?: (attempt: number) => Response;
+    readonly respond?: (
+      attempt: number,
+      signal: AbortSignal | null | undefined,
+    ) => Response | Promise<Response>;
     readonly failSecretRead?: (name: string) => boolean;
     readonly linked?: boolean;
+    readonly desktopAttended?: Effect.Effect<boolean>;
     readonly readShell?: (threadId: ThreadId) => Effect.Effect<OrchestrationV2ThreadShell | null>;
     readonly domainEvents?: Stream.Stream<OrchestrationV2DomainEvent>;
     readonly catchUpThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
@@ -179,6 +190,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
       ? []
       : [
           [PUBLISH_AGENT_ACTIVITY_SECRET, new TextEncoder().encode("true")],
+          [CLOUD_LINKED_USER_ID, new TextEncoder().encode("user-linked")],
           [RELAY_URL_SECRET, new TextEncoder().encode("https://relay.example.test")],
           [RELAY_ISSUER_SECRET, new TextEncoder().encode("https://relay.example.test")],
           [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, new TextEncoder().encode("credential-1")],
@@ -270,10 +282,18 @@ const makeTestRelay = Effect.fnUntraced(function* (
     streamStoredEventsFrom: () => Stream.empty,
     streamDomainEvents: options.domainEvents ?? Stream.empty,
   });
+  const receiptPublished = Deferred.makeUnsafe<void>();
+  const presenceRenewed = Deferred.makeUnsafe<{
+    url: string;
+    authorization: string | null;
+    userId: string;
+  }>();
   const publications: Array<{
     readonly url: string;
     readonly authorization: string | null;
     readonly state: RelayAgentActivityState | null;
+    readonly completionReceipt?: RelayAgentActivityPublishRequest["completionReceipt"];
+    readonly proof: string;
   }> = [];
   const fetch: typeof globalThis.fetch = Object.assign(
     (
@@ -284,18 +304,29 @@ const makeTestRelay = Effect.fnUntraced(function* (
       if (typeof body !== "string" && !(body instanceof Uint8Array)) {
         return Promise.reject(new Error("Expected a serialized activity publish payload"));
       }
-      const payload = decodePublishPayload(
-        typeof body === "string" ? body : new TextDecoder().decode(body),
-      );
+      const url = String(input);
+      const authorization = new Headers(init?.headers).get("authorization");
+      const text = typeof body === "string" ? body : new TextDecoder().decode(body);
+      if (url.endsWith("/desktop-completion-presence")) {
+        const payload = JSON.parse(text);
+        Deferred.doneUnsafe(
+          presenceRenewed,
+          Effect.succeed({ url, authorization, userId: payload.userId }),
+        );
+        return Promise.resolve(Response.json({ ok: true }));
+      }
+      const payload = decodePublishPayload(text);
       publications.push({
-        url: String(input),
-        authorization: new Headers(init?.headers).get("authorization"),
+        url,
+        authorization,
         state: payload.state,
+        ...(payload.completionReceipt ? { completionReceipt: payload.completionReceipt } : {}),
+        proof: payload.proof,
       });
       try {
-        return Promise.resolve(
-          options.respond?.(publications.length) ?? Response.json({ ok: true, deliveries: [] }),
-        );
+        const response = options.respond?.(publications.length, init?.signal);
+        if (payload.completionReceipt) Deferred.doneUnsafe(receiptPublished, Effect.void);
+        return Promise.resolve(response ?? Response.json({ ok: true, deliveries: [] }));
       } catch (error) {
         return Promise.reject(error);
       }
@@ -313,7 +344,17 @@ const makeTestRelay = Effect.fnUntraced(function* (
     deletedAt: null,
   };
   const relay = yield* AgentAwarenessRelay.make.pipe(
-    Effect.provide(EnvironmentKeys.layer),
+    Effect.provide(
+      Layer.merge(
+        EnvironmentKeys.layer,
+        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+          hasAttendedDesktopFor: (userId) =>
+            userId === "user-linked"
+              ? (options.desktopAttended ?? Effect.succeed(false))
+              : Effect.succeed(false),
+        }),
+      ),
+    ),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
     Effect.provideService(ServerEnvironment.ServerEnvironment, {
@@ -336,7 +377,17 @@ const makeTestRelay = Effect.fnUntraced(function* (
     Effect.provideService(FetchHttpClient.Fetch, fetch),
     Effect.provide(NodeCrypto.layer),
   );
-  return { relay, secrets, secretReads, currentShell, shellReads, publications, catchUp };
+  return {
+    relay,
+    secrets,
+    secretReads,
+    currentShell,
+    shellReads,
+    publications,
+    catchUp,
+    receiptPublished: Deferred.await(receiptPublished),
+    presenceRenewed: Deferred.await(presenceRenewed),
+  };
 });
 
 describe("AgentAwarenessRelay", () => {
@@ -730,6 +781,321 @@ describe("AgentAwarenessRelay", () => {
         assert.equal(publications.length, 3);
         assert.equal(publications[2]?.state, null);
       }),
+  );
+
+  it.effect.each(["legacy relay", "presence-aware relay", "unsupported relay"] as const)(
+    "publishes exact completion metadata to a supporting relay (%s)",
+    (mode) =>
+      Effect.gen(function* () {
+        const supported = mode !== "unsupported relay";
+        const presence = mode === "presence-aware relay";
+        yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
+        const { relay, currentShell, publications, receiptPublished, presenceRenewed } =
+          yield* makeTestRelay({
+            desktopAttended: Effect.succeed(!presence),
+            respond: () =>
+              Response.json({
+                ok: true,
+                deliveries: [],
+                ...(supported ? { supportsMobileCompletionAlerts: true } : {}),
+                ...(presence ? { supportsDesktopCompletionPresence: true } : {}),
+              }),
+          });
+        if (presence) {
+          yield* relay.renewDesktopCompletionPresence({ kind: "connect", userId: "user-linked" });
+          const renewal = yield* presenceRenewed;
+          assert.equal(
+            renewal.url,
+            "https://relay.example.test/v1/environments/relay-environment/desktop-completion-presence",
+          );
+          assert.equal(renewal.userId, "user-linked");
+          assert.match(renewal.authorization ?? "", /^Bearer\s/);
+        }
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("1 second");
+        const completedAt = yield* DateTime.now;
+        yield* Ref.set(
+          currentShell,
+          shell({ status: "completed", latestRunCompletedAt: completedAt, updatedAt: completedAt }),
+        );
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        const first = publications.at(-1)?.state;
+        assert.equal(first?.phase, "completed");
+        assert.deepEqual(
+          first?.mobileCompletionAlert,
+          supported
+            ? {
+                userId: "user-linked",
+                completedAt: DateTime.formatIso(completedAt),
+                deliverAfter: DateTime.formatIso(
+                  presence ? completedAt : DateTime.add(completedAt, { seconds: 30 }),
+                ),
+                seen: false,
+                ...(presence ? { holdWhileDesktopActive: true } : {}),
+              }
+            : undefined,
+        );
+        yield* relay.recordCompletionVisit(
+          { kind: "connect", userId: "another-user" },
+          THREAD_ID,
+          DateTime.formatIso(completedAt),
+        );
+        yield* relay.recordCompletionVisit({ kind: "local-owner" }, THREAD_ID, NOW);
+        yield* relay.drain;
+        assert.lengthOf(publications, 2);
+        const viewer = { kind: "connect", userId: "user-linked" } as const;
+        yield* relay.recordCompletionVisit(viewer, THREAD_ID, DateTime.formatIso(completedAt));
+        if (supported) yield* receiptPublished;
+        assert.lengthOf(publications, supported ? 3 : 2);
+        if (supported) {
+          const receipt = publications.at(-1)!;
+          assert.isNull(receipt.state);
+          assert.deepEqual(receipt.completionReceipt, { userId: "user-linked", completedAt });
+          const claims = yield* decodeRelayJwt(receipt.proof);
+          assert.deepEqual(claims.completionReceipt, {
+            userId: "user-linked",
+            completedAt: DateTime.formatIso(completedAt),
+          });
+        }
+      }),
+  );
+
+  it.effect("keeps the first completion notification decision across retries", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
+      const attended = yield* Ref.make(false);
+      const { relay, currentShell, publications } = yield* makeTestRelay({
+        desktopAttended: Ref.get(attended),
+        respond: (attempt) =>
+          attempt === 2
+            ? new Response(null, { status: 503 })
+            : Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true }),
+      });
+      yield* relay.publishThread(THREAD_ID);
+      const completedAt = yield* DateTime.now;
+      yield* Ref.set(
+        currentShell,
+        shell({ status: "completed", latestRunCompletedAt: completedAt, updatedAt: completedAt }),
+      );
+      yield* relay.publishThread(THREAD_ID);
+      yield* TestClock.adjust("5 seconds");
+      yield* relay.drain;
+      assert.lengthOf(publications, 2);
+      yield* Ref.set(attended, true);
+      yield* relay.publishThread(THREAD_ID);
+      assert.lengthOf(publications, 3);
+      assert.equal(publications[2]?.state?.phase, "completed");
+      assert.isUndefined(publications[2]?.state?.mobileCompletionAlert);
+    }),
+  );
+
+  it.effect.each([
+    { initiallyAttended: false, attendedAtPublish: true, seen: true, settled: false },
+    { initiallyAttended: false, attendedAtPublish: true, seen: true, settled: true },
+    { initiallyAttended: false, attendedAtPublish: true, seen: false, settled: false },
+    { initiallyAttended: true, attendedAtPublish: false, seen: false, settled: false },
+    { initiallyAttended: false, attendedAtPublish: false, seen: true, settled: false },
+    {
+      initiallyAttended: false,
+      attendedAtVisit: true,
+      attendedAtPublish: false,
+      seen: true,
+      settled: false,
+    },
+  ])(
+    "uses desktop activity and visits through completion confirmation (%j)",
+    ({ initiallyAttended, attendedAtVisit, attendedAtPublish, seen, settled }) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
+        const attended = yield* Ref.make(initiallyAttended);
+        const { relay, currentShell, publications } = yield* makeTestRelay({
+          desktopAttended: Ref.get(attended),
+          respond: () =>
+            Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true }),
+        });
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("1 second");
+        const completedAt = yield* DateTime.now;
+        const finished = shell({
+          status: "completed",
+          latestRunCompletedAt: completedAt,
+          updatedAt: completedAt,
+        });
+        yield* Ref.set(currentShell, finished);
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("4 seconds");
+        if (seen) {
+          yield* Ref.set(attended, initiallyAttended || attendedAtVisit === true);
+          yield* relay.recordCompletionVisit(
+            { kind: "local-owner" },
+            THREAD_ID,
+            DateTime.formatIso(completedAt),
+          );
+        }
+        if (settled) {
+          yield* Ref.set(currentShell, { ...finished, settledOverride: "settled" });
+          yield* relay.publishThread(THREAD_ID);
+        }
+        assert.lengthOf(publications, 1);
+        yield* Ref.set(attended, attendedAtPublish);
+        yield* TestClock.adjust("1 second");
+        yield* relay.drain;
+
+        assert.lengthOf(publications, 2);
+        const state = publications[1]?.state;
+        assert.equal(state?.phase, "completed");
+        assert.equal(state?.hiddenFromActivity, settled ? true : undefined);
+        const deferred = initiallyAttended || attendedAtVisit === true || attendedAtPublish;
+        assert.equal(state?.mobileCompletionAlert?.seen, deferred ? seen : undefined);
+        assert.equal(
+          state?.mobileCompletionAlert?.completedAt,
+          deferred ? DateTime.formatIso(completedAt) : undefined,
+        );
+
+        yield* Ref.set(attended, true);
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        assert.lengthOf(publications, 2);
+      }),
+  );
+
+  it.effect(
+    "delivers a receipt while another publish is blocked and after the reader disconnects",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
+        const started = Deferred.makeUnsafe<void>();
+        const unblock = Promise.withResolvers<Response>();
+        const acknowledgeReceipt = Promise.withResolvers<Response>();
+        let receiptSignal: AbortSignal | null | undefined;
+        const ok = () =>
+          Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true });
+        const { relay, currentShell, publications, receiptPublished } = yield* makeTestRelay({
+          desktopAttended: Effect.succeed(true),
+          respond: (attempt, signal) => {
+            if (attempt === 4) {
+              receiptSignal = signal;
+              return acknowledgeReceipt.promise;
+            }
+            if (attempt !== 3) return ok();
+            Deferred.doneUnsafe(started, Effect.void);
+            return unblock.promise;
+          },
+        });
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("1 second");
+        const completedAt = yield* DateTime.now;
+        yield* Ref.set(
+          currentShell,
+          shell({ status: "completed", latestRunCompletedAt: completedAt, updatedAt: completedAt }),
+        );
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        yield* Ref.set(currentShell, shell({ id: ThreadId.make("other-thread") }));
+        const blocked = yield* relay
+          .publishThread(ThreadId.make("other-thread"))
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(started);
+        const reader = yield* relay
+          .recordCompletionVisit(
+            { kind: "local-owner" },
+            THREAD_ID,
+            DateTime.formatIso(completedAt),
+          )
+          .pipe(Effect.andThen(Effect.never), Effect.forkScoped);
+        yield* receiptPublished;
+        yield* Fiber.interrupt(reader);
+        assert.isFalse(receiptSignal?.aborted);
+        acknowledgeReceipt.resolve(ok());
+        assert.lengthOf(publications, 4);
+        assert.deepEqual(publications[3]?.completionReceipt, {
+          userId: "user-linked",
+          completedAt,
+        });
+        unblock.resolve(ok());
+        yield* Fiber.join(blocked);
+      }),
+  );
+
+  it.effect(
+    "settling during confirmation hides the card without losing the unread completion alert",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
+        const { relay, currentShell, publications, receiptPublished } = yield* makeTestRelay({
+          desktopAttended: Effect.succeed(true),
+          respond: () =>
+            Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true }),
+        });
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("1 second");
+        const completedAt = yield* DateTime.now;
+        const finished = shell({
+          status: "completed",
+          latestRunCompletedAt: completedAt,
+          updatedAt: completedAt,
+        });
+        yield* Ref.set(currentShell, finished);
+        yield* relay.publishThread(THREAD_ID);
+        yield* Ref.set(currentShell, { ...finished, settledOverride: "settled" });
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        assert.isTrue(publications.at(-1)?.state?.hiddenFromActivity);
+        assert.isFalse(publications.at(-1)?.state?.mobileCompletionAlert?.seen);
+        yield* relay.recordCompletionVisit(
+          { kind: "local-owner" },
+          THREAD_ID,
+          DateTime.formatIso(completedAt),
+        );
+        yield* receiptPublished;
+        assert.isTrue(publications.at(-2)?.state?.hiddenFromActivity);
+        assert.deepEqual(publications.at(-1)?.completionReceipt, {
+          userId: "user-linked",
+          completedAt,
+        });
+      }),
+  );
+
+  it.effect("cancels a recent completion after restart without negotiating a new publish", () =>
+    Effect.gen(function* () {
+      const now = DateTime.makeUnsafe(NOW);
+      yield* TestClock.setTime(now.epochMilliseconds);
+      const { relay, currentShell, receiptPublished, publications } = yield* makeTestRelay({
+        respond: () =>
+          Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true }),
+      });
+      const completedAt = DateTime.subtract(now, { minutes: 3 });
+      const awaiting = shell({
+        status: "completed",
+        latestRunCompletedAt: completedAt,
+        updatedAt: now,
+        pendingBackgroundTasks: [{ taskId: "awaited", kind: "command", awaited: true }],
+      });
+      yield* Ref.set(currentShell, awaiting);
+      const read = relay.recordCompletionVisit(
+        { kind: "local-owner" },
+        THREAD_ID,
+        DateTime.formatIso(completedAt),
+      );
+      yield* read;
+      assert.lengthOf(publications, 0);
+      const finished = { ...awaiting, pendingBackgroundTasks: [] };
+      yield* Ref.set(currentShell, finished);
+      yield* relay.publishThread(THREAD_ID);
+      assert.lengthOf(publications, 0);
+      yield* Ref.set(currentShell, { ...finished, settledOverride: "settled" });
+      yield* read;
+      yield* receiptPublished;
+      assert.deepEqual(
+        publications.map(({ state, completionReceipt }) => ({ state, completionReceipt })),
+        [{ state: null, completionReceipt: { userId: "user-linked", completedAt } }],
+      );
+    }),
   );
 
   it.effect("holds a completion through a continuation gap, then publishes it once", () =>
