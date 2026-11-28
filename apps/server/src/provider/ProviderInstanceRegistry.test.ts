@@ -69,6 +69,7 @@ const layerBackgroundPolicyAlwaysRun = Layer.succeed(
   BackgroundPolicy.BackgroundPolicy,
   BackgroundPolicy.BackgroundPolicy.of({
     reportClientActivity: () => Effect.void,
+    hasAttendedDesktopFor: () => Effect.succeed(false),
     removeRpcClient: () => Effect.void,
     snapshot: Effect.succeed({
       hostPower: {

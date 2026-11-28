@@ -1,0 +1,1 @@
+ALTER TABLE "relay_environment_links" ADD COLUMN "desktop_completion_active_until" varchar(64);

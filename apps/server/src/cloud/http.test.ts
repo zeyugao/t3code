@@ -138,6 +138,8 @@ const layerLinkProofRoutes = HttpApiBuilder.layer(LinkProofTestApi).pipe(
       AgentAwarenessRelay.AgentAwarenessRelay,
       AgentAwarenessRelay.AgentAwarenessRelay.of({
         publishThread: () => Effect.void,
+        renewDesktopCompletionPresence: () => Effect.void,
+        recordCompletionVisit: () => Effect.void,
         drain: Effect.void,
         requestCatchUp: () => Effect.void,
         start: () => Effect.void,

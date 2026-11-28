@@ -15,7 +15,9 @@ interface Delivery {
   readonly job: FcmDeliveries.FcmDeliveryJob;
 }
 
-const decodeJob = Schema.decodeUnknownOption(FcmDeliveries.FcmDeliveryJob);
+const decodeJob = Schema.decodeUnknownOption(
+  Schema.Union([FcmDeliveries.FcmDeliveryMessage, FcmDeliveries.FcmDeliveryJob]),
+);
 
 // Publishes can race, so the newest job carries the latest thread state, not the latest enqueue.
 const byStateThenQueueTime = Order.combine(
@@ -31,6 +33,7 @@ const threadOf = ({ job }: Delivery) => ({
   environmentId: job.state?.environmentId ?? null,
   threadId: job.state?.threadId ?? null,
   replay: job.replay === true,
+  completionOnly: job.completionOnly === true,
 });
 
 // Processing re-reads the device's current card and thread state, so an older job for the same
@@ -82,7 +85,7 @@ export const processBatch = Effect.fn("relay.fcm_delivery_queue.process_batch")(
   for (const message of messages) {
     const job = decodeJob(message.body);
     if (Option.isSome(job)) {
-      deliveries.push({ message, job: job.value });
+      deliveries.push({ message, job: "activity" in job.value ? job.value.activity : job.value });
       continue;
     }
     message.retry();

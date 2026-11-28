@@ -1,12 +1,15 @@
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Digest from "effect/crypto/Digest";
+import * as Hex from "effect/encoding/Hex";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Mac from "effect/crypto/Mac";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { stableStringify } from "@t3tools/shared/relaySigning";
 
 import {
   RelayDeliveryKind as RelayDeliveryKindSchema,
@@ -23,8 +26,11 @@ import {
   signApnsDeliveryJob,
   type ApnsDeliveryJobPayload,
   type SignedApnsDeliveryJob,
+  type ApnsCompletionIdentity,
 } from "./apnsDeliveryJobs.ts";
 import * as RelayConfiguration from "../Config.ts";
+import { sendMobileDeliveryJob } from "./completionAlerts.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
 
 export class ApnsDeliveryQueueSendError extends Schema.TaggedError<ApnsDeliveryQueueSendError>()(
   "ApnsDeliveryQueueSendError",
@@ -49,6 +55,7 @@ export class ApnsDeliveryQueueSender extends Context.Service<
   {
     readonly send: (
       body: SignedApnsDeliveryJob,
+      delaySeconds?: number,
     ) => Effect.Effect<void, Cloudflare.Queues.SendError>;
   }
 >()("t3code-relay/agentActivity/ApnsDeliveryQueue/ApnsDeliveryQueueSender") {}
@@ -65,6 +72,8 @@ export class ApnsDeliveryQueue extends Context.Service<
       readonly apsEnvironment?: "sandbox" | "production" | null;
       readonly aggregate: ApnsDeliveryJobPayload["aggregate"];
       readonly alert?: ApnsDeliveryJobPayload["alert"];
+      readonly completionFallback?: ApnsCompletionIdentity | undefined;
+      readonly delaySeconds?: number;
     }) => Effect.Effect<RelayDeliveryResult, ApnsDeliveryQueueError>;
     readonly enqueuePushNotification: (input: {
       readonly userId: string;
@@ -73,6 +82,7 @@ export class ApnsDeliveryQueue extends Context.Service<
       readonly bundleId?: string | null;
       readonly apsEnvironment?: "sandbox" | "production" | null;
       readonly notification: NonNullable<ApnsDeliveryJobPayload["notification"]>;
+      readonly delaySeconds?: number;
     }) => Effect.Effect<RelayDeliveryResult, ApnsDeliveryQueueError>;
   }
 >()("t3code-relay/agentActivity/ApnsDeliveryQueue") {}
@@ -80,8 +90,31 @@ export class ApnsDeliveryQueue extends Context.Service<
 const make = Effect.gen(function* () {
   const sender = yield* ApnsDeliveryQueueSender;
   const random = yield* SecureRandom.SecureRandom;
+  const digest = yield* Digest.Digest;
   const config = yield* RelayConfiguration.RelayConfiguration;
   const mac = yield* Mac.Mac;
+  const presence = yield* DesktopCompletionPresence.DesktopCompletionPresence;
+  const completionJobId = (
+    kind: string,
+    userId: string,
+    deviceId: string,
+    completion: ApnsCompletionIdentity,
+  ) =>
+    digest
+      .digest(
+        Digest.sha256,
+        new TextEncoder().encode(
+          stableStringify([
+            kind,
+            userId,
+            deviceId,
+            completion.environmentId,
+            completion.threadId,
+            completion.completedAt,
+          ]),
+        ),
+      )
+      .pipe(Effect.map(Hex.encode));
 
   return ApnsDeliveryQueue.of({
     enqueueLiveActivity: Effect.fn("relay.apns_delivery_queue.enqueue_live_activity")(
@@ -91,7 +124,18 @@ const make = Effect.gen(function* () {
           "relay.delivery.kind": input.kind,
         });
         const now = yield* DateTime.now;
-        const jobId = yield* random.uuidV4().pipe(
+        const fallback = input.completionFallback;
+        const [jobId, completionFallback] = yield* Effect.all([
+          random.uuidV4(),
+          fallback
+            ? completionJobId(
+                "live-activity-completion",
+                input.userId,
+                input.deviceId,
+                fallback,
+              ).pipe(Effect.map((alertId) => ({ ...fallback, alertId })))
+            : Effect.undefined,
+        ]).pipe(
           Effect.mapError(
             (cause) =>
               new ApnsDeliveryQueueSendError({
@@ -107,6 +151,7 @@ const make = Effect.gen(function* () {
         yield* Effect.annotateCurrentSpan({ "relay.delivery.job_id": jobId });
         const payload = makeApnsDeliveryJobPayload({
           ...input,
+          completionFallback,
           aggregate:
             input.aggregate === null ? null : sanitizeAgentActivityAggregateState(input.aggregate),
           jobId,
@@ -117,7 +162,12 @@ const make = Effect.gen(function* () {
           secret: config.apnsDeliveryJobSigningSecret,
           payload,
         }).pipe(Effect.provideService(Mac.Mac, mac));
-        yield* sender.send(signed).pipe(
+        yield* (
+          fallback?.holdWhileDesktopActive
+            ? presence.recordCompletionEnqueue({ ...fallback, userId: input.userId, queuedAt: now })
+            : Effect.void
+        ).pipe(
+          Effect.andThen(sender.send(signed, input.delaySeconds)),
           Effect.mapError(
             (cause) =>
               new ApnsDeliveryQueueSendError({
@@ -150,7 +200,15 @@ const make = Effect.gen(function* () {
           "relay.thread_id": input.notification.threadId,
         });
         const now = yield* DateTime.now;
-        const jobId = yield* random.uuidV4().pipe(
+        const jobId = yield* (
+          input.notification.completionAt !== undefined
+            ? completionJobId("mobile-completion", input.userId, input.deviceId, {
+                environmentId: input.notification.environmentId,
+                threadId: input.notification.threadId,
+                completedAt: input.notification.completionAt,
+              })
+            : random.uuidV4()
+        ).pipe(
           Effect.mapError(
             (cause) =>
               new ApnsDeliveryQueueSendError({
@@ -181,7 +239,18 @@ const make = Effect.gen(function* () {
           secret: config.apnsDeliveryJobSigningSecret,
           payload,
         }).pipe(Effect.provideService(Mac.Mac, mac));
-        yield* sender.send(signed).pipe(
+        const completedAt = input.notification.completionAt;
+        yield* (
+          input.notification.holdWhileDesktopActive && completedAt !== undefined
+            ? presence.recordCompletionEnqueue({
+                ...input.notification,
+                completedAt,
+                userId: input.userId,
+                queuedAt: now,
+              })
+            : Effect.void
+        ).pipe(
+          Effect.andThen(sender.send(signed, input.delaySeconds)),
           Effect.mapError(
             (cause) =>
               new ApnsDeliveryQueueSendError({
@@ -220,8 +289,8 @@ export const layerCloudflareQueues = (
         ApnsDeliveryQueueSender,
         ApnsDeliveryQueueSender.of({
           send: Effect.fn("ApnsDeliveryQueueSender.send")(
-            function* (body) {
-              return yield* sender.send(body);
+            function* (body, delaySeconds) {
+              return yield* sendMobileDeliveryJob(sender, body, delaySeconds);
             },
             Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
           ),

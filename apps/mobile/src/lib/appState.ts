@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AccessibilityInfo, AppState, Platform } from "react-native";
+
+import { isAndroidWindowFocused } from "../features/agent-awareness/androidNotifications";
 
 type Listener = () => void;
 
@@ -22,6 +24,35 @@ export function subscribeAppActive(onActive: Listener): () => void {
 
 export function useAppActive(): boolean {
   return useSyncExternalStore(subscribeAppState, isAppActive);
+}
+
+// Android can cover an active app with the notification shade without changing AppState.
+let windowFocused = true;
+const windowFocusListeners = new Set<Listener>();
+if (Platform.OS === "android") {
+  const setWindowFocus = (focused: boolean) => {
+    windowFocused = focused;
+    for (const listener of windowFocusListeners) listener();
+  };
+  AppState.addEventListener("blur", () => setWindowFocus(false));
+  AppState.addEventListener("focus", () => setWindowFocus(true));
+}
+
+export function isAppViewing(): boolean {
+  return isAppActive() && (isAndroidWindowFocused() ?? windowFocused);
+}
+
+function subscribeAppViewing(onChange: Listener): () => void {
+  const unsubscribe = subscribeAppState(onChange);
+  windowFocusListeners.add(onChange);
+  return () => {
+    windowFocusListeners.delete(onChange);
+    unsubscribe();
+  };
+}
+
+export function useAppViewing(): boolean {
+  return useSyncExternalStore(subscribeAppViewing, isAppViewing);
 }
 
 function isAppForeground(): boolean {
