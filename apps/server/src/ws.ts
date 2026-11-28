@@ -160,6 +160,7 @@ import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
+import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
@@ -2824,9 +2825,14 @@ export const layerServerConfigWsRpc = (options: {
     }),
   );
 
-export const layerServerLifecycleAndTelemetryWsRpc = (currentSessionId: AuthSessionId) =>
+export const layerServerLifecycleAndTelemetryWsRpc = (
+  currentSession: EnvironmentAuth.AuthenticatedSession,
+) =>
   ServerLifecycleAndTelemetryWsRpcGroup.toLayer(
     Effect.gen(function* () {
+      const completionViewer = EnvironmentAuth.mobileCompletionAlertViewer(currentSession);
+      const awarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
+      const currentSessionId = currentSession.sessionId;
       const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
@@ -2860,7 +2866,18 @@ export const layerServerLifecycleAndTelemetryWsRpc = (currentSessionId: AuthSess
                 currentSessionId,
                 RpcClientId.make(metadata.client.id),
                 input,
+                completionViewer,
               ),
+            ),
+            Effect.tap(() =>
+              (input.desktopCompletionPresence || input.deferMobileCompletionAlerts) &&
+              input.clientKind === "desktop-renderer" &&
+              input.visible &&
+              input.focused &&
+              input.recentlyInteracted &&
+              completionViewer
+                ? awarenessRelay.renewDesktopCompletionPresence(completionViewer)
+                : Effect.void,
             ),
           ),
         [WS_METHODS.subscribeServerLifecycle]: (_input) =>
@@ -3148,6 +3165,9 @@ export const layerOrchestrationDispatchWsRpc = (options: {
   OrchestrationDispatchWsRpcGroup.toLayer(
     Effect.gen(function* () {
       const { currentSession, clientAnalyticsProps: originProps } = options;
+      const completionViewer = EnvironmentAuth.mobileCompletionAlertViewer(currentSession);
+      const awarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
+
       const intakeContext = yield* Effect.context<
         | ThreadManagementService.ThreadManagementService
         | ThreadLaunchService.ThreadLaunchService
@@ -3221,9 +3241,20 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                   ),
                 )
                 .pipe(
-                  Effect.tap((result) =>
-                    result.replayed ? Effect.void : recordClientCommandAnalytics(command),
-                  ),
+                  Effect.tap((result) => {
+                    if (
+                      command.type === "thread.visit" &&
+                      command.seenCompletionAt &&
+                      completionViewer
+                    ) {
+                      return awarenessRelay.recordCompletionVisit(
+                        completionViewer,
+                        command.threadId,
+                        command.seenCompletionAt,
+                      );
+                    }
+                    return result.replayed ? Effect.void : recordClientCommandAnalytics(command);
+                  }),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
@@ -3334,7 +3365,7 @@ const layerWsRpc = (
       settingsClient,
       directFileAttachments,
     }),
-    layerServerLifecycleAndTelemetryWsRpc(currentSession.sessionId),
+    layerServerLifecycleAndTelemetryWsRpc(currentSession),
     layerAuthAccessWsRpc(currentSession.sessionId),
     layerOrchestrationReadWsRpc,
     layerOrchestrationDispatchWsRpc({

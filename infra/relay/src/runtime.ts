@@ -16,6 +16,7 @@ import { RelayApi } from "@t3tools/contracts/relay";
 
 import * as AccountDeletion from "./accounts/AccountDeletion.ts";
 import * as AgentActivityPublisher from "./agentActivity/AgentActivityPublisher.ts";
+import * as DesktopCompletionPresence from "./agentActivity/DesktopCompletionPresence.ts";
 import * as AgentActivityRows from "./agentActivity/AgentActivityRows.ts";
 import * as ApnsClient from "./agentActivity/ApnsClient.ts";
 import * as ApnsDeliveries from "./agentActivity/ApnsDeliveries.ts";
@@ -123,7 +124,9 @@ export const layerRelayRuntime = Layer.empty.pipe(
   ),
   Layer.provideMerge(ApnsClient.layer.pipe(Layer.provideMerge(ApnsProviderTokens.layer))),
   Layer.provideMerge(ApnsDeliveryQueue.layer),
-  Layer.provideMerge(Layer.mergeAll(AgentActivityRows.layer, Devices.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(AgentActivityRows.layer, DesktopCompletionPresence.layer, Devices.layer),
+  ),
   Layer.provideMerge(EnvironmentCredentials.layer),
   Layer.provideMerge(
     Layer.mergeAll(

@@ -9,6 +9,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import * as EnvironmentRegistry from "../connection/registry.ts";
@@ -16,6 +17,7 @@ import { visitThread, type VisitThreadInput } from "../operations/commands.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import * as EnvironmentSessions from "./environmentSessions.ts";
 import * as EnvironmentShells from "./environmentShells.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
 import { type AtomCommand, runAtomCommand } from "./runtime.ts";
 import { selectThreadShell } from "./threadShell.ts";
 import { type ThreadOpenLedger, ThreadOpens } from "./threadSearch.ts";
@@ -37,6 +39,8 @@ interface VisitedShell {
   readonly lastVisitedAt?: string | null | undefined;
   readonly opens?: { readonly openedAt: number } | null | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
+  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly pendingSubagentRequest?: EnvironmentThreadShell["pendingSubagentRequest"];
   /**
    * When a wake the user is looking at took effect. Any wake newer than
    * `lastVisitedAt` bypasses the streaming throttle (and advances the watermark
@@ -64,6 +68,8 @@ export interface ThreadVisitTrackerOptions {
    * recorded; the open and the watermark catch up when it turns true.
    */
   readonly viewingAtom?: Atom.Atom<boolean>;
+  readonly isViewing?: () => boolean;
+  readonly reportSeenCompletions?: boolean;
 }
 
 interface ThreadVisitTrackerHooks {
@@ -74,6 +80,7 @@ interface ThreadVisitTrackerHooks {
   readonly schedule: (delayMs: number, run: () => void) => () => void;
   readonly shell: () => VisitedShell | null;
   readonly sessionGeneration: () => number;
+  readonly reportSeenCompletions?: boolean | undefined;
   readonly viewing: () => boolean;
   /** Sends the visit; `done` hears whether the server accepted it. */
   readonly send: (
@@ -152,12 +159,29 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       lastAcceptedUpdatedAt !== null &&
       Date.parse(lastAcceptedUpdatedAt) >= targetVisitedAtMs);
 
+  let lastReportedCompletion: string | null = null;
+      const seenCompletionFor = (shell: VisitedShell, visitedAt: string) => {
+        const completedAt = shell.latestRun?.completedAt;
+        if (
+          !hooks.reportSeenCompletions ||
+          !completedAt ||
+          shell.pendingSubagentRequest ||
+          (shell.source && !hasCompletedAgentAwareness(shell.source))
+        )
+          return undefined;
+        const completedAtMs = Date.parse(completedAt);
+        return completedAtMs <= Date.parse(visitedAt) &&
+          (lastReportedCompletion === null || completedAtMs > Date.parse(lastReportedCompletion))
+          ? completedAt
+          : undefined;
+      };
   const dispatch = (
     shell: VisitedShell,
     visitedAt: string,
     opened: boolean,
     requestVisitedAt = visitedAt,
   ) => {
+    if (!hooks.viewing()) return;
     clearTimer();
     retryPending = false;
     if (opened) pendingOpenConfirmation = null;
@@ -170,12 +194,15 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     lastDispatchedUpdatedAt = visitedAt;
     lastDispatchAt = hooks.now();
     lastDispatchGeneration = hooks.sessionGeneration();
+    const seenCompletionAt = seenCompletionFor(shell, requestVisitedAt);
+    if (seenCompletionAt) lastReportedCompletion = seenCompletionAt;
     hooks.send(
       {
         environmentId: shell.environmentId,
         input: {
           threadId: shell.id,
           visitedAt: requestVisitedAt,
+          ...(seenCompletionAt ? { seenCompletionAt } : {}),
           ...(opened ? { opened: true } : {}),
         },
       },
@@ -185,13 +212,14 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
           accept(requestVisitedAt);
           return;
         }
+        if (seenCompletionAt && lastReportedCompletion === seenCompletionAt) lastReportedCompletion = null;
         const currentShell = hooks.shell();
         const baseline = { openedAtBefore, alreadySeenBefore };
         const openConfirmed = !opened || openConfirmedByShell(currentShell, baseline, visitedAtMs);
         const watermarkConfirmed =
           lastAcceptedUpdatedAt !== null && Date.parse(lastAcceptedUpdatedAt) >= visitedAtMs;
         // Keep acceptance across a subsequent mark-unread, even if the ack was lost.
-        if (openConfirmed && watermarkConfirmed) return;
+        if (openConfirmed && watermarkConfirmed && !seenCompletionAt) return;
         if (opened && openAdvanced(currentShell, openedAtBefore) && markedUnread(currentShell))
           return;
         if (lastDispatchedUpdatedAt !== visitedAt) return;
@@ -248,7 +276,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       retryPending &&
       lastAcceptedUpdatedAt !== null &&
       lastDispatchedUpdatedAt !== null &&
-      Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt)
+      Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt) && !seenCompletionFor(shell,visitedAt)
     ) {
       const dispatchedAtMs = Date.parse(lastDispatchedUpdatedAt);
       if (
@@ -286,6 +314,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       );
       return;
     }
+    if (seenCompletionFor(shell,visitedAt)) { dispatch(shell,visitedAt,false); return; }
     const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
     if (!Number.isNaN(lastVisitedAtMs) && lastVisitedAtMs >= updatedAtMs) {
       // Already seen, so a later mark-unread stays sticky even when no open was sent.
@@ -364,7 +393,8 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         },
         shell: () => registry.get(shellAtom),
         sessionGeneration: () => registry.get(sessionGenerationAtom),
-        viewing: () => viewingAtom === undefined || registry.get(viewingAtom),
+        reportSeenCompletions: options.reportSeenCompletions,
+        viewing: () => options.isViewing?.() !== false && (viewingAtom === undefined || registry.get(viewingAtom)),
         send: (target, done) => {
           void runAtomCommand(registry, options.visit, target, { reportFailure: false }).then(
             (result) => done(!AsyncResult.isFailure(result)),

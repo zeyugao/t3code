@@ -391,6 +391,58 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
     },
   );
 
+  it.effect("checks desktop activity again when delivering a queued completion", () => {
+    const alice = Story.User.ref("user_desktop");
+    const box = Story.Host.ref("env-desktop");
+    const phone = Story.Device.android("phone", { label: "Pixel", pushToken: "fcm-phone" });
+    const complete = (threadId: string, completedAt: string, deliverAfter: string) =>
+      Story.Host.publishActivity(box, threadId, {
+        phase: "completed",
+        headline: "Finished",
+        mobileCompletionAlert: {
+          userId: alice.userId,
+          completedAt,
+          deliverAfter,
+          seen: false,
+          holdWhileDesktopActive: true,
+        },
+      });
+    const expectAlerts = (count: number) =>
+      Story.expect(`sent ${count} completion alerts`, ({ ctx }) => {
+        const alerts = ctx.http.fcmRequests.filter(({ bodyText }) => {
+          const { message } = decodeJson(bodyText) as { message: { data: Record<string, string> } };
+          return message.data.alert_id !== undefined;
+        });
+        expect(alerts).toHaveLength(count);
+      });
+
+    return story(
+      Story.User.link(alice, box, { managedTunnelsEnabled: false }),
+      Story.User.registerDevice(alice, phone),
+      Story.ok(),
+      complete("first", "2026-07-01T12:00:00.000Z", "2026-07-01T12:00:15.000Z"),
+      Story.ok(),
+      Story.advance("5 seconds"),
+      Story.do("desktop becomes active before delivery", ({ ctx }) =>
+        Effect.promise(() =>
+          ctx.db
+            .update(RelaySchema.relayEnvironmentLinks)
+            .set({ desktopCompletionActiveUntil: "2026-07-01T12:01:05.000Z" })
+            .where(eq(RelaySchema.relayEnvironmentLinks.userId, alice.userId)),
+        ),
+      ),
+      Story.advance("10 seconds"),
+      Story.drainFcm({ retried: 0 }),
+      expectAlerts(0),
+      Story.advance("1 minute"),
+      complete("second", "2026-07-01T12:01:15.000Z", "2026-07-01T12:01:30.000Z"),
+      Story.ok(),
+      Story.advance("15 seconds"),
+      Story.drainFcm({ retried: 0 }),
+      expectAlerts(1),
+    );
+  });
+
   it.effect(
     "prunes expired activity rows, abandoned Live Activities, 30-day tokenless devices, and 30-day revoked links on cron",
     () => {

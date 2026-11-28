@@ -44,6 +44,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
 import * as PairingGrantStore from "../src/auth/PairingGrantStore.ts";
+import * as AgentAwarenessRelay from "../src/relay/AgentAwarenessRelay.ts";
+import * as EnvironmentKeys from "../src/cloud/environmentKeys.ts";
 import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
 import * as BackgroundPolicy from "../src/background/BackgroundPolicy.ts";
@@ -775,6 +777,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
   ).pipe(Layer.provideMerge(stageProjectsAndWorkspaces));
 
   return Layer.mergeAll(
+    AgentAwarenessRelay.layer.pipe(Layer.provide(EnvironmentKeys.layer)),
     ThreadLaunchService.layer,
     layerThreadWorktreeRestore,
     VcsStatusBroadcaster.layer.pipe(

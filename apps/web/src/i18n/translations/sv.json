@@ -23604,5 +23604,7 @@
   "db7510b9fd01d062": "Åsidosättningar",
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
-  "d474542c17ada902": "Lägg till åsidosättning"
+  "d474542c17ada902": "Lägg till åsidosättning",
+  "f4be7b736cecce20": "Hoppa över telefonaviseringar när du använder datorn",
+  "992a508240bad94f": "Hoppa över väntande aviseringar om slutfört arbete medan du använder T3 på datorn."
 }

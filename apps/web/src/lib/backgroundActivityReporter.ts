@@ -17,7 +17,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -25,6 +24,9 @@ import { randomUUID } from "./utils";
 
 const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
 const REPORT_INTERVAL_MS = 75_000;
+// The relay's desktop presence expires sooner than the general background activity lease.
+const DESKTOP_PRESENCE_INTERVAL_MS = 20_000;
+const DESKTOP_INPUT_WINDOW_MS = 60_000;
 // Capped tightly so a stalled lookup cannot push renewals past the 120s lease.
 const STATE_LOOKUP_TIMEOUT_MS = 2_000;
 // Shorter than the interval, so a report that never settles cannot hold up the next one.
@@ -76,6 +78,19 @@ interface RetainedScope {
 
 const retainedScopes = new Map<string, RetainedScope>();
 const retainedScopeListeners = new Set<() => void>();
+let desktopAlertEnvironment: EnvironmentId | null = null;
+let reportDesktopCompletionPresence = false;
+
+export function setDesktopAlertPreferences(
+  environmentId: EnvironmentId | null,
+  enabled: boolean,
+): void {
+  if (desktopAlertEnvironment === environmentId && reportDesktopCompletionPresence === enabled)
+    return;
+  desktopAlertEnvironment = environmentId;
+  reportDesktopCompletionPresence = enabled;
+  notifyRetainedScopesChanged();
+}
 
 function notifyRetainedScopesChanged(): void {
   for (const listener of retainedScopeListeners) {
@@ -127,6 +142,7 @@ function createActivityReport(
   environmentId: EnvironmentId,
   lastInteractionAtMs: number,
   observedAtMs: number,
+  desktopRecentlyInteracted: boolean,
 ): ClientActivityReportInput {
   const scopes = [...BASELINE_SCOPES];
   const matchedKeys: string[] = [];
@@ -149,6 +165,12 @@ function createActivityReport(
     visible: document.visibilityState === "visible",
     focused: document.hasFocus(),
     recentlyInteracted: wasRecentlyInteracted(lastInteractionAtMs, observedAtMs),
+    ...(desktopRecentlyInteracted && environmentId === desktopAlertEnvironment
+      ? { deferMobileCompletionAlerts: true as const }
+      : {}),
+    ...(desktopRecentlyInteracted && reportDesktopCompletionPresence
+      ? { desktopCompletionPresence: true as const }
+      : {}),
     appState: document.visibilityState === "visible" ? "active" : "background",
     scopes,
     ttlMs: LEASE_TTL_MS,
@@ -163,6 +185,8 @@ function reportFingerprint(report: ClientActivityReportInput): string {
     report.visible,
     report.focused,
     report.recentlyInteracted,
+    report.deferMobileCompletionAlerts,
+    report.desktopCompletionPresence,
     report.appState,
     report.scopes,
   ]);
@@ -241,6 +265,7 @@ export const layer = Layer.effectDiscard(
     const clock = yield* Clock.Clock;
     const layerScope = yield* Effect.scope;
     const reportRequests = yield* Queue.sliding<void>(1);
+    const immediateReports = yield* Queue.sliding<void>(1);
     const requestReport = () => Queue.offerUnsafe(reportRequests, undefined);
     const lastSentByEnvironment = new Map<EnvironmentId, LastSentReport>();
     const inFlightByEnvironment = new Map<EnvironmentId, ReportAttempt>();
@@ -318,22 +343,35 @@ export const layer = Layer.effectDiscard(
       inFlightByEnvironment.clear();
       requestReport();
     };
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== "visible") {
-        cancelAllPendingRetries();
-      }
-      requestReport();
-    };
     let lastInteractionAtMs = clock.currentTimeMillisUnsafe();
-    const recordInteraction = () => {
+    let lastUserInputAtMs: number | null = null;
+    const isDesktop = Boolean(window.desktopBridge);
+    const hasRecentInput = (now: number) =>
+      lastUserInputAtMs !== null &&
+      (isDesktop
+        ? lastUserInputAtMs <= now && now - lastUserInputAtMs < DESKTOP_INPUT_WINDOW_MS
+        : wasRecentlyInteracted(lastUserInputAtMs, now));
+    const attendingDesktop = () =>
+      reportDesktopCompletionPresence &&
+      isDesktop &&
+      hasRecentInput(clock.currentTimeMillisUnsafe()) &&
+      document.visibilityState === "visible" &&
+      document.hasFocus();
+    const reportOnReturn = () =>
+      attendingDesktop() ? Queue.offerUnsafe(immediateReports, undefined) : requestReport();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") cancelAllPendingRetries();
+      reportOnReturn();
+    };
+    const recordInteraction = (event: Event) => {
       const observedAtMs = clock.currentTimeMillisUnsafe();
       const wasRecent = wasRecentlyInteracted(lastInteractionAtMs, observedAtMs);
       lastInteractionAtMs = observedAtMs;
-      if (!wasRecent) {
-        requestReport();
-      }
+      const wasInputRecent = hasRecentInput(observedAtMs);
+      if (event.isTrusted) lastUserInputAtMs = observedAtMs;
+      if (!wasRecent || (event.isTrusted && !wasInputRecent)) reportOnReturn();
     };
-    const passiveListenerOptions = { passive: true } as const;
+    const inputOptions = { capture: true, passive: true } as const;
 
     const syncStateWatchers = Effect.fn("BackgroundActivityReporter.syncStateWatchers")(function* (
       entries: ReadonlyMap<EnvironmentId, { readonly enabled: boolean }>,
@@ -486,7 +524,12 @@ export const layer = Layer.effectDiscard(
           const attemptReassertEpoch = reassertEpochByEnvironment.get(environmentId) ?? 0;
           const observedAtMs = yield* Clock.currentTimeMillis;
           const observedAtNanos = yield* Clock.monotonicTimeNanos;
-          const payload = createActivityReport(environmentId, lastInteractionAtMs, observedAtMs);
+          const payload = createActivityReport(
+            environmentId,
+            lastInteractionAtMs,
+            observedAtMs,
+            isDesktop && hasRecentInput(observedAtMs),
+          );
           if (attemptIsRetry && !payload.visible) {
             return;
           }
@@ -608,13 +651,14 @@ export const layer = Layer.effectDiscard(
       Effect.sync(() => {
         retainedScopeListeners.add(requestReport);
         document.addEventListener("visibilitychange", handleVisibilityChange);
-        window.addEventListener("focus", requestReport);
+        window.addEventListener("focus", reportOnReturn);
         window.addEventListener("blur", requestReport);
         window.addEventListener("online", handleOnline);
-        window.addEventListener("pointermove", recordInteraction);
-        window.addEventListener("keydown", recordInteraction);
-        window.addEventListener("wheel", recordInteraction, passiveListenerOptions);
-        window.addEventListener("touchstart", recordInteraction, passiveListenerOptions);
+        window.addEventListener("pointermove", recordInteraction, inputOptions);
+        window.addEventListener("pointerdown", recordInteraction, inputOptions);
+        window.addEventListener("keydown", recordInteraction, inputOptions);
+        window.addEventListener("wheel", recordInteraction, inputOptions);
+        window.addEventListener("touchstart", recordInteraction, inputOptions);
       }),
       () =>
         Effect.sync(() => {
@@ -625,13 +669,14 @@ export const layer = Layer.effectDiscard(
           }
           retainedScopeListeners.delete(requestReport);
           document.removeEventListener("visibilitychange", handleVisibilityChange);
-          window.removeEventListener("focus", requestReport);
+          window.removeEventListener("focus", reportOnReturn);
           window.removeEventListener("blur", requestReport);
           window.removeEventListener("online", handleOnline);
-          window.removeEventListener("pointermove", recordInteraction);
-          window.removeEventListener("keydown", recordInteraction);
-          window.removeEventListener("wheel", recordInteraction);
-          window.removeEventListener("touchstart", recordInteraction);
+          window.removeEventListener("pointermove", recordInteraction, inputOptions);
+          window.removeEventListener("pointerdown", recordInteraction, inputOptions);
+          window.removeEventListener("keydown", recordInteraction, inputOptions);
+          window.removeEventListener("wheel", recordInteraction, inputOptions);
+          window.removeEventListener("touchstart", recordInteraction, inputOptions);
         }),
     );
 
@@ -642,13 +687,26 @@ export const layer = Layer.effectDiscard(
       ),
       Effect.forkScoped,
     );
+    const startHeartbeat = (ms: number) =>
+      Effect.sleep(ms).pipe(
+        Effect.andThen(Effect.sync(reportOnReturn)),
+        Effect.forever,
+        Effect.forkIn(layerScope),
+      );
+    let interval = REPORT_INTERVAL_MS;
+    let heartbeat = yield* startHeartbeat(interval);
+    const updateHeartbeat = Effect.gen(function* () {
+      const next = attendingDesktop() ? DESKTOP_PRESENCE_INTERVAL_MS : REPORT_INTERVAL_MS;
+      if (next === interval) return;
+      yield* Fiber.interrupt(heartbeat);
+      interval = next;
+      heartbeat = yield* startHeartbeat(interval);
+    });
     yield* Stream.fromQueue(reportRequests).pipe(
       Stream.debounce("250 millis"),
+      Stream.merge(Stream.fromQueue(immediateReports)),
+      Stream.tap(() => updateHeartbeat),
       Stream.runForEach(() => report),
-      Effect.forkScoped,
-    );
-    yield* Effect.sync(requestReport).pipe(
-      Effect.repeat(Schedule.spaced(`${REPORT_INTERVAL_MS} millis`)),
       Effect.forkScoped,
     );
   }),

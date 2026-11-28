@@ -23842,5 +23842,7 @@
   "db7510b9fd01d062": "Überschreibungen",
   "4b0d04596075e4c8": "Jedes Repository verwendet das Standardkonto. Füge eine Überschreibung hinzu, um für einen Besitzer oder ein Repository eine andere Anmeldung zu verwenden.",
   "1c62629150f90c20": "Alle Repositorys dieses Besitzers",
-  "d474542c17ada902": "Überschreibung hinzufügen"
+  "d474542c17ada902": "Überschreibung hinzufügen",
+  "f4be7b736cecce20": "Handybenachrichtigungen bei Desktop-Nutzung überspringen",
+  "992a508240bad94f": "Unterdrückt ausstehende Abschlussmeldungen, wenn du T3 auf dem Desktop verwendest."
 }
