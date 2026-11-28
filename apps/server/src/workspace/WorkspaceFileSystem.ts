@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- contained reads and writes open with O_NOFOLLOW and O_NONBLOCK, which Effect's FileSystem cannot pass
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
@@ -7,11 +8,14 @@ import type {
   FilesystemGetMetadataInput,
   FilesystemGetMetadataResult,
 } from "@t3tools/contracts/filesystem";
-import type {
-  ProjectReadFileInput,
-  ProjectReadFileResult,
-  ProjectWriteFileInput,
-  ProjectWriteFileResult,
+import {
+  type ProjectReadFileInput,
+  type ProjectReadFileResult,
+  type ProjectWriteFileInput,
+  type ProjectWriteFileResult,
+  PROJECT_EDIT_FILE_MAX_BYTES,
+  type ProjectSaveFileInput,
+  type ProjectSaveFileResult,
 } from "@t3tools/contracts/project";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
@@ -35,6 +39,7 @@ import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import { fileHeaderMimeType } from "./fileHeaderMimeType.ts";
 import { toHostDrivePath } from "./hostDrivePath.ts";
+import { withWorkspaceLease } from "./workspaceLease.ts";
 
 const PROJECT_READ_FILE_MAX_BYTES = 1024 * 1024;
 // A file that was opened below the read limit can grow past it while somebody types.
@@ -168,6 +173,14 @@ export class WorkspaceFileSystem extends Context.Service<
       ProjectReadFileResult,
       WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
     >;
+    readonly saveFile: (
+      input: ProjectSaveFileInput,
+    ) => Effect.Effect<
+      ProjectSaveFileResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
+    >;
     /** Writes inside a known workspace only. */
     readonly writeFile: (
       input: ProjectWriteFileInput,
@@ -182,6 +195,128 @@ export class WorkspaceFileSystem extends Context.Service<
 >()("t3/workspace/WorkspaceFileSystem") {}
 
 const UTF8_BOM = "\uFEFF";
+const utf8BomBytes = Buffer.from(UTF8_BOM);
+const fileRevision = (bytes: Uint8Array) =>
+  NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+
+const missingFile = (cause: unknown) => (cause as NodeJS.ErrnoException).code === "ENOENT";
+
+async function readSaveSnapshot(handle: NodeFSP.FileHandle) {
+  const stat = await handle.stat({ bigint: true });
+  if (!stat.isFile() || stat.nlink !== 1n || stat.size > PROJECT_EDIT_FILE_MAX_BYTES) return null;
+  const buffer = Buffer.alloc(Number(stat.size) + 1);
+  let offset = 0;
+  while (offset < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+    if (bytesRead === 0) break;
+    offset += bytesRead;
+  }
+  if (BigInt(offset) !== stat.size) return null;
+  if (!sameSaveVersion(stat, await handle.stat({ bigint: true }))) return null;
+  const bytes = buffer.subarray(0, offset);
+  return { bytes, revision: fileRevision(bytes), stat };
+}
+
+const statSaveTarget = (filePath: string) =>
+  NodeFSP.stat(filePath, { bigint: true }).catch((cause: unknown) => {
+    if (missingFile(cause)) return null;
+    throw cause;
+  });
+
+const sameSaveVersion = (a: NodeFS.BigIntStats, b: NodeFS.BigIntStats) =>
+  b.isFile() &&
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.ctimeNs === b.ctimeNs &&
+  a.mtimeNs === b.mtimeNs;
+
+type NamedSaveVersion =
+  | { readonly _tag: "Current"; readonly stat: NodeFS.BigIntStats }
+  | { readonly _tag: "Changed" }
+  | { readonly _tag: "Missing" };
+type VerifySaveBytes = (expected: Buffer) => Promise<boolean>;
+
+async function truncateSaveSnapshot(
+  handle: NodeFSP.FileHandle,
+  verify: VerifySaveBytes,
+  expected: Buffer,
+  length: number,
+) {
+  if (!(await verify(expected))) return false;
+  await handle.truncate(length);
+  return true;
+}
+
+function savedPrefix(before: Buffer, prefix: Buffer, offset: number) {
+  return Buffer.concat([prefix.subarray(0, offset), before.subarray(offset)]);
+}
+
+async function writeSavePrefix(
+  handle: NodeFSP.FileHandle,
+  verify: VerifySaveBytes,
+  before: Buffer,
+  prefix: Buffer,
+  onProgress?: (offset: number) => void,
+) {
+  let offset = 0;
+  while (offset < prefix.length) {
+    if (offset > 0 && !(await verify(savedPrefix(before, prefix, offset)))) return null;
+    const { bytesWritten } = await handle.write(prefix, offset, prefix.length - offset, offset);
+    if (bytesWritten === 0) throw new Error("File save did not advance");
+    offset += bytesWritten;
+    onProgress?.(offset);
+  }
+  return savedPrefix(before, prefix, offset);
+}
+
+async function writeSaveSnapshot(
+  handle: NodeFSP.FileHandle,
+  statNamedFile: () => Promise<NamedSaveVersion>,
+  before: Buffer,
+  after: Buffer,
+) {
+  const verify: VerifySaveBytes = async (expected) => {
+    const current = await readSaveSnapshot(handle);
+    if (!current?.bytes.equals(expected)) return false;
+    const named = await statNamedFile();
+    return named._tag === "Current" && sameSaveVersion(current.stat, named.stat);
+  };
+  let offset = 0;
+  try {
+    const intermediate = await writeSavePrefix(handle, verify, before, after, (written) => {
+      offset = written;
+    });
+    if (intermediate === null) return false;
+    return (
+      after.length >= before.length ||
+      (await truncateSaveSnapshot(handle, verify, intermediate, after.length))
+    );
+  } catch (saveError) {
+    if (offset > 0) {
+      try {
+        // Roll back only our bytes, while the requested path still names the same file.
+        const partial = savedPrefix(before, after, offset);
+        if (await verify(partial)) {
+          const restored = await writeSavePrefix(
+            handle,
+            verify,
+            partial,
+            before.subarray(0, offset),
+          );
+          if (restored !== null && restored.length > before.length) {
+            await truncateSaveSnapshot(handle, verify, restored, before.length);
+          }
+        }
+      } catch (restoreError) {
+        throw new AggregateError([saveError, restoreError], "File save and rollback failed", {
+          cause: restoreError,
+        });
+      }
+    }
+    throw saveError;
+  }
+}
 
 async function startsWithUtf8Bom(filePath: string): Promise<boolean> {
   const handle = await NodeFSP.open(
@@ -277,6 +412,9 @@ export const make = Effect.gen(function* () {
   const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
   const isServerInternalPath = yield* makeIsServerInternalPath;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const platform = yield* HostProcess.Platform;
+  const saveLease = (realPath: string) =>
+    "file:" + (platform === "win32" ? realPath.toLowerCase() : realPath);
 
   const toHostPath = (requestedPath: string) =>
     toHostDrivePath(requestedPath).pipe(
@@ -355,6 +493,24 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  const statApprovedFile = async (
+    requestedPath: string,
+    approvedPath: string,
+  ): Promise<NamedSaveVersion> => {
+    const stat = await statSaveTarget(requestedPath);
+    if (stat === null) return { _tag: "Missing" };
+    if (!stat.isFile()) return { _tag: "Changed" };
+    // stat follows parent symlinks; the name must still resolve to the path approved for this operation.
+    const realPath = await NodeFSP.realpath(requestedPath).catch((cause: unknown) => {
+      if (missingFile(cause)) return null;
+      throw cause;
+    });
+    if (realPath === null) return { _tag: "Missing" };
+    return path.relative(approvedPath, realPath) === ""
+      ? { _tag: "Current", stat }
+      : { _tag: "Changed" };
+  };
+
   // Reject Git folders, including renamed bare repos whose config/hooks can execute; paths must be normalized.
   // Stop at linked worktrees' .git files since worktrees can sit inside bare repos.
   const isInGitFolder = async (absolutePath: string) => {
@@ -422,7 +578,12 @@ export const make = Effect.gen(function* () {
           () => Effect.succeed(null),
         ),
       );
-      return { relativePath: requestedPath, realTargetPath, outsideRoot: false };
+      return {
+        relativePath: requestedPath,
+        realTargetPath,
+        outsideRoot: false,
+        requestedPath: null,
+      };
     }
 
     const target = yield* workspacePaths.resolveRelativePathWithinRoot({
@@ -450,7 +611,12 @@ export const make = Effect.gen(function* () {
       ),
     );
     if (realWorkspaceRoot === null) {
-      return { relativePath: target.relativePath, realTargetPath: null, outsideRoot: false };
+      return {
+        relativePath: target.relativePath,
+        realTargetPath: null,
+        outsideRoot: false,
+        requestedPath: null,
+      };
     }
     const resolved = yield* Effect.tryPromise({
       try: async () => {
@@ -506,6 +672,7 @@ export const make = Effect.gen(function* () {
       relativePath: target.relativePath,
       realTargetPath: resolved.exists ? resolved.realTargetPath : null,
       outsideRoot,
+      requestedPath: target.absolutePath,
     };
   });
 
@@ -558,7 +725,7 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           if (handle === null) return absentResult;
           const stat = yield* Effect.tryPromise({
-            try: () => handle.stat(),
+            try: () => handle.stat({ bigint: true }),
             catch: (cause) =>
               new WorkspaceFileSystemOperationError({
                 workspaceRoot: input.cwd,
@@ -577,7 +744,8 @@ export const make = Effect.gen(function* () {
             });
           }
 
-          const bytesToRead = Math.min(stat.size, maxBytes);
+          const byteLength = Number(stat.size);
+          const bytesToRead = Math.min(byteLength, maxBytes);
           const buffer = Buffer.alloc(bytesToRead);
           let offset = 0;
           while (offset < bytesToRead) {
@@ -597,7 +765,7 @@ export const make = Effect.gen(function* () {
             offset += bytesRead;
           }
           const fileBytes = buffer.subarray(0, offset);
-          const truncated = stat.size > maxBytes;
+          const truncated = byteLength > maxBytes;
           const binaryFileError = () =>
             new WorkspaceBinaryFileError({
               workspaceRoot: input.cwd,
@@ -617,12 +785,30 @@ export const make = Effect.gen(function* () {
                   }),
             catch: binaryFileError,
           });
+          const requestedPath = target.requestedPath;
+          const current =
+            input.withRevision === true &&
+            !target.outsideRoot &&
+            requestedPath !== null &&
+            stat.nlink === 1n &&
+            offset === byteLength &&
+            offset <= PROJECT_EDIT_FILE_MAX_BYTES
+              ? yield* Effect.promise(() =>
+                  statApprovedFile(requestedPath, realTargetPath).catch(() => null),
+                )
+              : null;
           return {
             relativePath: target.relativePath,
             contents,
-            byteLength: truncated ? stat.size : offset,
+            byteLength: truncated ? byteLength : offset,
             truncated,
             ...(target.outsideRoot ? { readOnly: true } : {}),
+            ...(current?._tag === "Current" && sameSaveVersion(stat, current.stat)
+              ? {
+                  revision: fileRevision(fileBytes),
+                  hasUtf8Bom: fileBytes.subarray(0, utf8BomBytes.length).equals(utf8BomBytes),
+                }
+              : {}),
           };
         }),
       (handle) =>
@@ -668,25 +854,12 @@ export const make = Effect.gen(function* () {
   // Resolve existing ancestors and reject dangling links so creation cannot follow symlinks outside root.
   const resolveWriteTarget = Effect.fn("WorkspaceFileSystem.resolveWriteTarget")(function* (
     input: ProjectWriteFileInput,
+    realWorkspaceRoot: string,
   ) {
     const target = yield* workspacePaths.resolveRelativePathWithinRoot({
       workspaceRoot: input.cwd,
       relativePath: input.relativePath,
     });
-    const realWorkspaceRoot = yield* Effect.tryPromise({
-      // Resolve `..` in cwd the way the relative path was resolved, before following links.
-      try: () => NodeFSP.realpath(path.resolve(input.cwd)),
-      catch: (cause) =>
-        new WorkspaceFileSystemOperationError({
-          workspaceRoot: input.cwd,
-          relativePath: input.relativePath,
-          resolvedPath: target.absolutePath,
-          operationPath: input.cwd,
-          operation: "realpath-workspace-root",
-          cause,
-        }),
-    });
-
     // Split the host path, not the display relativePath: on POSIX `\` is a file name character.
     const segments = path.relative(input.cwd, target.absolutePath).split(path.sep);
     const realTargetPath = yield* Effect.tryPromise({
@@ -744,12 +917,16 @@ export const make = Effect.gen(function* () {
         resolvedPath: realTargetPath,
       });
     }
-    return { relativePath: target.relativePath, realTargetPath };
+    return {
+      relativePath: target.relativePath,
+      realTargetPath,
+      requestedPath: target.absolutePath,
+    };
   });
 
   const writeTarget = Effect.fn("WorkspaceFileSystem.writeTarget")(function* (
     input: ProjectWriteFileInput,
-    target: { readonly relativePath: string; readonly realTargetPath: string },
+    target: Effect.Success<ReturnType<typeof resolveWriteTarget>>,
     replacesFile: boolean,
   ) {
     const realTargetPath = target.realTargetPath;
@@ -824,14 +1001,13 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
-  // One at a time per file: two saves made from the same text must not both replace it. Hard links
-  // are one file under several paths, so those saves also take turns on the inode. The path lock
-  // always comes first, so the two cannot deadlock.
-  const writeLocks = yield* KeyedLock.make<string>();
+  // One at a time per file, with saveFile: two saves made from the same text must not both replace
+  // it. Hard links are one file under several paths, so those saves also take turns on the inode.
+  // The path lease always comes first, so the two cannot deadlock.
   const inodeLocks = yield* KeyedLock.make<string>();
   const saveTarget = Effect.fn("WorkspaceFileSystem.saveTarget")(function* (
     input: ProjectWriteFileInput,
-    target: { readonly relativePath: string; readonly realTargetPath: string },
+    target: Effect.Success<ReturnType<typeof resolveWriteTarget>>,
   ) {
     const info = yield* fileSystem.stat(target.realTargetPath).pipe(Effect.option);
     const write = writeTarget(input, target, Option.isSome(info));
@@ -843,9 +1019,9 @@ export const make = Effect.gen(function* () {
   const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
     "WorkspaceFileSystem.writeFile",
   )(function* (input) {
-    yield* knownWorkspaces.assertContains(input.cwd);
-    const target = yield* resolveWriteTarget(input);
-    const save = writeLocks.withLock(target.realTargetPath, saveTarget(input, target));
+    const root = yield* knownWorkspaces.resolveKnownRoot(input.cwd);
+    const target = yield* resolveWriteTarget(input, root);
+    const save = withWorkspaceLease(saveLease(target.realTargetPath), saveTarget(input, target));
     // Runs detached, so a client that disconnects does not wait for a disk that hangs. Until the
     // write starts, its interrupt still stops the save.
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -859,7 +1035,89 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  const saveFile: WorkspaceFileSystem["Service"]["saveFile"] = Effect.fn(
+    "WorkspaceFileSystem.saveFile",
+  )(function* (input) {
+    const root = yield* knownWorkspaces.resolveKnownRoot(input.cwd);
+    const target = yield* resolveWriteTarget(input, root);
+    const { relativePath, realTargetPath, requestedPath } = target;
+    if (yield* isServerInternalPath(realTargetPath)) {
+      return yield* new WorkspacePaths.WorkspacePathOutsideRootError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+      });
+    }
+    const bytes = Buffer.from(input.contents, "utf8");
+    if (
+      !input.contents.isWellFormed() ||
+      bytes.includes(0) ||
+      bytes.length > PROJECT_EDIT_FILE_MAX_BYTES
+    ) {
+      return yield* new WorkspaceBinaryFileError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedPath: realTargetPath,
+      });
+    }
+    return yield* withWorkspaceLease(
+      saveLease(realTargetPath),
+      Effect.tryPromise({
+        try: async (): Promise<ProjectSaveFileResult> => {
+          const statNamedFile = () => statApprovedFile(requestedPath, realTargetPath);
+          const beforeOpen = await statNamedFile();
+          if (beforeOpen._tag !== "Current") return beforeOpen;
+          const handle = await NodeFSP.open(
+            realTargetPath,
+            NodeFS.constants.O_RDWR |
+              (NodeFS.constants.O_NOFOLLOW ?? 0) |
+              (NodeFS.constants.O_NONBLOCK ?? 0),
+          ).catch((cause: unknown) => {
+            if (missingFile(cause)) return null;
+            throw cause;
+          });
+          if (handle === null) return { _tag: "Missing" };
+          try {
+            const current = await readSaveSnapshot(handle);
+            if (current === null || current.revision !== input.expectedRevision)
+              return { _tag: "Changed" };
+            const latest = await statNamedFile();
+            if (latest._tag !== "Current") return latest;
+            if (
+              !sameSaveVersion(current.stat, beforeOpen.stat) ||
+              !sameSaveVersion(current.stat, latest.stat)
+            ) {
+              return { _tag: "Changed" };
+            }
+            const revision = fileRevision(bytes);
+            // The descriptor preserves the inode's metadata and cannot recreate a removed path.
+            const applied =
+              current.revision === revision ||
+              (await writeSaveSnapshot(handle, statNamedFile, current.bytes, bytes));
+            const written = applied ? await readSaveSnapshot(handle) : null;
+            const final = await statNamedFile();
+            if (final._tag !== "Current") return final;
+            if (written?.revision !== revision || !sameSaveVersion(written.stat, final.stat)) {
+              return { _tag: "Changed" };
+            }
+            return { _tag: "Saved", relativePath, revision };
+          } finally {
+            await handle.close();
+          }
+        },
+        catch: (cause) =>
+          new WorkspaceFileSystemOperationError({
+            workspaceRoot: input.cwd,
+            relativePath: input.relativePath,
+            resolvedPath: realTargetPath,
+            operationPath: realTargetPath,
+            operation: "write-file",
+            cause,
+          }),
+      }).pipe(Effect.uninterruptible),
+    );
+  });
+
+  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, saveFile });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);
