@@ -13992,5 +13992,21 @@
   "8fdc0885636efadc": "Entferne einige Kontextelemente aus dem Entwurf und versuche es erneut.",
   "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
   "6e597eeb80483dda": "Ab hier bearbeiten",
-  "11fc20f20336b19a": "Auf diese Antwort antworten"
+  "11fc20f20336b19a": "Auf diese Antwort antworten",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Agent läuft"],
+        "other": [["count"], " Agenten laufen"]
+      }
+    ]
+  ],
+  "2f1833ad03b2c8e2": "Frühere Agenten",
+  "113f94797ab87dd9": "Chatdetails schließen",
+  "3ed9c97f8d57c3ee": "Chatdetails",
+  "795989502de991f3": "Server",
+  "f70dcd91536eb023": "Kontextfenster",
+  "dadb6af552f6aecb": "Keine Chatdetails verfügbar."
 }

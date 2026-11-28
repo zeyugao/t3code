@@ -23143,5 +23143,15 @@
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
   "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
   "f4be7b736cecce20": "Ignorer les notifications sur le téléphone pendant l’utilisation sur ordinateur",
-  "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur."
+  "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent en cours d’exécution"],
+        "other": [["count"], " agents en cours d’exécution"]
+      }
+    ]
+  ]
 }

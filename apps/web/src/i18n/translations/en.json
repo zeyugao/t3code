@@ -22746,5 +22746,15 @@
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
   "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
   "f4be7b736cecce20": "Skip phone alerts while using desktop",
-  "992a508240bad94f": "Skip completion alerts that are pending while you use T3 on desktop."
+  "992a508240bad94f": "Skip completion alerts that are pending while you use T3 on desktop.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent running"],
+        "other": [["count"], " agents running"]
+      }
+    ]
+  ]
 }

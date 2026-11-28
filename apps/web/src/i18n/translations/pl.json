@@ -24673,5 +24673,17 @@
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
   "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
   "f4be7b736cecce20": "Pomiń powiadomienia telefonu podczas korzystania z aplikacji komputerowej",
-  "992a508240bad94f": "Pomija oczekujące powiadomienia o zakończeniu podczas korzystania z T3 na komputerze."
+  "992a508240bad94f": "Pomija oczekujące powiadomienia o zakończeniu podczas korzystania z T3 na komputerze.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktywny agent"],
+        "few": [["count"], " aktywnych agentów"],
+        "many": [["count"], " aktywnych agentów"],
+        "other": [["count"], " aktywnego agenta"]
+      }
+    ]
+  ]
 }

@@ -13999,5 +13999,21 @@
   "8fdc0885636efadc": "Retirez quelques éléments de contexte du brouillon et réessayez.",
   "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
   "6e597eeb80483dda": "Modifier à partir d’ici",
-  "11fc20f20336b19a": "Répondre à cette réponse"
+  "11fc20f20336b19a": "Répondre à cette réponse",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent en cours d’exécution"],
+        "other": [["count"], " agents en cours d’exécution"]
+      }
+    ]
+  ],
+  "2f1833ad03b2c8e2": "Agents précédents",
+  "113f94797ab87dd9": "Fermer les détails de la conversation",
+  "3ed9c97f8d57c3ee": "Détails de la conversation",
+  "795989502de991f3": "Serveurs",
+  "f70dcd91536eb023": "Fenêtre de contexte",
+  "dadb6af552f6aecb": "Aucun détail de conversation disponible."
 }

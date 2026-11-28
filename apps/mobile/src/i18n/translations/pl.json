@@ -15041,5 +15041,23 @@
   "8fdc0885636efadc": "Usuń część elementów kontekstu z wersji roboczej i spróbuj ponownie.",
   "0d6d366bbbfd7ebe": "Cofanie rozmowy",
   "6e597eeb80483dda": "Edytuj od tego miejsca",
-  "11fc20f20336b19a": "Odpowiedz na tę wiadomość"
+  "11fc20f20336b19a": "Odpowiedz na tę wiadomość",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktywny agent"],
+        "few": [["count"], " aktywnych agentów"],
+        "many": [["count"], " aktywnych agentów"],
+        "other": [["count"], " aktywnego agenta"]
+      }
+    ]
+  ],
+  "2f1833ad03b2c8e2": "Poprzedni agenci",
+  "113f94797ab87dd9": "Zamknij szczegóły wątku",
+  "3ed9c97f8d57c3ee": "Szczegóły wątku",
+  "795989502de991f3": "Serwery",
+  "f70dcd91536eb023": "Okno kontekstu",
+  "dadb6af552f6aecb": "Brak szczegółów wątku."
 }

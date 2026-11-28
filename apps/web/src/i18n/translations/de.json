@@ -23107,5 +23107,15 @@
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "f4be7b736cecce20": "Handybenachrichtigungen bei Desktop-Nutzung überspringen",
-  "992a508240bad94f": "Unterdrückt ausstehende Abschlussmeldungen, wenn du T3 auf dem Desktop verwendest."
+  "992a508240bad94f": "Unterdrückt ausstehende Abschlussmeldungen, wenn du T3 auf dem Desktop verwendest.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Agent läuft"],
+        "other": [["count"], " Agenten laufen"]
+      }
+    ]
+  ]
 }
