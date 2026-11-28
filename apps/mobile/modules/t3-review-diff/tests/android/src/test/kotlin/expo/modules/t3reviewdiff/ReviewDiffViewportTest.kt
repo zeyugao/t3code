@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import expo.modules.kotlin.AppContext
 import java.util.concurrent.AbstractExecutorService
@@ -189,6 +190,80 @@ class ReviewDiffViewportTest {
       appContext.events.clear()
     }
   }
+
+  @Test
+  fun sourceRowsFirstDrawAtTheSavedAnchorAndReportOnlyAfterAScrollSettles() {
+    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    val appContext = AppContext()
+    val view = T3ReviewDiffView(activity, appContext)
+    val decoder = ManualDecoder()
+    view.javaClass.getDeclaredField("payloadDecodeExecutor").apply { isAccessible = true }
+      .set(view, decoder)
+    activity.setContentView(view)
+    val canvas = view.getChildAt(0)
+    val measure = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY)
+    canvas.measure(measure, measure)
+    canvas.layout(0, 0, 320, 320)
+    val density = activity.resources.displayMetrics.density
+    fun event(action: Int, y: Float, handle: (MotionEvent) -> Boolean) {
+      val event = MotionEvent.obtain(0L, 0L, action, 5f, y, 0)
+      try {
+        handle(event)
+      } finally {
+        event.recycle()
+      }
+    }
+    fun anchors() = appContext.events.filter { it.first == "onViewportAnchor" }.map { it.second }
+    try {
+      view.setInitialRowAnchorJson("""{"rowIndex":250,"offset":3}""")
+      view.setInitialRowIndex(-1.0)
+      view.setContentResetKey("source")
+      view.setRowsJson(rows("source"))
+      decoder.completeNext()
+      assertEquals(250, ranges(appContext).first()["firstRowIndex"])
+      assertEquals(rowTop(canvas, 250) + (3 * density).toInt(), verticalOffset(canvas))
+      assertTrue(anchors().isEmpty())
+
+      event(MotionEvent.ACTION_DOWN, 200f, view::onInterceptTouchEvent)
+      event(MotionEvent.ACTION_MOVE, 180f, view::onInterceptTouchEvent)
+      event(MotionEvent.ACTION_MOVE, 180f, view::onTouchEvent)
+      assertTrue(anchors().isEmpty())
+      val interrupted = view.captureViewportAnchor()!!
+      val interruptedRow = interrupted["rowIndex"] as Int
+      assertEquals(
+        (verticalOffset(canvas) - rowTop(canvas, interruptedRow)) / density,
+        interrupted["offset"]
+      )
+      event(MotionEvent.ACTION_CANCEL, 180f, view::onTouchEvent)
+      val anchor = anchors().single()
+      assertTrue((anchor["sequence"] as Int) > (interrupted["sequence"] as Int))
+      val index = anchor["rowIndex"] as Int
+      assertEquals((verticalOffset(canvas) - rowTop(canvas, index)) / density, anchor["offset"])
+      val settledAt = verticalOffset(canvas)
+      canvas.layout(0, 0, 320, 330)
+      assertEquals(settledAt, verticalOffset(canvas))
+
+      view.setContentResetKey("explicit")
+      view.setInitialRowIndex(150.0)
+      view.setRowsJson(rows("explicit"))
+      decoder.completeNext()
+      // Completing the decode also lets the activity measure its attached children again.
+      assertEquals(rowTop(canvas, 150) - (canvas.height * 0.3).toInt(), verticalOffset(canvas))
+      assertEquals(2, anchors().size)
+      var detached: Map<String, Any>? = null
+      view.onViewportDetach = { detached = it }
+      val rowBeforeDetach = view.captureViewportAnchor()!!["rowIndex"]
+      activity.setContentView(View(activity))
+      assertEquals(rowBeforeDetach, detached?.get("rowIndex"))
+    } finally {
+      view.cleanup()
+      activity.finish()
+    }
+  }
+
+  private fun verticalOffset(canvas: View): Int = canvas.javaClass
+    .getDeclaredMethod("verticalOffset").apply { isAccessible = true }
+    .invoke(canvas) as Int
 
   private fun rowTop(canvas: View, index: Int): Int = canvas.javaClass
     .getDeclaredMethod("rowTop", Int::class.javaPrimitiveType).apply { isAccessible = true }

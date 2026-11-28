@@ -248,11 +248,19 @@ const noFreshAssetUrl = Atom.make(
 ).pipe(Atom.withLabel("fresh-asset-url:none"));
 const noSessionGeneration = Atom.make(0);
 
-/** The URL of an open file (see `retainLoadedAssetUrl`), and whether the file has loaded. */
-export function useUnloadedAssetUrl(url: string | null) {
-  const [open, setOpen] = useState<OpenAssetUrl>({ url, isLoaded: false });
-  const next = retainLoadedAssetUrl(open, url);
-  if (next !== open) setOpen(next);
+/**
+ * The URL of an open file (see `retainLoadedAssetUrl`), and whether the file has loaded.
+ * A new `revision` loads the file again.
+ */
+export function useUnloadedAssetUrl(url: string | null, revision = 0) {
+  const [open, setOpen] = useState<OpenAssetUrl & { readonly revision: number }>({
+    url,
+    isLoaded: false,
+    revision,
+  });
+  const next =
+    open.revision === revision ? retainLoadedAssetUrl(open, url) : { url, isLoaded: false };
+  if (next !== open) setOpen({ ...next, revision });
   return {
     url: next.url,
     /** Call with false when the file fails after all. */
