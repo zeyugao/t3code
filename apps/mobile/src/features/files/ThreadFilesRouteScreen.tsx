@@ -83,7 +83,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
-import { FileTreeBrowser } from "./FileTreeBrowser";
+import { FileTreeBrowser, OpenFileTabs } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
 import { SourceFileSurface } from "./SourceFileSurface";
@@ -102,9 +102,11 @@ import {
   type ViewerScope,
 } from "./file-viewer-state";
 import {
+  closeFileTab,
   fileViewerStore,
   useActiveFilePath,
   useFileViewerReady,
+  useOpenFilePaths,
   useOpenFiles,
 } from "./file-viewer-store";
 import {
@@ -129,6 +131,7 @@ import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 import {
   basename,
   fileHeaderSubtitle,
+  fileRoutePathSegments,
   resolveFileLinkPath,
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
@@ -497,7 +500,9 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const hasFileInspector = fileInspector.supported && threadId !== null;
   const viewerScope =
     environmentId !== null && cwd !== null ? fileTabScope(environmentId, cwd, threadId) : null;
-  const activePath = useActiveFilePath(viewerScope);
+  const pickerScope = hasFileInspector ? null : viewerScope;
+  const activePath = useActiveFilePath(pickerScope);
+  const openFilePaths = useOpenFilePaths(pickerScope);
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -543,7 +548,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     const params = {
       environmentId: String(environmentId),
       ...(threadId === null ? { cwd, projectName } : { threadId: String(threadId) }),
-      path: path.split("/").filter((segment) => segment.length > 0),
+      path: fileRoutePathSegments(path),
     };
     if (threadId === null) {
       navigation.navigate("NewTaskFile", params);
@@ -634,7 +639,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
       />
       <ScreenContent>
         <FileTreeBrowser
-          key={JSON.stringify([environmentId, cwd])}
+          key={JSON.stringify([environmentId, cwd, viewerScope?.key])}
           revealSelection={entriesQuery.revealSelection}
           ready={entriesQuery.ready}
           anchor={entriesQuery.anchor}
@@ -652,6 +657,17 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           searchTruncated={entriesQuery.searchTruncated}
           selectedPath={activePath}
           selectionViewerKey={viewerScope?.key}
+          openFilesHeader={
+            openFilePaths.length > 0 ? (
+              <OpenFileTabs
+                paths={openFilePaths}
+                activePath={activePath}
+                onClose={(path) => closeFileTab(viewerScope, path)}
+                onPreview={handlePreviewFile}
+                onSelect={handleSelectFile}
+              />
+            ) : undefined
+          }
           onPreviewFile={handlePreviewFile}
           onRefresh={entriesQuery.refresh}
           onSelectFile={handleSelectFile}
@@ -1263,6 +1279,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         workspaceDrafts={{ cwd, open: openDraft }}
         viewerScope={viewerScope ?? undefined}
         selectedPath={directoryPath === null ? undefined : directorySelection}
+        displayedFile={
+          directoryPath === null && relativePath !== null
+            ? { path: relativePath, close: () => afterEditorInput(closeActiveTab) }
+            : undefined
+        }
+        onSelectOpenFile={navigateToFile}
         onSelectFile={handleSelectFile}
       />
     ) : null;
@@ -1297,7 +1319,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       normalizeRoutePath(target?.path) === normalizeRoutePath(params.path)
     );
   };
-  const closeActiveTab = () => {
+  function closeActiveTab() {
     if (relativePath === null || !stillViewingFile()) return;
     cancelPendingAction();
     setEditSession(null);
@@ -1308,7 +1330,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       const action = { ...CommonActions.goBack(), closingFileTab: true };
       navigation.dispatch(action);
     } else leaveViewer();
-  };
+  }
   const handleCloseFile = (editor?: FileEditorControls) => {
     const draft = fileEditDraftStore.get(editKey);
     if (!draft) {
@@ -1481,6 +1503,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     subtitle: fileHeaderSubtitle(projectName, path),
     activeMode: resolvedActiveMode,
     hasFileInspector,
+    canReadFiles,
     tabs: files.tabs,
     path,
     onSelectTab: (next) => navigateToFile(next),
