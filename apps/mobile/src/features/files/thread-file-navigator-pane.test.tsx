@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { act, createContext, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
+import type { AppBarMenu } from "../../components/ui/AppBar.types";
 
 const queries = vi.hoisted(() => [] as { cwd: string | null; searchQuery: string }[]);
 
@@ -40,6 +41,9 @@ vi.mock("react-native", () => ({ AppState: { addEventListener: () => ({ remove()
 vi.mock("../layout/workspace-inspector-sheet", () => ({
   InspectorSheetContext: createContext(null),
 }));
+vi.mock("../../persistence/file-edit-draft-persistence", () => ({
+  fileEditDraftPersistence: { load: async () => [], write: async () => {}, clear: async () => {} },
+}));
 vi.mock("../../persistence/file-viewer-persistence", () => ({
   fileViewerPersistence: { load: async () => [], write: async () => {}, clear: async () => {} },
 }));
@@ -50,15 +54,32 @@ vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../components/ui/AppBar", () => ({
-  AppBar: (props: { search: { value: string; onChangeText: (value: string) => void } }) => (
-    <input
-      value={props.search.value}
-      onChange={(event) => props.search.onChangeText(event.target.value)}
-    />
+  AppBar: (props: {
+    menus?: ReadonlyArray<AppBarMenu>;
+    search: { value: string; onChangeText: (value: string) => void };
+  }) => (
+    <>
+      <input
+        value={props.search.value}
+        onChange={(event) => props.search.onChangeText(event.target.value)}
+      />
+      {props.menus?.flatMap(({ items }) =>
+        items.flatMap((item) =>
+          "onPress" in item
+            ? [
+                <button key={item.id} onClick={item.onPress}>
+                  {item.title}
+                </button>,
+              ]
+            : [],
+        ),
+      )}
+    </>
   ),
 }));
 
 import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
+import { fileEditDraftStore } from "./file-edit-draft-store";
 
 it("starts unfiltered when the mounted pane switches to another workspace", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,5 +119,45 @@ it("starts unfiltered when the mounted pane switches to another workspace", () =
   } finally {
     act(() => root.unmount());
     container.remove();
+  }
+});
+
+it("can reopen a kept draft even with no host files or tabs", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const environmentId = EnvironmentId.make("draft-host");
+  const target = { environmentId, cwd: "/repo", relativePath: "deleted/config.ts" };
+  await fileEditDraftStore.hydrate();
+  const lease = fileEditDraftStore.claim(target);
+  fileEditDraftStore.set(
+    {
+      target,
+      base: { revision: "base", original: "", bom: false, crlf: false },
+      text: "draft",
+      caret: 0,
+    },
+    lease,
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const open = vi.fn();
+  try {
+    act(() =>
+      root.render(
+        <ThreadFileNavigatorPane
+          environmentId={environmentId}
+          cwd="/repo"
+          projectName="Files"
+          onSelectFile={open}
+        />,
+      ),
+    );
+    const draft = container.querySelector("button");
+    expect(draft?.textContent).toBe("config.ts");
+    act(() => draft?.click());
+    expect(open).toHaveBeenCalledWith("deleted/config.ts");
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    await fileEditDraftStore.removeEnvironment(environmentId);
   }
 });
