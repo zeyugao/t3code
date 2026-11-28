@@ -16,12 +16,14 @@ import { preloadWorkspaceFileContents } from "./preload-workspace-file";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { useActiveFilePath } from "./file-viewer-store";
 import type { ViewerScope } from "./file-viewer-state";
+import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
 
 export function ThreadFileNavigatorPane(props: {
   readonly cwd: string;
   readonly environmentId: EnvironmentId;
   readonly projectName: string;
   readonly selectedPath?: string | null;
+  readonly workspaceDrafts?: { readonly cwd: string; readonly open: (path: string) => void };
   readonly viewerScope?: ViewerScope;
   readonly onSelectFile: (path: string) => void;
 }) {
@@ -46,6 +48,16 @@ export function ThreadFileNavigatorPane(props: {
     messages,
   );
   const { canReadFiles } = fileAccess;
+  const drafts = useWorkspaceFileDraftsMenu(
+    props.environmentId,
+    props.workspaceDrafts?.cwd ?? props.cwd,
+    canReadFiles,
+    (path) => {
+      const open = props.workspaceDrafts?.open ?? props.onSelectFile;
+      if (closeInspectorSheet) closeInspectorSheet(() => open(path));
+      else open(path);
+    },
+  );
   const entriesQuery = useFileTreeEntries({
     environmentId: props.environmentId,
     cwd: props.cwd,
@@ -102,6 +114,7 @@ export function ThreadFileNavigatorPane(props: {
       <AppBar
         title={gt({ context: "screen title, workspace files" })`Files`}
         subtitle={props.projectName}
+        menus={drafts ? [drafts] : undefined}
         search={{
           value: searchQuery,
           onChangeText: setSearchQuery,

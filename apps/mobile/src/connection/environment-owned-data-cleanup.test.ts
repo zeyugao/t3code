@@ -11,8 +11,12 @@ const harness = vi.hoisted(() => ({
   clearDrafts: vi.fn<(environmentId: string) => Promise<void>>(),
   clearComposerErrors: vi.fn(),
   clearFileViewer: vi.fn<(environmentId: string) => Promise<void>>(async () => {}),
+  clearFileEditDrafts: vi.fn<(environmentId: string) => Promise<void>>(async () => {}),
 }));
 
+vi.mock("../features/files/file-edit-draft-store", () => ({
+  fileEditDraftStore: { removeEnvironment: harness.clearFileEditDrafts },
+}));
 vi.mock("../features/files/file-viewer-store", () => ({
   fileViewerStore: { removeEnvironment: harness.clearFileViewer },
 }));
@@ -55,6 +59,7 @@ describe("EnvironmentOwnedDataCleanup", () => {
 
       expect(draftsCleared).toBe(true);
       expect(harness.clearFileViewer).toHaveBeenCalledWith(ENVIRONMENT_ID);
+      expect(harness.clearFileEditDrafts).toHaveBeenCalledWith(ENVIRONMENT_ID);
       expect(warnings).toEqual([
         [
           "Could not clear mobile environment-owned data.",
