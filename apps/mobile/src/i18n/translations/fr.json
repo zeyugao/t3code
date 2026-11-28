@@ -21384,7 +21384,6 @@
       "label"
     ]
   ],
-  "4c0433f2ec281a32": "Aucun agent dans ce tour.",
   "9f8dd2a1ed8088ef": [
     "Réordonner ",
     [
@@ -23176,6 +23175,26 @@
   ],
   "7b4c5b2f6a7cacd3": "Le fil a changé. Sélectionnez un message pour revenir en arrière à nouveau.",
   "b4166372ce095fd6": "Délai dépassé en attendant le retour en arrière du fil.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " agent en cours d’exécution"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " agents en cours d’exécution"
+        ]
+      }
+    ]
+  ],
   "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
   "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
   "197540259e659e3f": "Les brouillons de fichiers non enregistrés de cette connexion seront supprimés.",
@@ -23213,6 +23232,7 @@
   "86b75ad4917a1cf7": "Reprendre la modification",
   "2c06435d55ed1192": "Modifier le fichier",
   "d4d03d551a405047": "Brouillons de fichiers",
+  "2f1833ad03b2c8e2": "Agents précédents",
   "df8851caf9987a0c": "Impossible de revenir en arrière dans la conversation",
   "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
   "e76beb2588dc1109": [
@@ -23231,5 +23251,10 @@
   "8fdc0885636efadc": "Retirez quelques éléments de contexte du brouillon et réessayez.",
   "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
   "6e597eeb80483dda": "Modifier à partir d’ici",
-  "11fc20f20336b19a": "Répondre à cette réponse"
+  "11fc20f20336b19a": "Répondre à cette réponse",
+  "113f94797ab87dd9": "Fermer les détails de la conversation",
+  "3ed9c97f8d57c3ee": "Détails de la conversation",
+  "795989502de991f3": "Serveurs",
+  "f70dcd91536eb023": "Fenêtre de contexte",
+  "dadb6af552f6aecb": "Aucun détail de conversation disponible."
 }

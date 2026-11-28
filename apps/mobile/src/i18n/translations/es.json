@@ -21513,7 +21513,6 @@
       "label"
     ]
   ],
-  "4c0433f2ec281a32": "No hay agentes en este turno.",
   "9f8dd2a1ed8088ef": [
     "Reordenar ",
     [
@@ -23308,6 +23307,26 @@
   ],
   "7b4c5b2f6a7cacd3": "El hilo ha cambiado. Selecciona un mensaje para volver atrás de nuevo.",
   "b4166372ce095fd6": "Se agotó el tiempo de espera para volver atrás en el hilo.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " agente en ejecución"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " agentes en ejecución"
+        ]
+      }
+    ]
+  ],
   "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
   "197540259e659e3f": "Se eliminarán los borradores de archivos sin guardar de esta conexión.",
@@ -23345,6 +23364,7 @@
   "86b75ad4917a1cf7": "Continuar la edición",
   "2c06435d55ed1192": "Editar archivo",
   "d4d03d551a405047": "Borradores de archivos",
+  "2f1833ad03b2c8e2": "Agentes anteriores",
   "df8851caf9987a0c": "No se pudo retroceder en la conversación",
   "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
   "e76beb2588dc1109": [
@@ -23363,5 +23383,10 @@
   "8fdc0885636efadc": "Quita algunos elementos de contexto del borrador y vuelve a intentarlo.",
   "0d6d366bbbfd7ebe": "Volviendo atrás en la conversación",
   "6e597eeb80483dda": "Editar desde aquí",
-  "11fc20f20336b19a": "Responder a esta respuesta"
+  "11fc20f20336b19a": "Responder a esta respuesta",
+  "113f94797ab87dd9": "Cerrar detalles del chat",
+  "3ed9c97f8d57c3ee": "Detalles del chat",
+  "795989502de991f3": "Servidores",
+  "f70dcd91536eb023": "Ventana de contexto",
+  "dadb6af552f6aecb": "No hay detalles del chat disponibles."
 }

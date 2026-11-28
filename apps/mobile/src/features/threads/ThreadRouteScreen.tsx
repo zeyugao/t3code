@@ -136,6 +136,7 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { ThreadOverviewPane } from "./ThreadOverviewPane";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -855,6 +856,11 @@ function ThreadRouteContent(
     setChosenInspectorMode("git");
     showInspector();
   };
+  const handleOpenDetails = () => {
+    navigation.setParams({ inspector: undefined });
+    setChosenInspectorMode("details");
+    showInspector();
+  };
   const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
     navigation.setParams({ inspector: undefined });
@@ -893,6 +899,13 @@ function ThreadRouteContent(
         onSelectFile={handleSelectInspectorFile}
       />
     ) : null;
+  const renderDetailsInspector = () =>
+    selectedThreadDetailRef !== null ? (
+      <ThreadOverviewPane
+        threadRef={selectedThreadDetailRef}
+        active={inspectorMode === "details"}
+      />
+    ) : null;
   const renderPreviewInspector = () =>
     previewTarget ? (
       <ThreadInspectorPreviewWhileVisible
@@ -929,6 +942,7 @@ function ThreadRouteContent(
               : []),
             { key: "files", render: renderFilesInspector, prewarm: true },
             { key: "git", render: renderGitInspector, prewarm: true },
+            { key: "details", render: renderDetailsInspector },
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
         };
@@ -1364,6 +1378,7 @@ function ThreadRouteContent(
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
+              onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
               onReturnToThread={props.onReturnToThread}
             />
           )

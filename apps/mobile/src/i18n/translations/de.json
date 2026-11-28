@@ -21423,7 +21423,6 @@
       "label"
     ]
   ],
-  "4c0433f2ec281a32": "Keine Agenten in dieser Runde.",
   "9f8dd2a1ed8088ef": [
     [
       "title"
@@ -23219,6 +23218,26 @@
   ],
   "7b4c5b2f6a7cacd3": "Der Thread hat sich geändert. Wähle eine Nachricht, um erneut zurückzuspulen.",
   "b4166372ce095fd6": "Zeitüberschreitung beim Warten auf das Zurückspulen des Threads.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Agent läuft"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Agenten laufen"
+        ]
+      }
+    ]
+  ],
   "980cff31e6185c9d": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
   "c7b7ceb884664b8e": "Diese Nachricht hat einen Anhang, der nicht wiederhergestellt werden kann.",
   "197540259e659e3f": "Ungespeicherte Dateientwürfe dieser Verbindung werden gelöscht.",
@@ -23256,6 +23275,7 @@
   "86b75ad4917a1cf7": "Bearbeitung fortsetzen",
   "2c06435d55ed1192": "Datei bearbeiten",
   "d4d03d551a405047": "Dateientwürfe",
+  "2f1833ad03b2c8e2": "Frühere Agenten",
   "df8851caf9987a0c": "Unterhaltung konnte nicht zurückgesetzt werden",
   "102105bfd68eab6e": "Einige Repositorys wurden nicht zurückgespult",
   "e76beb2588dc1109": [
@@ -23274,5 +23294,10 @@
   "8fdc0885636efadc": "Entferne einige Kontextelemente aus dem Entwurf und versuche es erneut.",
   "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
   "6e597eeb80483dda": "Ab hier bearbeiten",
-  "11fc20f20336b19a": "Auf diese Antwort antworten"
+  "11fc20f20336b19a": "Auf diese Antwort antworten",
+  "113f94797ab87dd9": "Chatdetails schließen",
+  "3ed9c97f8d57c3ee": "Chatdetails",
+  "795989502de991f3": "Server",
+  "f70dcd91536eb023": "Kontextfenster",
+  "dadb6af552f6aecb": "Keine Chatdetails verfügbar."
 }

@@ -37523,6 +37523,26 @@
     ],
     " on"
   ],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " agent running"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " agents running"
+        ]
+      }
+    ]
+  ],
   "f4be7b736cecce20": "Skip phone alerts while using desktop",
   "992a508240bad94f": "Skip completion alerts that are pending while you use T3 on desktop."
 }

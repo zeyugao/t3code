@@ -21483,7 +21483,6 @@
       "label"
     ]
   ],
-  "4c0433f2ec281a32": "No agents in this turn.",
   "9f8dd2a1ed8088ef": [
     "Reorder ",
     [
@@ -23274,6 +23273,26 @@
   ],
   "7b4c5b2f6a7cacd3": "The thread has changed. Select a message to rewind again.",
   "b4166372ce095fd6": "Timed out waiting for the thread to rewind.",
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " agent running"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " agents running"
+        ]
+      }
+    ]
+  ],
   "980cff31e6185c9d": "Make room for this message's attachments in the composer before rewinding.",
   "c7b7ceb884664b8e": "This message has an attachment that cannot be restored.",
   "197540259e659e3f": "Any unsaved file drafts for this connection will be deleted.",
@@ -23311,6 +23330,7 @@
   "86b75ad4917a1cf7": "Resume editing",
   "2c06435d55ed1192": "Edit file",
   "d4d03d551a405047": "File drafts",
+  "2f1833ad03b2c8e2": "Previous agents",
   "df8851caf9987a0c": "Could not rewind conversation",
   "102105bfd68eab6e": "Some repositories were not rewound",
   "e76beb2588dc1109": [
@@ -23329,5 +23349,10 @@
   "8fdc0885636efadc": "Remove some context items from the draft and try again.",
   "0d6d366bbbfd7ebe": "Rewinding conversation",
   "6e597eeb80483dda": "Edit from here",
-  "11fc20f20336b19a": "Reply to this response"
+  "11fc20f20336b19a": "Reply to this response",
+  "113f94797ab87dd9": "Close thread details",
+  "3ed9c97f8d57c3ee": "Thread details",
+  "795989502de991f3": "Servers",
+  "f70dcd91536eb023": "Context window",
+  "dadb6af552f6aecb": "No thread details available."
 }
