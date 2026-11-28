@@ -1,8 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { act, createContext, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
+import type { OpenFiles } from "./file-viewer-state";
 
 const queries = vi.hoisted(() => [] as { cwd: string | null; searchQuery: string }[]);
 
@@ -18,7 +19,39 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
 }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
-vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: () => null }));
+vi.mock("./FileTreeBrowser", () => ({
+  FileTreeBrowser: () => <section aria-label="Workspace files" />,
+  OpenFileList: ({
+    files,
+    onSelect,
+    onClose,
+  }: {
+    files: OpenFiles;
+    onSelect: (path: string) => void;
+    onClose: (path: string) => void;
+  }) =>
+    files.tabs.map(({ path }) => (
+      <div key={path}>
+        <button aria-pressed={path === files.activePath} onClick={() => onSelect(path)}>
+          {path}
+        </button>
+        <button aria-label={`Close ${path}`} onClick={() => onClose(path)} />
+      </div>
+    )),
+}));
+vi.mock("../../components/ui/ScreenHeaderButton", () => ({
+  ScreenHeaderButton: (props: {
+    accessibilityLabel: string;
+    selected: boolean;
+    onPress: () => void;
+  }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      data-selected={props.selected}
+      onClick={props.onPress}
+    />
+  ),
+}));
 vi.mock("./useFileTreeEntries", async () => {
   const { fileViewerStore, useTreeViewState } = await import("./file-viewer-store");
   const { treeScope } = await import("./file-viewer-state");
@@ -39,7 +72,7 @@ vi.mock("./useFileTreeEntries", async () => {
 });
 vi.mock("react-native", () => ({ AppState: { addEventListener: () => ({ remove() {} }) } }));
 vi.mock("../layout/workspace-inspector-sheet", () => ({
-  InspectorSheetContext: createContext(null),
+  InspectorSheetContext: createContext<((then?: () => void) => void) | null>(null),
 }));
 vi.mock("../../persistence/file-edit-draft-persistence", () => ({
   fileEditDraftPersistence: { load: async () => [], write: async () => {}, clear: async () => {} },
@@ -56,13 +89,17 @@ vi.mock("../../components/ui/ScreenContent", () => ({
 vi.mock("../../components/ui/AppBar", () => ({
   AppBar: (props: {
     menus?: ReadonlyArray<AppBarMenu>;
-    search: { value: string; onChangeText: (value: string) => void };
+    search?: { value: string; onChangeText: (value: string) => void } | null;
+    trailing?: ReactNode;
   }) => (
     <>
-      <input
-        value={props.search.value}
-        onChange={(event) => props.search.onChangeText(event.target.value)}
-      />
+      {props.search && (
+        <input
+          value={props.search.value}
+          onChange={(event) => props.search?.onChangeText(event.target.value)}
+        />
+      )}
+      {props.trailing}
       {props.menus?.flatMap(({ items }) =>
         items.flatMap((item) =>
           "onPress" in item
@@ -80,6 +117,9 @@ vi.mock("../../components/ui/AppBar", () => ({
 
 import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { fileEditDraftStore } from "./file-edit-draft-store";
+import { emptyOpenFiles, fileTabScope, openFile } from "./file-viewer-state";
+import { fileViewerStore } from "./file-viewer-store";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 
 it("starts unfiltered when the mounted pane switches to another workspace", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -159,5 +199,98 @@ it("can reopen a kept draft even with no host files or tabs", async () => {
     act(() => root.unmount());
     container.remove();
     await fileEditDraftStore.removeEnvironment(environmentId);
+  }
+});
+
+it("lets the user choose or close tabs from the current thread", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const environmentId = EnvironmentId.make("open-files-host");
+  const scope = fileTabScope(environmentId, "/repo", ThreadId.make("selected-thread"));
+  const otherScope = fileTabScope(environmentId, "/repo", ThreadId.make("other-thread"));
+  fileViewerStore.updateTabs(scope, (files) => openFile(openFile(files, "a.md"), "b.md"));
+  fileViewerStore.updateTabs(otherScope, (files) => openFile(files, "other.md"));
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const selectFile = vi.fn();
+  const selectOpenFile = vi.fn();
+  const closeSheet = vi.fn<(then?: () => void) => void>();
+  try {
+    act(() =>
+      root.render(
+        <InspectorSheetContext value={closeSheet}>
+          <ThreadFileNavigatorPane
+            environmentId={environmentId}
+            cwd="/repo"
+            projectName="Files"
+            viewerScope={scope}
+            onSelectFile={selectFile}
+            onSelectOpenFile={selectOpenFile}
+          />
+        </InspectorSheetContext>,
+      ),
+    );
+    const choices = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
+    const toggle = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    const workspace = () => container.querySelector('[aria-label="Workspace files"]');
+    expect(toggle("Browse files")?.dataset.selected).toBe("true");
+    expect(workspace()).toBeNull();
+    expect(container.querySelector("input")).toBeNull();
+    expect(choices().map((button) => button.textContent)).toEqual(["a.md", "b.md"]);
+    expect(choices().map((button) => button.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+    ]);
+
+    act(() => toggle("Browse files")?.click());
+    expect(toggle("Show opened files")?.dataset.selected).toBe("false");
+    expect(workspace()).not.toBeNull();
+    expect(container.querySelector("input")).not.toBeNull();
+    expect(choices()).toHaveLength(0);
+
+    act(() => toggle("Show opened files")?.click());
+    expect(toggle("Browse files")?.dataset.selected).toBe("true");
+    act(() => fileViewerStore.updateTabs(scope, (files) => openFile(files, "a.md")));
+    expect(choices().map((button) => button.textContent)).toEqual(["a.md", "b.md"]);
+    expect(choices().map((button) => button.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+    ]);
+    expect(selectOpenFile).not.toHaveBeenCalled();
+
+    act(() => choices()[0]?.click());
+    expect(selectOpenFile).not.toHaveBeenCalled();
+    closeSheet.mock.calls[0]?.[0]?.();
+    expect(selectOpenFile).toHaveBeenCalledWith("a.md");
+    expect(selectFile).not.toHaveBeenCalled();
+
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Close b.md"]')?.click());
+    expect(fileViewerStore.tabs(scope)).toMatchObject({ activePath: "a.md", recent: ["a.md"] });
+    expect(fileViewerStore.tabs(otherScope).activePath).toBe("other.md");
+    expect(container.querySelector('[aria-label="Close b.md"]')).toBeNull();
+    expect(selectOpenFile).toHaveBeenCalledTimes(1);
+    expect(closeSheet).toHaveBeenCalledTimes(1);
+
+    act(() => root.render(null));
+    act(() => fileViewerStore.updateTabs(scope, () => emptyOpenFiles));
+    act(() =>
+      root.render(
+        <ThreadFileNavigatorPane
+          environmentId={environmentId}
+          cwd="/repo"
+          projectName="Files"
+          viewerScope={scope}
+          onSelectFile={selectFile}
+        />,
+      ),
+    );
+    expect(toggle("Show opened files")?.dataset.selected).toBe("false");
+    expect(workspace()).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    await fileViewerStore.removeEnvironment(environmentId);
   }
 });

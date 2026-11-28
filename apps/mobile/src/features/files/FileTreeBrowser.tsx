@@ -3,13 +3,15 @@ import { Button } from "../../components/ui/Button";
 import { LegendList } from "@legendapp/list/react-native";
 import type { ProjectEntry } from "@t3tools/contracts";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import type { TreeAnchor } from "./file-viewer-state";
+import type { OpenFiles, TreeAnchor } from "./file-viewer-state";
+import { basename } from "./filePath";
 import { useLegendScrollAnchor } from "./use-legend-scroll-anchor";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { T, useGT } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
@@ -40,14 +42,16 @@ const FileTreeRow = function FileTreeRow(props: {
   readonly selected: boolean;
   readonly expanded: boolean;
   readonly loading: boolean;
-  readonly onPressDirectory: (path: string, expand: boolean) => void;
+  readonly subtitle?: string;
+  readonly trailing?: ReactNode;
+  readonly onPressDirectory?: (path: string, expand: boolean) => void;
   readonly onPreviewFile?: (path: string) => void;
   readonly onPressFile: (path: string) => void;
 }) {
   const { node, depth } = props.item;
   const gt = useGT();
 
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={node.path}
@@ -59,14 +63,14 @@ const FileTreeRow = function FileTreeRow(props: {
       }}
       onPress={() => {
         if (node.kind === "directory") {
-          props.onPressDirectory(node.path, !props.expanded);
+          props.onPressDirectory?.(node.path, !props.expanded);
           return;
         }
         props.onPressFile(node.path);
       }}
       className={cn(
-        "mx-2 min-h-[46px] flex-row items-center gap-2 rounded-[12px] px-2 active:bg-subtle android:min-h-[48px]",
-        props.selected && "bg-thread-selected",
+        "min-h-[46px] flex-row items-center gap-2 rounded-[12px] px-2 active:bg-subtle android:min-h-[48px]",
+        props.trailing ? "flex-1 self-stretch" : cn("mx-2", props.selected && "bg-thread-selected"),
       )}
       style={{ paddingLeft: 8 + depth * 18 }}
     >
@@ -81,19 +85,26 @@ const FileTreeRow = function FileTreeRow(props: {
         <View className="w-3" />
       )}
       <PierreEntryIcon path={node.path} kind={node.kind} size={17} />
-      <Text
-        className={cn(
-          "min-w-0 flex-1 text-sm leading-normal",
-          props.selected
-            ? "font-t3-bold text-thread-selected-foreground"
-            : node.ignored
-              ? "font-t3-medium text-foreground-tertiary"
-              : "font-t3-medium text-foreground-secondary",
-        )}
-        numberOfLines={1}
-      >
-        {node.name}
-      </Text>
+      <View className="min-w-0 flex-1">
+        <Text
+          className={cn(
+            "text-sm leading-normal",
+            props.selected
+              ? "font-t3-bold text-thread-selected-foreground"
+              : node.ignored
+                ? "font-t3-medium text-foreground-tertiary"
+                : "font-t3-medium text-foreground-secondary",
+          )}
+          numberOfLines={1}
+        >
+          {node.name}
+        </Text>
+        {props.subtitle ? (
+          <Text className="text-xs leading-normal text-foreground-muted" numberOfLines={1}>
+            {props.subtitle}
+          </Text>
+        ) : null}
+      </View>
       {node.kind === "directory" && props.expanded && props.loading ? (
         <AppActivityIndicator
           size="small"
@@ -102,7 +113,76 @@ const FileTreeRow = function FileTreeRow(props: {
       ) : null}
     </Pressable>
   );
+  return props.trailing ? (
+    <View
+      className={cn(
+        "mx-2 flex-row items-center rounded-[12px]",
+        props.selected && "bg-thread-selected",
+      )}
+    >
+      {row}
+      {props.trailing}
+    </View>
+  ) : (
+    row
+  );
 };
+
+export function OpenFileList(props: {
+  readonly files: OpenFiles;
+  readonly onSelect: (path: string) => void;
+  readonly onClose: (path: string) => void;
+  readonly onPreview?: (path: string) => void;
+}) {
+  const gt = useGT();
+  const topInset = useContentTopInset();
+  const bottomInset = useContentBottomInset();
+  return (
+    <ScreenScrollView
+      className="flex-1"
+      contentInset={{ top: topInset, bottom: bottomInset }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerClassName="py-2"
+    >
+      {props.files.tabs.length === 0 ? (
+        <Text className="px-4 py-5 text-sm text-foreground-muted">
+          <T>No files open</T>
+        </Text>
+      ) : (
+        props.files.tabs.map(({ path }) => {
+          const name = basename(path);
+          return (
+            <FileTreeRow
+              key={path}
+              item={{ node: { kind: "file", name, path, children: [] }, depth: 0 }}
+              selected={path === props.files.activePath}
+              expanded={false}
+              loading={false}
+              subtitle={path.slice(0, path.length - name.length)}
+              trailing={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt("Close {title}", { title: path })}
+                  onPress={() => props.onClose(path)}
+                  className="size-[48px] items-center justify-center rounded-[12px] active:bg-subtle"
+                >
+                  <SymbolView
+                    name="xmark"
+                    size={13}
+                    tintColorClassName="accent-icon-muted"
+                    type="monochrome"
+                  />
+                </Pressable>
+              }
+              onPreviewFile={props.onPreview}
+              onPressFile={props.onSelect}
+            />
+          );
+        })
+      )}
+    </ScreenScrollView>
+  );
+}
 
 export function FileTreeBrowser(props: {
   readonly revealSelection: (path: string | null) => void;
@@ -153,11 +233,12 @@ export function FileTreeBrowser(props: {
     searchResultPaths: props.searchResultPaths,
   });
 
-  const anchorIndex = props.anchor
-    ? visibleNodes.findIndex(({ node }) => node.path === props.anchor?.path)
+  const initialAnchor = props.anchor;
+  const anchorIndex = initialAnchor
+    ? visibleNodes.findIndex(({ node }) => node.path === initialAnchor.path)
     : -1;
   const showList =
-    props.ready && (placed || !props.anchor || anchorIndex !== -1 || !props.isPending);
+    props.ready && (placed || !initialAnchor || anchorIndex !== -1 || !props.isPending);
   const { attachList, scrollEvents } = useLegendScrollAnchor(
     showList,
     headerInset,
@@ -234,7 +315,7 @@ export function FileTreeBrowser(props: {
       initialScrollIndex={
         anchorIndex === -1
           ? undefined
-          : { index: anchorIndex, viewOffset: -(props.anchor?.offset ?? 0) }
+          : { index: anchorIndex, viewOffset: -(initialAnchor?.offset ?? 0) }
       }
       onReady={() => setPlaced(true)}
       renderScrollComponent={NativeScrollView}
