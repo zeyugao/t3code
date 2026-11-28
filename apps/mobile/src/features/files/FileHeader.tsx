@@ -14,6 +14,7 @@ export interface FileHeaderProps {
   readonly subtitle: string;
   readonly activeMode: string;
   readonly hasFileInspector: boolean;
+  readonly canReadFiles: boolean;
   readonly tabs: ReadonlyArray<FileTab>;
   readonly path: string;
   readonly onSelectTab: (path: string) => void;
@@ -37,50 +38,52 @@ export function FileHeader(props: FileHeaderProps) {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const gt = useGT();
   const { panes } = useWorkspacePaneState();
-  const tabsMenu: AppBarMenu = {
-    title: gt("File tabs"),
-    icon: "square.on.square",
-    separateBackground: false,
-    items: [
-      ...props.tabs.map(({ path }) => {
-        const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-        return {
-          id: `tab:${path}`,
-          title: basename(path),
-          subtitle: props.dirtyPaths.has(path)
-            ? gt("Unsaved changes")
-            : separator === -1
-              ? "."
-              : path.slice(0, Math.max(1, separator)),
-          selected: props.path === path,
-          onPress: () => props.onSelectTab(path),
-        };
-      }),
-      ...Array.from(props.dirtyPaths)
-        .filter((path) => !props.tabs.some((tab) => tab.path === path))
-        .map((path) => ({
-          id: "draft:" + path,
-          title: basename(path),
-          subtitle: gt("Unsaved changes"),
-          onPress: () => props.onSelectTab(path),
-        })),
-      ...(props.tabs.length > 1
-        ? [
-            {
-              id: "close-other-files",
-              items: [
-                {
-                  id: "close-others",
-                  title: gt("Close other files"),
-                  onPress: props.onCloseOtherFiles,
-                },
-              ],
-              inline: true,
-            },
-          ]
-        : []),
-    ],
-  };
+  const showFolder = props.hasFileInspector && props.editor === undefined;
+  const useTabsMenu = !showFolder || !props.canReadFiles;
+  const closeOtherFilesItem =
+    props.tabs.length > 1
+      ? {
+          id: "close-others",
+          title: gt("Close other files"),
+          onPress: props.onCloseOtherFiles,
+        }
+      : undefined;
+  const tabsMenu: AppBarMenu | undefined =
+    useTabsMenu &&
+    (closeOtherFilesItem || Array.from(props.dirtyPaths).some((path) => path !== props.path))
+      ? {
+          title: gt("File tabs"),
+          icon: "square.on.square",
+          separateBackground: false,
+          items: [
+            ...props.tabs.map(({ path }) => {
+              const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+              return {
+                id: `tab:${path}`,
+                title: basename(path),
+                subtitle: props.dirtyPaths.has(path)
+                  ? gt("Unsaved changes")
+                  : separator === -1
+                    ? "."
+                    : path.slice(0, Math.max(1, separator)),
+                selected: props.path === path,
+                onPress: () => props.onSelectTab(path),
+              };
+            }),
+            ...Array.from(props.dirtyPaths)
+              .filter((path) => !props.tabs.some((tab) => tab.path === path))
+              .map((path) => ({
+                id: "draft:" + path,
+                title: basename(path),
+                subtitle: gt("Unsaved changes"),
+                onPress: () => props.onSelectTab(path),
+              })),
+            ...(closeOtherFilesItem
+              ? [{ id: "close-other-files", items: [closeOtherFilesItem], inline: true }]
+              : []),
+          ],
+        }
+      : undefined;
   const modes = props.actions.filter(({ inline }) => inline);
   return (
     <AppBar
@@ -101,7 +104,7 @@ export function FileHeader(props: FileHeaderProps) {
       }
       actions={[
         ...(props.editAction ? [props.editAction] : []),
-        ...(props.hasFileInspector && props.editor === undefined
+        ...(showFolder
           ? [
               {
                 accessibilityLabel: panes.auxiliaryPaneVisible
@@ -116,10 +119,7 @@ export function FileHeader(props: FileHeaderProps) {
           : []),
       ]}
       menus={[
-        ...(props.tabs.length > 1 ||
-        Array.from(props.dirtyPaths).some((path) => path !== props.path)
-          ? [tabsMenu]
-          : []),
+        ...(tabsMenu ? [tabsMenu] : []),
         {
           title: gt("File actions"),
           icon: "ellipsis",
@@ -138,6 +138,7 @@ export function FileHeader(props: FileHeaderProps) {
                 ]
               : []),
             ...props.actions.filter(({ inline }) => !inline),
+            ...(!useTabsMenu && closeOtherFilesItem ? [closeOtherFilesItem] : []),
           ],
         },
       ]}

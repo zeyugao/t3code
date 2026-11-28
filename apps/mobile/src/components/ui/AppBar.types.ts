@@ -86,7 +86,8 @@ export interface AppBarProps {
    */
   readonly refresh?: Pick<AppBarAction, "accessibilityLabel" | "disabled" | "onPress">;
   readonly menus?: ReadonlyArray<AppBarMenu>;
-  readonly search?: AppBarSearch;
+  /** Pass null to remove a search control previously installed in the native bar. */
+  readonly search?: AppBarSearch | null;
   readonly onBack?: () => void;
   /** Back runs `onBack` and swipe-back is off, so a `usePreventRemove` guard sees it first. */
   readonly guardBack?: boolean;
