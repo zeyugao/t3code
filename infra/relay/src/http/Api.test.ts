@@ -1,3 +1,7 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
+import * as Etag from "effect/http/Etag";
+import * as HeldHooks from "../hooks/HeldHooks.ts";
 import * as HttpServer from "effect/http/HttpServer";
 import {
   RelayClientAuth,
@@ -24,10 +28,15 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { EnvironmentId } from "@t3tools/contracts";
-import { RelayEnvironmentAuth, RelayApi } from "@t3tools/contracts/relay";
+import {
+  RelayEnvironmentAuth,
+  RelayEnvironmentPrincipal,
+  RelayApi,
+} from "@t3tools/contracts/relay";
 import { RELAY_MANAGED_TUNNEL_RECOVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 
 import {
+  RELAY_HTTP_ROUTER_CONFIG,
   recoverEnvironmentTunnelRecord,
   registerEnvironmentTunnelRecovery,
   unlinkEnvironmentRecord,
@@ -43,6 +52,10 @@ import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as ManagedEndpointAllocations from "../environments/ManagedEndpointAllocations.ts";
 import * as ManagedEndpointProvider from "../environments/ManagedEndpointProvider.ts";
 import * as ManagedTunnelLimits from "../environments/ManagedTunnelLimits.ts";
+import * as AgentActivityPublisher from "../agentActivity/AgentActivityPublisher.ts";
+import * as AgentActivityRows from "../agentActivity/AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "../agentActivity/DesktopCompletionPresence.ts";
+import * as EnvironmentPublishSignatures from "../environments/EnvironmentPublishSignatures.ts";
 import * as T3ChatAccounts from "../t3chat/T3ChatAccounts.ts";
 
 vi.mock("@clerk/backend", () => ({
@@ -885,4 +898,295 @@ describe("relay environment unlink", () => {
       ),
     );
   });
+
+  it.effect("does not deprovision when database revocation fails", () => {
+    const calls: Array<string> = [];
+    const failure = new EnvironmentCredentials.EnvironmentCredentialRevokePersistenceError({
+      environmentId: "environment-1",
+      cause: "database unavailable",
+    });
+
+    return Effect.gen(function* () {
+      expect(
+        yield* Effect.flip(
+          unlinkEnvironmentRecord({
+            userId: "user-1",
+            environmentId: "environment-1",
+          }),
+        ),
+      ).toBe(failure);
+      expect(calls).toEqual(["prepare", "transaction", "link", "credential"]);
+    }).pipe(
+      Effect.provide(
+        layerRelayUnlinkTest({
+          withTransaction: (effect) => {
+            calls.push("transaction");
+            return effect;
+          },
+          getForUser: () => Effect.succeed(linkedEnvironmentRecord),
+          revokeForUser: () =>
+            Effect.sync(() => {
+              calls.push("link");
+              return true;
+            }),
+          revokeCredential: () =>
+            Effect.sync(() => {
+              calls.push("credential");
+            }).pipe(Effect.andThen(Effect.fail(failure))),
+          prepareDeprovision: () =>
+            Effect.sync(() => {
+              calls.push("prepare");
+              return null;
+            }),
+          deprovision: () =>
+            Effect.sync(() => {
+              calls.push("deprovision");
+              return true;
+            }),
+        }),
+      ),
+    );
+  });
+
+  it.effect("retries deprovisioning after the link is already revoked", () => {
+    const calls: Array<string> = [];
+    return Effect.gen(function* () {
+      expect(
+        yield* unlinkEnvironmentRecord({
+          userId: "user-1",
+          environmentId: "environment-1",
+        }),
+      ).toBe(false);
+      expect(calls).toEqual(["prepare", "deprovision"]);
+    }).pipe(
+      Effect.provide(
+        layerRelayUnlinkTest({
+          prepareDeprovision: () =>
+            Effect.sync(() => {
+              calls.push("prepare");
+              return null;
+            }),
+          deprovision: () =>
+            Effect.sync(() => {
+              calls.push("deprovision");
+              return true;
+            }),
+        }),
+      ),
+    );
+  });
+
+  it.effect("retries unlink cleanup when a concurrent tunnel release wins the first claim", () => {
+    let lookups = 0;
+    const targets: Array<ManagedEndpointProvider.ManagedEndpointDeprovisionTarget | undefined> = [];
+    const target = {
+      userId: "user-1",
+      environmentId: "environment-1",
+      hostname: "environment-1.example.test",
+      tunnelId: "tunnel-1",
+      tunnelName: "environment-1-tunnel",
+      dnsRecordId: "dns-1",
+      readyAt: "2026-07-28T00:00:00.000Z",
+      origin: { localHttpHost: "127.0.0.1", localHttpPort: 3773 },
+      updatedAt: "original-generation",
+      generation: 1,
+      tunnelReleasedAt: null,
+    } satisfies ManagedEndpointProvider.ManagedEndpointDeprovisionTarget;
+
+    return Effect.gen(function* () {
+      expect(
+        yield* unlinkEnvironmentRecord({
+          userId: "user-1",
+          environmentId: "environment-1",
+        }),
+      ).toBe(true);
+      expect(targets).toEqual([target, target]);
+    }).pipe(
+      Effect.provide(
+        layerRelayUnlinkTest({
+          getForUser: () => Effect.sync(() => (++lookups === 1 ? linkedEnvironmentRecord : null)),
+          revokeForUser: () => Effect.succeed(true),
+          prepareDeprovision: () => Effect.succeed(target),
+          deprovision: ({ target: captured }) =>
+            Effect.sync(() => {
+              targets.push(captured ?? undefined);
+              return targets.length > 1;
+            }),
+        }),
+      ),
+    );
+  });
+});
+
+describe("relay routing fallback", () => {
+  it.effect("publishes activity for escaped delegated thread IDs longer than 100 characters", () =>
+    Effect.gen(function* () {
+      const environmentId = "environment-1";
+      const environmentPublicKey = "environment-public-key";
+      const published: Array<
+        Parameters<AgentActivityPublisher.AgentActivityPublisher["Service"]["publish"]>[0]
+      > = [];
+      const desktopRenewals: Array<
+        Parameters<DesktopCompletionPresence.DesktopCompletionPresence["Service"]["renew"]>[0]
+      > = [];
+      const receipts: Array<
+        Parameters<AgentActivityRows.AgentActivityRows["Service"]["recordCompletionReceipt"]>[0]
+      > = [];
+      const verified: Array<
+        Parameters<
+          EnvironmentPublishSignatures.EnvironmentPublishSignatures["Service"]["verify"]
+        >[0]
+      > = [];
+      const layerPublisher = Layer.succeed(AgentActivityPublisher.AgentActivityPublisher, {
+        publish: (input) =>
+          Effect.sync(() => {
+            published.push(input);
+            return { ok: true as const, deliveries: [] };
+          }),
+        replayForLiveActivityRegistration: () => Effect.succeed(null),
+        endIdleLiveActivities: Effect.void,
+      });
+      const layerSignatures = Layer.succeed(
+        EnvironmentPublishSignatures.EnvironmentPublishSignatures,
+        {
+          verify: (input) =>
+            Effect.sync(() => {
+              verified.push(input);
+            }),
+        },
+      );
+      const layerAuth = Layer.succeed(RelayEnvironmentAuth, {
+        environmentBearer: (effect) =>
+          effect.pipe(
+            Effect.provideService(RelayEnvironmentPrincipal, {
+              environmentId,
+              environmentPublicKey,
+            }),
+          ),
+      });
+      const layerRoutes = HttpApiBuilder.layer(
+        HttpApi.make("RelayApi").add(RelayApi.groups.server),
+      ).pipe(
+        Layer.provide(
+          RelayHttpApi.layerServerApi.pipe(
+            HttpRouter.provideRequest(
+              Layer.mergeAll(
+                Layer.succeed(RelayConfiguration.RelayConfiguration, relaySettings),
+                Layer.mock(EnvironmentLinks.EnvironmentLinks, {}),
+                Layer.mock(ManagedEndpointAllocations.ManagedEndpointAllocations, {}),
+                Layer.mock(ManagedEndpointProvider.ManagedEndpointProvider, {}),
+              ),
+            ),
+            Layer.provide([
+              layerPublisher,
+              layerSignatures,
+              Layer.mock(HeldHooks.HeldHooks, {}),
+              Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {
+                renew: (input) =>
+                  Effect.sync(() => {
+                    desktopRenewals.push(input);
+                    return true;
+                  }),
+              }),
+              Layer.mock(AgentActivityRows.AgentActivityRows, {
+                recordCompletionReceipt: (input) =>
+                  Effect.sync(() => {
+                    receipts.push(input);
+                  }),
+              }),
+            ]),
+          ),
+        ),
+        Layer.provide(layerAuth),
+        Layer.provide([NodeServices.layer, NodeHttpPlatform.layer, Etag.layerWeak]),
+      );
+      const httpEffect = yield* HttpRouter.toHttpEffect(
+        Layer.mergeAll(layerRoutes, RelayHttpApi.layerNotFoundRoute, RelayHttpApi.layerCors),
+      ).pipe(Effect.provideService(HttpRouter.RouterConfig, RELAY_HTTP_ROUTER_CONFIG));
+      const threadIds = [
+        "b7c8c522-d244-43dc-875f-7224fce79912",
+        "t".repeat(512),
+        "thread:delegated-task:command%3Amcp%3Ab7c8c522-d244-43dc-875f-7224fce79912%3Adelegate-task%3Agreet-subagent-20260813",
+      ];
+      for (const id of [environmentId, "other-environment"]) {
+        const request = HttpServerRequest.fromWeb(
+          new Request(`https://relay.test/v1/environments/${id}/desktop-completion-presence`, {
+            method: "POST",
+            headers: {
+              authorization: "Bearer environment-credential",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ userId: "linked-account" }),
+          }),
+        );
+        const response = yield* httpEffect.pipe(
+          Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+        );
+        expect(response.status).toBe(id === environmentId ? 200 : 401);
+      }
+      expect(desktopRenewals).toEqual([
+        { userId: "linked-account", environmentId, environmentPublicKey },
+      ]);
+      for (const threadId of threadIds) {
+        const request = HttpServerRequest.fromWeb(
+          new Request(
+            `https://relay.test/v1/environments/${environmentId}/threads/${encodeURIComponent(threadId)}/agent-activity`,
+            {
+              method: "POST",
+              headers: {
+                authorization: "Bearer environment-credential",
+                "content-type": "application/json",
+              },
+              body: '{"state":null,"proof":"signed-proof"}',
+            },
+          ),
+        );
+        const response = yield* httpEffect.pipe(
+          Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+        );
+        expect(response.status).toBe(200);
+      }
+      expect(published).toEqual(
+        threadIds.map((threadId) => ({
+          environmentId,
+          environmentPublicKey,
+          threadId,
+          state: null,
+        })),
+      );
+      const completedAt = "2026-10-01T00:00:00.000Z";
+      const receiptRequest = HttpServerRequest.fromWeb(
+        new Request(
+          `https://relay.test/v1/environments/${environmentId}/threads/${encodeURIComponent(threadIds[2]!)}/agent-activity`,
+          {
+            method: "POST",
+            headers: {
+              authorization: "Bearer environment-credential",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              state: null,
+              proof: "signed-proof",
+              completionReceipt: { userId: "account-1", completedAt },
+            }),
+          },
+        ),
+      );
+      const response = yield* httpEffect.pipe(
+        Effect.provideService(HttpServerRequest.HttpServerRequest, receiptRequest),
+      );
+      expect(response.status).toBe(200);
+      expect(published).toHaveLength(threadIds.length);
+      expect(receipts).toEqual([
+        {
+          environmentId,
+          environmentPublicKey,
+          threadId: threadIds[2],
+          userId: "account-1",
+          completedAt: DateTime.makeUnsafe(completedAt),
+        },
+      ]);
+      expect(verified.map((input) => input.threadId)).toEqual([...threadIds, threadIds[2]]);
+    }).pipe(Effect.scoped, Effect.provide(NodeCryptoLayer.layerSignature)),
+  );
 });

@@ -27,6 +27,7 @@ const threadVisitTracker = createThreadVisitTracker({
   markLocalVisit: (ref, visitedAt) =>
     useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
   viewingAtom: documentViewedAtom,
+  reportSeenCompletions: true,
 });
 
 // The visit watermark is the one part of the chat view that follows the

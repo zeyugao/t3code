@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import type * as Cloudflare from "@alchemy.run/cloudflare";
 import * as FcmDeliveryQueueConsumer from "./FcmDeliveryQueueConsumer.ts";
 
@@ -15,6 +16,7 @@ import * as RelayConfiguration from "../Config.ts";
 import * as RelayDb from "../db.ts";
 import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as AgentActivityRows from "./AgentActivityRows.ts";
+import * as DesktopCompletionPresence from "./DesktopCompletionPresence.ts";
 import * as LiveActivities from "./LiveActivities.ts";
 import * as FcmDeliveryQueueSender from "./FcmDeliveryQueueSender.ts";
 import * as FcmClient from "./FcmClient.ts";
@@ -85,25 +87,34 @@ const config = {
 
 function harness() {
   const sent: Array<Parameters<FcmClient.FcmClient["Service"]["send"]>[0]> = [];
-  const queued: FcmDeliveries.FcmDeliveryJob[] = [];
+  const queued: FcmDeliveries.FcmDeliveryMessage[] = [];
+  const delays: (number | undefined)[] = [];
   const marked: Array<Parameters<LiveActivities.LiveActivities["Service"]["markDelivery"]>[0]> = [];
   const current = {
     target: { ...target },
     state: { ...state } as RelayAgentActivityState | null,
     otherStates: [] as RelayAgentActivityState[],
     mutedEnvironments: [] as string[],
+    completionReceipts: new Set<string>(),
+    desktopPresenceOverlaps: (_queuedAt?: number) => false,
     notificationOnlyEnvironments: [] as string[],
     revokedEnvironments: [] as string[],
     linked: true,
     deliveryFailure: null as FcmClient.FcmClientError | null,
   };
   const layerServices = Layer.mergeAll(
+    Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {
+      recordCompletionEnqueue: () => Effect.void,
+      overlapsDeliveryWindow: (_userId, queuedAt) =>
+        Effect.sync(() => current.desktopPresenceOverlaps(queuedAt)),
+    }),
     NodeCryptoLayer.layer,
     Layer.succeed(RelayConfiguration.RelayConfiguration, config),
     Layer.succeed(FcmDeliveryQueueSender.FcmDeliveryQueueSender, {
-      send: (job) =>
+      send: (job, delay) =>
         Effect.sync(() => {
           queued.push(job);
+          delays.push(delay);
         }),
     }),
     Layer.succeed(FcmClient.FcmClient, {
@@ -132,6 +143,7 @@ function harness() {
     Layer.succeed(AgentActivityRows.AgentActivityRows, {
       upsert: () => Effect.void,
       remove: () => Effect.void,
+      recordCompletionReceipt: () => Effect.void,
       pruneTerminal: () => Effect.void,
       listForUser: () =>
         Effect.sync(() =>
@@ -145,7 +157,11 @@ function harness() {
         ),
       getForUserThread: (input) =>
         Effect.sync(() =>
-          current.linked
+          current.linked &&
+          !(
+            input.unseenCompletionAt !== undefined &&
+            current.completionReceipts.has(input.unseenCompletionAt)
+          )
             ? ([current.state, ...current.otherStates].find(
                 (row) =>
                   row?.environmentId === input.environmentId && row.threadId === input.threadId,
@@ -196,6 +212,7 @@ function harness() {
   return {
     sent,
     queued,
+    delays,
     marked,
     current,
     layer: FcmDeliveries.layer.pipe(Layer.provide(layerServices)),
@@ -250,6 +267,144 @@ describe("Android delivery routing", () => {
       }).pipe(Effect.provide(h.layer));
     },
   );
+
+  it.effect.each([
+    "no presence",
+    "active at dequeue",
+    "expired before dequeue",
+    "previously deferred job",
+  ] as const)(
+    "uses desktop presence for completion alerts without blocking card updates (%s)",
+    (scenario) => {
+      const h = harness();
+      const finished: RelayAgentActivityState = {
+        ...state,
+        phase: "completed",
+        mobileCompletionAlert: {
+          userId: target.user_id,
+          completedAt: state.updatedAt,
+          deliverAfter: state.updatedAt,
+          seen: scenario === "no presence",
+          holdWhileDesktopActive: true,
+        },
+      };
+      return Effect.gen(function* () {
+        const deliveries = yield* FcmDeliveries.FcmDeliveries;
+        yield* deliveries.process(h.job);
+        h.current.state = finished;
+        h.current.desktopPresenceOverlaps = (queuedAt) =>
+          scenario === "active at dequeue" ||
+          (scenario === "expired before dequeue" && queuedAt === 0);
+        yield* deliveries.enqueue({ target: h.current.target, state: finished });
+        yield* deliveries.process(h.queued[0]!);
+        expect(h.sent.at(-1)?.data.activity_phase).toBe("completed");
+        expect(h.sent.some((message) => message.alert)).toBe(false);
+        const job = h.queued[1]!.activity;
+        if (scenario === "expired before dequeue") yield* TestClock.adjust("45 seconds");
+        yield* deliveries.process({
+          activity: scenario === "previously deferred job" ? { ...job, desktopHeld: true } : job,
+        });
+        expect(h.queued).toHaveLength(2);
+        expect(h.sent.filter((push) => push.alert)).toHaveLength(
+          scenario === "no presence" ? 1 : 0,
+        );
+      }).pipe(Effect.provide(h.layer));
+    },
+  );
+
+  it.effect.each(["before publish", "after enqueue", "unread"] as const)(
+    "updates the card immediately and alerts only if unread after long awaited work (%s)",
+    (readAt) => {
+      const seenAtPublish = readAt === "before publish";
+      const h = harness();
+      const completion = {
+        userId: target.user_id,
+        completedAt: "1969-12-31T23:57:00.000Z",
+        deliverAfter: "1970-01-01T00:00:30.000Z",
+        seen: seenAtPublish,
+      };
+      const finished = {
+        ...state,
+        phase: "completed",
+        mobileCompletionAlert: completion,
+      } satisfies RelayAgentActivityState;
+      return Effect.gen(function* () {
+        const deliveries = yield* FcmDeliveries.FcmDeliveries;
+        yield* deliveries.process(h.job);
+        h.current.state = finished;
+        yield* deliveries.enqueue({ target: h.current.target, state: finished });
+        expect(h.delays).toEqual(seenAtPublish ? [undefined] : [undefined, 30]);
+        const legacyDecodes = Schema.is(
+          Schema.Struct({
+            userId: Schema.String,
+            deviceId: Schema.String,
+            token: Schema.String,
+            queuedAt: Schema.Number,
+          }),
+        );
+        expect(legacyDecodes(h.job)).toBe(true);
+        expect(h.queued.map(legacyDecodes)).toEqual(seenAtPublish ? [false] : [false, false]);
+        yield* deliveries.process(h.queued[0]!);
+        expect(h.sent.at(-1)?.data.activity_phase).toBe("completed");
+        expect(h.sent.some((push) => push.alert)).toBe(false);
+        if (readAt === "after enqueue") h.current.completionReceipts.add(completion.completedAt);
+        if (!seenAtPublish) {
+          yield* TestClock.adjust("30 seconds");
+          yield* deliveries.process(h.queued[1]!);
+        }
+        expect(h.sent.filter((push) => push.alert)).toHaveLength(readAt === "unread" ? 1 : 0);
+        expect(h.marked).toHaveLength(2);
+      }).pipe(Effect.provide(h.layer));
+    },
+  );
+
+  it.effect("filters disabled event types before counting a group", () => {
+    const h = harness();
+    h.current.target.last_aggregate_json = encodeJson(aggregateFor([state, secondState]));
+    h.current.target.preferences_json = encodeJson({ ...preferences, notifyOnApproval: false });
+    h.current.state = { ...state, phase: "waiting_for_approval" };
+    h.current.otherStates = [{ ...secondState, phase: "waiting_for_input" }];
+    return Effect.gen(function* () {
+      const delivery = yield* FcmDeliveries.FcmDeliveries;
+      yield* delivery.process({ ...h.job, state: h.current.state });
+      expect(h.sent[0]?.data).toMatchObject({
+        alert_title: "Second thread",
+        alert_body: "Input: Project",
+        alert_path: "/threads/env/second-thread",
+      });
+    }).pipe(Effect.provide(h.layer));
+  });
+
+  it.effect("excludes already delivered attention and stale completions from groups", () => {
+    const h = harness();
+    h.current.state = { ...state, phase: "waiting_for_approval" };
+    h.current.target.last_aggregate_json = encodeJson(aggregateFor([h.current.state, secondState]));
+    h.current.otherStates = [
+      { ...secondState, phase: "completed", updatedAt: "1969-12-31T23:57:00.000Z" },
+    ];
+    return Effect.gen(function* () {
+      const delivery = yield* FcmDeliveries.FcmDeliveries;
+      yield* delivery.process({ ...h.job, state: h.current.state });
+      expect(h.sent.every((message) => !message.alert)).toBe(true);
+    }).pipe(Effect.provide(h.layer));
+  });
+
+  it.effect("prioritizes attention over simultaneous completions like iOS", () => {
+    const h = harness();
+    h.current.target.last_aggregate_json = encodeJson(aggregateFor([state, secondState]));
+    h.current.state = { ...state, phase: "completed" };
+    h.current.otherStates = [{ ...secondState, phase: "waiting_for_input" }];
+    return Effect.gen(function* () {
+      const delivery = yield* FcmDeliveries.FcmDeliveries;
+      yield* delivery.process({ ...h.job, state: h.current.state });
+      expect(h.sent[0]?.data).toMatchObject({
+        alert_title: "Second thread",
+        alert_body: "Input: Project",
+      });
+      yield* delivery.process({ ...h.job, state: h.current.otherStates[0] });
+      expect(h.sent.filter((message) => message.alert)).toHaveLength(1);
+    }).pipe(Effect.provide(h.layer));
+  });
 
   it.effect.each(["completed", "waiting_for_approval"] as const)(
     "deleting one thread preserves another thread's %s alert",

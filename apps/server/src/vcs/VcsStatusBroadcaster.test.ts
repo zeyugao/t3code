@@ -249,6 +249,7 @@ function layerTestFor(state: {
 function layerBackgroundPolicy(shouldRunScopeWork: (scope: BackgroundScope) => boolean) {
   return Layer.mock(BackgroundPolicy.BackgroundPolicy)({
     reportClientActivity: () => Effect.void,
+    hasAttendedDesktopFor: () => Effect.succeed(false),
     removeRpcClient: () => Effect.void,
     snapshot: Effect.succeed({
       hostPower: {
