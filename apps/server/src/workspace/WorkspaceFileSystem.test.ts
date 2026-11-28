@@ -1,7 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off - FileSystem cannot create a FIFO, and reads spy on native realpath.
 import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
 
-import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodePathService from "@effect/platform-node/NodePath";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it, describe, expect } from "@effect/vitest";
@@ -26,6 +27,22 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return { ...actual, realpath: vi.fn(actual.realpath), open: vi.fn(actual.open) };
 });
 
+const injectShortReads = Effect.fn("injectShortReads")(function* (target: string) {
+  const native = yield* Effect.promise(() => vi.importActual<typeof NodeFSP>("node:fs/promises"));
+  const open = vi.mocked(NodeFSP.open).mockImplementation(async (path, flags, mode) => {
+    const handle = await native.open(path, flags, mode);
+    if (path === target) {
+      const read = handle.read.bind(handle);
+      Object.defineProperty(handle, "read", {
+        value: (buffer: Uint8Array, offset: number, length: number, position: number) =>
+          read(buffer, offset, Math.min(length, 2), position),
+      });
+    }
+    return handle;
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+});
+
 const whitespaceFilePaths =
   HostProcess.Platform.defaultValue() === "win32"
     ? [" report.txt"]
@@ -33,10 +50,13 @@ const whitespaceFilePaths =
 
 const UNKNOWN_WORKSPACE_PREFIX = "t3code-unknown-workspace-";
 const layerKnownWorkspacesTest = Layer.mock(KnownWorkspaces.KnownWorkspaces)({
-  assertContains: (cwd) =>
+  resolveKnownRoot: (cwd) =>
     cwd.includes(UNKNOWN_WORKSPACE_PREFIX)
       ? Effect.fail(new KnownWorkspaces.UnknownWorkspaceError({ cwd }))
-      : Effect.void,
+      : Effect.tryPromise({
+          try: () => NodeFSP.realpath(NodePath.resolve(cwd)),
+          catch: (cause) => new KnownWorkspaces.UnknownWorkspaceError({ cwd, cause }),
+        }),
 });
 
 const layerProject = WorkspaceFileSystem.layer.pipe(
@@ -185,6 +205,104 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
       }),
     );
 
+    it.effect("reports an optional file as absent when the workspace root was removed", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const path = yield* Path.Path;
+        const cwd = path.join(yield* makeTempDir, "removed-worktree");
+
+        const result = yield* workspaceFileSystem.readFile({
+          cwd,
+          relativePath: "t3.json",
+          allowMissing: true,
+        });
+        expect(result).toEqual({
+          relativePath: "t3.json",
+          contents: "",
+          byteLength: 0,
+          truncated: false,
+          exists: false,
+        });
+
+        const error = yield* workspaceFileSystem
+          .readFile({ cwd, relativePath: "t3.json" })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({ operation: "realpath-workspace-root" });
+      }),
+    );
+
+    it.effect("finishes short reads before decoding UTF-8 text", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* makeTempDir;
+        const contents = "A café 🐈\n";
+        yield* writeTextFile(cwd, "short.txt", contents);
+        const target = yield* fs.realPath(`${cwd}/short.txt`);
+        yield* injectShortReads(target);
+        expect(yield* files.readFile({ cwd, relativePath: "short.txt" })).toEqual({
+          relativePath: "short.txt",
+          contents,
+          byteLength: Buffer.byteLength(contents),
+          truncated: false,
+        });
+      }),
+    );
+
+    it.effect("withholds an edit revision if an external write leaves only a matching prefix", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* makeTempDir;
+        const absolute = cwd + "/changing.txt";
+        yield* writeTextFile(cwd, "changing.txt", "old");
+        const realPath = yield* fs.realPath(absolute);
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
+        );
+        const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+          const handle = await native.open(file, flags, mode);
+          if (file === realPath) {
+            const read = handle.read.bind(handle);
+            Object.defineProperty(handle, "read", {
+              value: async (
+                buffer: Uint8Array,
+                offset: number,
+                length: number,
+                position: number,
+              ) => {
+                await native.writeFile(absolute, "new and longer");
+                return read(buffer, offset, length, position);
+              },
+            });
+          }
+          return handle;
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+        const snapshot = yield* files.readFile({
+          cwd,
+          relativePath: "changing.txt",
+          withRevision: true,
+        });
+        expect(snapshot.contents).toBe("new");
+        expect(snapshot.revision).toBeUndefined();
+        expect(yield* fs.readFileString(absolute)).toBe("new and longer");
+      }),
+    );
+
+    it.effect("rejects binary bytes delivered after an initial short read", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "short.txt", "ab\0cd");
+        const target = yield* fs.realPath(`${cwd}/short.txt`);
+        yield* injectShortReads(target);
+        const error = yield* files.readFile({ cwd, relativePath: "short.txt" }).pipe(Effect.flip);
+        expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceBinaryFileError);
+      }),
+    );
+
     it.effect("reads host files outside the workspace root by absolute path", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
@@ -304,7 +422,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
     it.effect("reads the network path it checked", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.make.pipe(
-          Effect.provide(Layer.merge(layerKnownWorkspacesTest, NodePath.layerWin32)),
+          Effect.provide(Layer.merge(layerKnownWorkspacesTest, NodePathService.layerWin32)),
         );
         // Rejects without touching the filesystem, so a Windows runner never looks the share up.
         const realpath = vi
@@ -405,6 +523,412 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         });
         expect("cause" in error).toBe(false);
         expect("contents" in error).toBe(false);
+      }),
+    );
+  });
+
+  describe("saveFile", () => {
+    it.effect("writes exact bytes in the original file and never confirms a stale revision", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = { cwd, relativePath: "edit.txt" };
+        const absolute = path.join(cwd, target.relativePath);
+        const platform = yield* HostProcess.Platform;
+        const base = "\uFEFF日本語\r\n\tconst x = 'e\u0301 🐈';";
+        const contents = base.replace("x", "y");
+        yield* fs.writeFileString(absolute, base);
+        if (platform !== "win32") yield* fs.chmod(absolute, 0o751);
+        const snapshot = yield* files.readFile({ ...target, withRevision: true });
+        expect(snapshot).toMatchObject({ hasUtf8Bom: true, contents: base.slice(1) });
+        const expectedRevision = snapshot.revision!;
+        const request = { ...target, contents, expectedRevision };
+        const before = yield* Effect.promise(() => NodeFSP.stat(absolute));
+        const saved = yield* files.saveFile(request);
+        expect(saved).toMatchObject({ _tag: "Saved", relativePath: "edit.txt" });
+        const latest = yield* files.readFile({ ...target, withRevision: true });
+        expect(latest.revision).toBe(saved._tag === "Saved" ? saved.revision : undefined);
+        expect(new Uint8Array(yield* fs.readFile(absolute))).toEqual(
+          new TextEncoder().encode(contents),
+        );
+        const stat = yield* Effect.promise(() => NodeFSP.stat(absolute));
+        expect(stat.ino).toBe(before.ino);
+        expect(yield* files.saveFile(request)).toEqual({ _tag: "Changed" });
+        const afterRetry = yield* Effect.promise(() => NodeFSP.stat(absolute));
+        expect(afterRetry.ino).toBe(stat.ino);
+        expect(afterRetry.mtimeMs).toBe(stat.mtimeMs);
+        if (platform !== "win32") expect(stat.mode & 0o777).toBe(0o751);
+      }),
+    );
+
+    it.effect.each([
+      { stage: "before truncating", short: false, archived: "draftnal" },
+      { stage: "between write retries", short: true, archived: "driginal" },
+    ])("stops mutating a file replaced or removed $stage", ({ short, archived }) =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const relativePath = "edit.txt";
+        const absolute = path.join(cwd, relativePath);
+        const realCwd = yield* fs.realPath(cwd);
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
+        );
+        let replace = true;
+        const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+          const handle = await native.open(file, flags, mode);
+          if (file === path.join(realCwd, relativePath)) {
+            let firstWrite = true;
+            const write = handle.write.bind(handle);
+            Object.defineProperty(handle, "write", {
+              value: async (
+                buffer: Uint8Array,
+                offset: number,
+                length: number,
+                position: number,
+              ) => {
+                const result = await write(buffer, offset, short ? 1 : length, position);
+                if (firstWrite) {
+                  firstWrite = false;
+                  if (replace) {
+                    await native.rename(absolute, path.join(cwd, "previous.txt"));
+                    await native.writeFile(absolute, "external");
+                  } else await native.unlink(absolute);
+                }
+                return result;
+              },
+            });
+          }
+          return handle;
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+        yield* fs.writeFileString(absolute, "original");
+        const target = { cwd, relativePath };
+        const base = yield* files.readFile({ ...target, withRevision: true });
+        expect(
+          yield* files.saveFile({
+            ...target,
+            expectedRevision: base.revision!,
+            contents: "draft",
+          }),
+        ).toEqual({ _tag: "Changed" });
+        expect(yield* fs.readFileString(absolute)).toBe("external");
+        expect(yield* fs.readFileString(path.join(cwd, "previous.txt"))).toBe(archived);
+        replace = false;
+        const next = yield* files.readFile({ ...target, withRevision: true });
+        expect(
+          yield* files.saveFile({
+            ...target,
+            expectedRevision: next.revision!,
+            contents: "draft",
+          }),
+        ).toEqual({ _tag: "Missing" });
+        expect(yield* fs.exists(absolute)).toBe(false);
+      }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "uses the authorized workspace root if its alias changes before file resolution",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const parent = yield* makeTempDir;
+          const registered = yield* makeTempDir;
+          const unrelated = yield* makeTempDir;
+          const cwd = path.join(parent, "project");
+          const relativePath = "edit.txt";
+          yield* fs.symlink(registered, cwd);
+          yield* writeTextFile(registered, relativePath, "original");
+          yield* writeTextFile(unrelated, relativePath, "original");
+          const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const target = { cwd, relativePath };
+          const snapshot = yield* files.readFile({ ...target, withRevision: true });
+          expect(snapshot.revision).toBeDefined();
+          const authorizedRoot = yield* fs.realPath(registered);
+          const service = yield* WorkspaceFileSystem.make.pipe(
+            Effect.provide(
+              Layer.mock(KnownWorkspaces.KnownWorkspaces)({
+                resolveKnownRoot: (requested) =>
+                  Effect.gen(function* () {
+                    expect(yield* fs.realPath(requested)).toBe(authorizedRoot);
+                    yield* fs.remove(cwd);
+                    yield* fs.symlink(unrelated, cwd);
+                    return authorizedRoot;
+                  }).pipe(Effect.orDie),
+              }),
+            ),
+          );
+          expect(
+            yield* service.saveFile({
+              ...target,
+              contents: "draft",
+              expectedRevision: snapshot.revision!,
+            }),
+          ).toEqual({ _tag: "Changed" });
+          expect(yield* fs.readFileString(path.join(registered, relativePath))).toBe("original");
+          expect(yield* fs.readFileString(path.join(unrelated, relativePath))).toBe("original");
+        }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "refuses a redirect outside the approved workspace before opening or truncating",
+      () =>
+        Effect.gen(function* () {
+          const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const native = yield* Effect.promise(() =>
+            vi.importActual<typeof NodeFSP>("node:fs/promises"),
+          );
+          for (const stage of ["open", "truncate"] as const) {
+            const cwd = yield* makeTempDir;
+            const outside = yield* makeTempDir;
+            const folder = path.join(cwd, "src");
+            const moved = path.join(outside, "moved");
+            const relativePath = "src/edit.txt";
+            const target = { cwd, relativePath };
+            yield* writeTextFile(cwd, relativePath, "original");
+            const snapshot = yield* files.readFile({ ...target, withRevision: true });
+            const realPath = yield* fs.realPath(path.join(cwd, relativePath));
+            const redirect = async () => {
+              await native.rename(folder, moved);
+              await native.symlink(moved, folder, "dir");
+            };
+            const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+              if (file === realPath && stage === "open") await redirect();
+              const handle = await native.open(file, flags, mode);
+              if (file === realPath && stage === "truncate") {
+                const write = handle.write.bind(handle);
+                Object.defineProperty(handle, "write", {
+                  value: async (
+                    buffer: Uint8Array,
+                    offset: number,
+                    length: number,
+                    position: number,
+                  ) => {
+                    const result = await write(buffer, offset, length, position);
+                    await redirect();
+                    return result;
+                  },
+                });
+              }
+              return handle;
+            });
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => open.mockImplementation(native.open)),
+            );
+            expect(
+              yield* files.saveFile({
+                ...target,
+                contents: "draft",
+                expectedRevision: snapshot.revision!,
+              }),
+            ).toEqual({ _tag: "Changed" });
+            expect(yield* fs.readFileString(path.join(moved, "edit.txt"))).toBe(
+              stage === "open" ? "original" : "draftnal",
+            );
+            open.mockImplementation(native.open);
+          }
+        }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "does not write through a symlink removed after resolving the destination",
+      () =>
+        Effect.gen(function* () {
+          const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* makeTempDir;
+          const absolute = path.join(cwd, "original.txt");
+          const alias = path.join(cwd, "edit.txt");
+          yield* fs.writeFileString(absolute, "original");
+          yield* fs.symlink(absolute, alias);
+          const target = { cwd, relativePath: "edit.txt" };
+          const { revision } = yield* files.readFile({ ...target, withRevision: true });
+          const realPath = yield* fs.realPath(absolute);
+          const native = yield* Effect.promise(() =>
+            vi.importActual<typeof NodeFSP>("node:fs/promises"),
+          );
+          const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+            const handle = await native.open(file, flags, mode);
+            if (file === realPath) await native.unlink(alias);
+            return handle;
+          });
+          yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+          expect(
+            yield* files.saveFile({ ...target, contents: "draft", expectedRevision: revision! }),
+          ).toEqual({ _tag: "Missing" });
+          expect(yield* fs.readFileString(absolute)).toBe("original");
+        }),
+    );
+
+    it.effect.each([
+      { name: "the original contents", interference: "none", expected: "original" },
+      { name: "a concurrent append", interference: "append", expected: "originalaexternal" },
+      { name: "a write between rollback retries", interference: "retry", expected: "origHOST" },
+      { name: "a file renamed before rollback", interference: "rename", expected: "external" },
+    ])("rolls back a short write, keeping $name", ({ interference, expected }) =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = { cwd, relativePath: "edit.txt" };
+        const absolute = path.join(cwd, target.relativePath);
+        yield* fs.writeFileString(absolute, "original");
+        const base = yield* files.readFile({ ...target, withRevision: true });
+        const realPath = yield* fs.realPath(absolute);
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
+        );
+        let calls = 0;
+        const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+          const handle = await native.open(file, flags, mode);
+          if (file === realPath) {
+            const write = handle.write.bind(handle);
+            Object.defineProperty(handle, "write", {
+              value: async (
+                buffer: Uint8Array,
+                offset: number,
+                length: number,
+                position: number,
+              ) => {
+                calls++;
+                if (calls === 2) {
+                  if (interference === "rename") {
+                    await native.rename(absolute, path.join(cwd, "previous.txt"));
+                    await native.writeFile(absolute, "external");
+                  }
+                  throw Object.assign(new Error("Injected write failure"), { code: "ENOSPC" });
+                }
+                const size = calls === 1 ? 9 : calls === 3 && interference === "retry" ? 4 : length;
+                const result = await write(buffer, offset, size, position);
+                if (calls === 3 && interference === "append")
+                  await native.appendFile(absolute, "external");
+                if (calls === 3 && interference === "retry")
+                  await native.writeFile(absolute, "origHOST");
+                return result;
+              },
+            });
+          }
+          return handle;
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+        const error = yield* files
+          .saveFile({ ...target, contents: "draft changed", expectedRevision: base.revision! })
+          .pipe(Effect.flip);
+        expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileSystemOperationError);
+        expect(yield* fs.readFileString(absolute)).toBe(expected);
+        if (interference === "rename") {
+          expect(yield* fs.readFileString(path.join(cwd, "previous.txt"))).toBe("draft cha");
+        }
+      }),
+    );
+
+    it.effect.each([
+      { timing: "before shrink verification", injection: "before" },
+      { timing: "during shrink verification", injection: "during" },
+      { timing: "between short-write retries", injection: "retry" },
+    ])("preserves an external write $timing", ({ injection }) =>
+      Effect.gen(function* () {
+        const external = injection === "retry" ? "nXYOTHER" : "newOTHER";
+        let writeAttempts = 0;
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = { cwd, relativePath: "edit.txt" };
+        const absolute = path.join(cwd, target.relativePath);
+        yield* fs.writeFileString(absolute, "original");
+        const base = yield* files.readFile({ ...target, withRevision: true });
+        const realPath = yield* fs.realPath(absolute);
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
+        );
+        const open = vi.mocked(NodeFSP.open).mockImplementation(async (file, flags, mode) => {
+          const handle = await native.open(file, flags, mode);
+          if (file === realPath) {
+            let interveningWrite = false;
+            const write = handle.write.bind(handle);
+            const read = handle.read.bind(handle);
+            Object.defineProperty(handle, "write", {
+              value: async (
+                buffer: Uint8Array,
+                offset: number,
+                length: number,
+                position: number,
+              ) => {
+                writeAttempts++;
+                const result = await write(
+                  buffer,
+                  offset,
+                  injection === "retry" ? 1 : length,
+                  position,
+                );
+                if (writeAttempts === 1) {
+                  if (injection === "during") interveningWrite = true;
+                  else await native.writeFile(absolute, external);
+                }
+                return result;
+              },
+            });
+            Object.defineProperty(handle, "read", {
+              value: async (
+                buffer: Uint8Array,
+                offset: number,
+                length: number,
+                position: number,
+              ) => {
+                const result = await read(buffer, offset, length, position);
+                if (interveningWrite) {
+                  interveningWrite = false;
+                  await native.writeFile(absolute, external);
+                }
+                return result;
+              },
+            });
+          }
+          return handle;
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => open.mockImplementation(native.open)));
+        expect(
+          yield* files.saveFile({ ...target, contents: "new", expectedRevision: base.revision! }),
+        ).toEqual({ _tag: "Changed" });
+        expect(yield* fs.readFileString(absolute)).toBe(external);
+        expect(writeAttempts).toBe(1);
+      }),
+    );
+
+    it.effect("serializes competing edits and does not recreate a file removed after reading", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = { cwd, relativePath: "edit.txt" };
+        const absolute = path.join(cwd, target.relativePath);
+        yield* fs.writeFileString(absolute, "A");
+        const { revision } = yield* files.readFile({ ...target, withRevision: true });
+        expect(revision).toMatch(/^[0-9a-f]{64}$/);
+        const expectedRevision = revision!;
+        const attempts = yield* Effect.forEach(
+          ["B", "C"],
+          (contents) => files.saveFile({ ...target, contents, expectedRevision }),
+          { concurrency: "unbounded" },
+        );
+        expect(attempts.map((result) => result._tag).sort()).toEqual(["Changed", "Saved"]);
+        expect(yield* fs.readFileString(absolute)).toBe(attempts[0]?._tag === "Saved" ? "B" : "C");
+        yield* fs.remove(absolute);
+        expect(yield* files.saveFile({ ...target, contents: "D", expectedRevision })).toEqual({
+          _tag: "Missing",
+        });
+        expect(yield* fs.exists(absolute)).toBe(false);
       }),
     );
   });

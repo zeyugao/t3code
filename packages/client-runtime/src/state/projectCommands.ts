@@ -240,6 +240,56 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    readFileSnapshot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:read-file-snapshot",
+      tag: WS_METHODS.projectsReadFile,
+    }),
+    saveFile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:save-file",
+      tag: WS_METHODS.projectsSaveFile,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsSaveFile, input).pipe(
+          Effect.tap((result) =>
+            result._tag === "Saved"
+              ? Effect.forEach(writtenFilePaths(input, result), fileMetadata.invalidate)
+              : Effect.void,
+          ),
+        ),
+      onSuccess: ({ environmentId, input }, registry, result) =>
+        Effect.sync(() => {
+          if (result._tag !== "Saved") return;
+          const { cwd, relativePath, contents } = input;
+          const query = readFile({
+            environmentId,
+            input: { cwd, relativePath, withRevision: true },
+          });
+          const hasUtf8Bom = contents.startsWith("\uFEFF");
+          registry.set(
+            optimisticFileFamily(optimisticProjectFileKey({ environmentId, cwd, relativePath })),
+            {
+              data: {
+                relativePath: result.relativePath,
+                contents: hasUtf8Bom ? contents.slice(1) : contents,
+                byteLength: new TextEncoder().encode(contents).byteLength,
+                revision: result.revision,
+                hasUtf8Bom,
+                truncated: false,
+              },
+              saved: true,
+              confirmingQuery: query,
+            },
+          );
+          registry.refresh(query);
+          for (const path of writtenFilePaths(input, result))
+            fileMetadata.refreshPath(environmentId, path, registry);
+        }),
+    }),
     writeFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:write-file",
       tag: WS_METHODS.projectsWriteFile,
