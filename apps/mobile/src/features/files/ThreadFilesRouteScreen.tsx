@@ -86,6 +86,7 @@ import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
+import { FilePicker } from "./FilePicker";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
 import { SourceFileSurface } from "./SourceFileSurface";
@@ -105,8 +106,8 @@ import {
   type ViewerScope,
 } from "./file-viewer-state";
 import {
+  closeFileTab,
   fileViewerStore,
-  useActiveFilePath,
   useFileViewerReady,
   useOpenFiles,
 } from "./file-viewer-store";
@@ -132,6 +133,7 @@ import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 import {
   basename,
   fileHeaderSubtitle,
+  fileRoutePathSegments,
   resolveFileLinkPath,
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
@@ -156,8 +158,11 @@ function FilesBrowserHeader(props: {
   readonly onBack: () => void;
   readonly action?: AppBarAction;
   readonly drafts?: AppBarMenu;
+  readonly showSearch?: boolean;
+  readonly trailing?: ReactNode;
 }) {
   const gt = useGT();
+  const showSearch = props.showSearch ?? true;
   return (
     <AppBar
       title={gt({ context: "screen title, workspace files" })`Files`}
@@ -165,17 +170,26 @@ function FilesBrowserHeader(props: {
       onBack={props.onBack}
       guardBack={false}
       hideBottomBorder
-      matchSearchSurface
+      matchSearchSurface={showSearch}
       actions={props.action ? [props.action] : undefined}
       menus={props.drafts ? [props.drafts] : undefined}
-      search={{
-        value: props.searchQuery,
-        onChangeText: props.onSearchQueryChange,
-        placeholder: gt`Search files`,
-        closeAccessibilityLabel: gt`Close file search`,
-        clearAccessibilityLabel: gt`Clear file search`,
-      }}
-      refresh={{ accessibilityLabel: gt`Refresh files`, onPress: props.onRefresh }}
+      trailing={props.trailing}
+      search={
+        showSearch
+          ? {
+              value: props.searchQuery,
+              onChangeText: props.onSearchQueryChange,
+              placeholder: gt("Search files"),
+              closeAccessibilityLabel: gt("Close file search"),
+              clearAccessibilityLabel: gt("Clear file search"),
+            }
+          : null
+      }
+      refresh={
+        showSearch
+          ? { accessibilityLabel: gt("Refresh files"), onPress: props.onRefresh }
+          : undefined
+      }
     />
   );
 }
@@ -510,7 +524,9 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const hasFileInspector = fileInspector.supported && threadId !== null;
   const viewerScope =
     environmentId !== null && cwd !== null ? fileTabScope(environmentId, cwd, threadId) : null;
-  const activePath = useActiveFilePath(viewerScope);
+  const pickerScope = hasFileInspector ? null : viewerScope;
+  const files = useOpenFiles(pickerScope);
+  const { activePath } = files;
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -556,7 +572,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     const params = {
       environmentId: String(environmentId),
       ...(threadId === null ? { cwd, projectName } : { threadId: String(threadId) }),
-      path: path.split("/").filter((segment) => segment.length > 0),
+      path: fileRoutePathSegments(path),
     };
     if (threadId === null) {
       navigation.navigate("NewTaskFile", params);
@@ -637,17 +653,28 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
 
   return (
     <View className="flex-1">
-      <FilesBrowserHeader
-        projectName={projectName}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        onRefresh={entriesQuery.refresh}
-        onBack={handleReturnToThread}
-        drafts={drafts}
-      />
-      <ScreenContent>
+      <FilePicker
+        key={JSON.stringify([environmentId, cwd, viewerScope?.key])}
+        opened={{
+          files,
+          onClose: (path) => closeFileTab(viewerScope, path),
+          onPreview: handlePreviewFile,
+          onSelect: handleSelectFile,
+        }}
+        renderHeader={(browse, toggle) => (
+          <FilesBrowserHeader
+            projectName={projectName}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onRefresh={entriesQuery.refresh}
+            onBack={handleReturnToThread}
+            drafts={drafts}
+            showSearch={browse}
+            trailing={toggle}
+          />
+        )}
+      >
         <FileTreeBrowser
-          key={JSON.stringify([environmentId, cwd])}
           revealSelection={entriesQuery.revealSelection}
           ready={entriesQuery.ready}
           anchor={entriesQuery.anchor}
@@ -670,7 +697,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           onSelectFile={handleSelectFile}
         />
         <FilesToolbarBottomFade />
-      </ScreenContent>
+      </FilePicker>
     </View>
   );
 }
@@ -1279,6 +1306,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         workspaceDrafts={{ cwd, open: openDraft }}
         viewerScope={viewerScope ?? undefined}
         selectedPath={directoryPath === null ? undefined : directorySelection}
+        displayedFile={
+          directoryPath === null && relativePath !== null
+            ? { path: relativePath, close: () => afterEditorInput(closeActiveTab) }
+            : undefined
+        }
+        onSelectOpenFile={navigateToFile}
         onSelectFile={handleSelectFile}
       />
     ) : null;
@@ -1313,7 +1346,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       normalizeRoutePath(target?.path) === normalizeRoutePath(params.path)
     );
   };
-  const closeActiveTab = () => {
+  function closeActiveTab() {
     if (relativePath === null || !stillViewingFile()) return;
     cancelPendingAction();
     setEditSession(null);
@@ -1324,7 +1357,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       const action = { ...CommonActions.goBack(), closingFileTab: true };
       navigation.dispatch(action);
     } else leaveViewer();
-  };
+  }
   const handleCloseFile = (editor?: FileEditorControls) => {
     const draft = fileEditDraftStore.get(editKey);
     if (!draft) {
@@ -1408,6 +1441,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
                     ? ("tray.and.arrow.down" as const)
                     : ("doc.on.doc" as const),
               inline: false,
+              transfer: true,
               onPress: action.run,
             }))
         : [
@@ -1416,6 +1450,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
               title: gt`Copy path`,
               icon: "doc.on.doc",
               inline: false,
+              transfer: true,
               onPress: () =>
                 copyTextWithHaptic(
                   formatFilePathForClipboard(
@@ -1431,6 +1466,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             title: fileTruncated ? gt`Copy preview` : gt`Copy contents`,
             icon: "doc.on.doc",
             inline: false,
+            transfer: true,
             onPress: () => copyTextWithHaptic(fileContents),
           } as const)
         : null,
@@ -1502,6 +1538,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     subtitle: fileHeaderSubtitle(projectName, path),
     activeMode: resolvedActiveMode,
     hasFileInspector,
+    canReadFiles,
     tabs: files.tabs,
     path,
     onSelectTab: (next) => navigateToFile(next),
@@ -1514,11 +1551,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     editAction:
       canReadFiles && (editIndex.dirty || (base !== null && canWrite))
         ? {
-            accessibilityLabel: editIndex.dirty ? gt("Resume editing") : gt("Edit file"),
+            id: "edit-file",
+            title: editIndex.dirty ? gt("Resume editing") : gt("Edit file"),
             icon: "pencil",
             onPress: beginEdit,
             disabled: editIndex.status === "loading",
-            separateBackground: false,
           }
         : undefined,
     onBack: handleBack,
