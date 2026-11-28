@@ -7,31 +7,6 @@ export function focusFileTab(files: OpenFiles, path: string, historical: boolean
   return historical && !files.tabs.some((tab) => tab.path === path) ? null : openFile(files, path);
 }
 
-type NavigationSnapshot = {
-  readonly index: number;
-  readonly routes: ReadonlyArray<{ readonly key: string; readonly params?: object }>;
-};
-
-function focusedThreadRoute(state: NavigationSnapshot | undefined) {
-  const route = state?.routes[state.index];
-  if (!route) return undefined;
-  const params = route.params as { environmentId?: string; threadId?: string } | undefined;
-  return JSON.stringify([route.key, params?.environmentId, params?.threadId]);
-}
-
-export async function hydrateForFocusedThread(
-  hydrate: () => Promise<void>,
-  navigation: { getState(): NavigationSnapshot | undefined; isFocused(): boolean },
-) {
-  const origin = focusedThreadRoute(navigation.getState());
-  await hydrate();
-  return (
-    origin !== undefined &&
-    navigation.isFocused() &&
-    origin === focusedThreadRoute(navigation.getState())
-  );
-}
-
 export function documentLinkDrillsIn(path: string, knownKind: string | undefined) {
   return knownKind === undefined ? /[\\/]$/.test(path) : knownKind === "directory";
 }

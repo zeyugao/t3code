@@ -151,8 +151,6 @@ import {
 import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
 import { fileRoutePathSegments } from "../files/filePath";
 import { fileTabScope } from "../files/file-viewer-state";
-import { fileViewerStore, hydrateFileViewer } from "../files/file-viewer-store";
-import { hydrateForFocusedThread } from "../files/file-viewer-navigation";
 import type { InspectorContent } from "../layout/inspector-panes";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import {
@@ -1008,18 +1006,8 @@ function ThreadRouteContent(
     setChosenInspectorMode("git");
     showInspector();
   };
-  const handleOpenFilesInspector = async () => {
+  const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
-    if (props.renderInspector === undefined) {
-      if (!(await hydrateForFocusedThread(hydrateFileViewer, navigation))) return;
-      const activePath = fileViewerStore.tabs(
-        fileTabScope(selectedThread.environmentId, selectedThreadCwd, selectedThread.id),
-      ).activePath;
-      if (activePath !== null) {
-        handleSelectInspectorFile(activePath);
-        return;
-      }
-    }
     navigation.setParams({ inspector: undefined });
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
     showInspector();
@@ -1040,14 +1028,14 @@ function ThreadRouteContent(
       return true;
     },
   );
-  const handleSelectInspectorFile = (path: string) => {
+  const openInspectorFile = (path: string) => {
     if (selectedThread === null) {
       return;
     }
     const params = {
       environmentId: String(selectedThread.environmentId),
       threadId: String(selectedThread.id),
-      path: fileRoutePathSegments(projectPanelPath(path)),
+      path: fileRoutePathSegments(path),
     };
     navigation.navigate("ThreadFile", params);
   };
@@ -1068,26 +1056,19 @@ function ThreadRouteContent(
     ) : null;
   const renderFilesInspector = () =>
     selectedThread !== null && selectedThreadCwd !== null ? (
-      <InspectorSheetContext.Consumer>
-        {(closeInspectorSheet) => (
-          <ThreadFileNavigatorPane
-            cwd={selectedThreadCwd}
-            environmentId={selectedThread.environmentId}
-            projectName={selectedThreadProject?.title ?? gt`Files`}
-            viewerScope={fileTabScope(
-              selectedThread.environmentId,
-              selectedThreadCwd,
-              selectedThread.id,
-            )}
-            selectedPath={null}
-            onSelectFile={(path) =>
-              closeInspectorSheet
-                ? closeInspectorSheet(() => handleSelectInspectorFile(path))
-                : handleSelectInspectorFile(path)
-            }
-          />
+      <ThreadFileNavigatorPane
+        cwd={selectedThreadCwd}
+        environmentId={selectedThread.environmentId}
+        projectName={selectedThreadProject?.title ?? gt`Files`}
+        viewerScope={fileTabScope(
+          selectedThread.environmentId,
+          selectedThreadCwd,
+          selectedThread.id,
         )}
-      </InspectorSheetContext.Consumer>
+        selectedPath={null}
+        onSelectOpenFile={openInspectorFile}
+        onSelectFile={(path) => openInspectorFile(projectPanelPath(path))}
+      />
     ) : null;
   const renderPreviewInspector = () =>
     previewTarget ? (

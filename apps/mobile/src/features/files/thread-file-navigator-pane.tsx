@@ -3,7 +3,6 @@ import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/proj
 import { environmentSession } from "../../state/session";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { AppBar } from "../../components/ui/AppBar";
-import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
 import { use } from "react";
 import { SheetPane } from "../../components/ui/SheetPane";
@@ -12,10 +11,11 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentConnection } from "../../state/presentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { FileTreeBrowser } from "./FileTreeBrowser";
+import { FilePicker } from "./FilePicker";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import { useActiveFilePath } from "./file-viewer-store";
+import { closeFileTab, useOpenFiles } from "./file-viewer-store";
 import type { ViewerScope } from "./file-viewer-state";
 import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
 
@@ -27,11 +27,15 @@ export function ThreadFileNavigatorPane(props: {
   readonly workspaceDrafts?: { readonly cwd: string; readonly open: (path: string) => void };
   readonly viewerScope?: ViewerScope;
   readonly onSelectFile: (path: string) => void;
+  /** Opened files and drafts, by their panel path rather than their tree path. */
+  readonly onSelectOpenFile: (path: string) => void;
+  readonly displayedFile?: { readonly path: string; readonly close: () => void };
 }) {
   const gt = useGT();
-  const workspaceKey = JSON.stringify([props.environmentId, props.cwd]);
+  const viewerKey = JSON.stringify([props.environmentId, props.cwd, props.viewerScope?.key]);
   const closeInspectorSheet = use(InspectorSheetContext);
-  const activePath = useActiveFilePath(props.viewerScope ?? null);
+  const files = useOpenFiles(props.viewerScope ?? null);
+  const { activePath } = files;
   const selectedPath =
     props.selectedPath !== undefined
       ? props.selectedPath
@@ -54,15 +58,23 @@ export function ThreadFileNavigatorPane(props: {
     messages,
   );
   const { canReadFiles } = fileAccess;
+  const hasTabs = canReadFiles && props.viewerScope !== undefined;
+  const afterSheetCloses = (action: () => void) => {
+    if (closeInspectorSheet) closeInspectorSheet(action);
+    else action();
+  };
+  const handleCloseFile = (path: string) => {
+    if (props.displayedFile?.path === path) {
+      afterSheetCloses(props.displayedFile.close);
+    } else {
+      closeFileTab(props.viewerScope ?? null, path);
+    }
+  };
   const drafts = useWorkspaceFileDraftsMenu(
     props.environmentId,
     props.workspaceDrafts?.cwd ?? props.cwd,
     canReadFiles,
-    (path) => {
-      const open = props.workspaceDrafts?.open ?? props.onSelectFile;
-      if (closeInspectorSheet) closeInspectorSheet(() => open(path));
-      else open(path);
-    },
+    (path) => afterSheetCloses(() => (props.workspaceDrafts?.open ?? props.onSelectOpenFile)(path)),
   );
   const entriesQuery = useFileTreeEntries({
     environmentId: props.environmentId,
@@ -82,7 +94,6 @@ export function ThreadFileNavigatorPane(props: {
   };
   const fileTree = (
     <FileTreeBrowser
-      key={workspaceKey}
       revealSelection={entriesQuery.revealSelection}
       ready={entriesQuery.ready || !canReadFiles}
       anchor={canReadFiles ? entriesQuery.anchor : null}
@@ -108,29 +119,49 @@ export function ThreadFileNavigatorPane(props: {
       selectionViewerKey={props.viewerScope?.key}
       onPreviewFile={handlePreviewFile}
       onRefresh={entriesQuery.refresh}
-      onSelectFile={(path) => {
-        if (closeInspectorSheet) closeInspectorSheet(() => props.onSelectFile(path));
-        else props.onSelectFile(path);
-      }}
+      onSelectFile={(path) => afterSheetCloses(() => props.onSelectFile(path))}
     />
   );
 
   return (
     <SheetPane>
-      <AppBar
-        title={gt({ context: "screen title, workspace files" })`Files`}
-        subtitle={props.projectName}
-        menus={drafts ? [drafts] : undefined}
-        search={{
-          value: searchQuery,
-          onChangeText: setSearchQuery,
-          placeholder: gt`Search files`,
-        }}
-        refresh={{ accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }}
-      />
-      <ScreenContent insetHorizontal avoidsKeyboard>
+      <FilePicker
+        key={viewerKey}
+        insetHorizontal
+        opened={
+          hasTabs
+            ? {
+                files,
+                onClose: handleCloseFile,
+                onSelect: (path) => afterSheetCloses(() => props.onSelectOpenFile(path)),
+              }
+            : undefined
+        }
+        renderHeader={(browse, toggle) => (
+          <AppBar
+            title={gt({ context: "screen title, workspace files" })`Files`}
+            subtitle={props.projectName}
+            menus={drafts ? [drafts] : undefined}
+            trailing={toggle}
+            search={
+              browse
+                ? {
+                    value: searchQuery,
+                    onChangeText: setSearchQuery,
+                    placeholder: gt`Search files`,
+                  }
+                : null
+            }
+            refresh={
+              browse
+                ? { accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }
+                : undefined
+            }
+          />
+        )}
+      >
         {fileTree}
-      </ScreenContent>
+      </FilePicker>
     </SheetPane>
   );
 }
