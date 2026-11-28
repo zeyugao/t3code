@@ -16,11 +16,7 @@ import {
   trimMessageText,
 } from "@t3tools/shared/model";
 import { getProviderModelCapabilities } from "../providerModels";
-import {
-  translatableError,
-  sanitizeThreadErrorMessage,
-  thrownErrorMessage,
-} from "@t3tools/client-runtime/errors";
+import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThread, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,

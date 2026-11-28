@@ -28,6 +28,7 @@ import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
+  threadTurnBlocksBackgroundStop,
   threadRuntimeHasInterruptibleRun,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { useEffect, useRef, useState } from "react";
@@ -1119,6 +1120,12 @@ export function useThreadComposerState(input: {
     runtimeMode,
     interactionMode,
     activeThreadBusy,
+    backgroundStopBlocked: threadTurnBlocksBackgroundStop({
+      runtime: selectedThreadRuntime,
+      isDispatching: dispatchingQueuedMessageId !== null,
+      isCompacting,
+      runlessWorkActive,
+    }),
     interruptibleRunId,
     onChangeDraftMessage,
     onPickDraftMedia,
