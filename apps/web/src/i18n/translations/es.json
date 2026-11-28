@@ -13155,5 +13155,6 @@
   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
   "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
   "f4be7b736cecce20": "Omitir avisos en el móvil mientras usas T3 en el ordenador",
-  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador."
+  "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador.",
+  "50afe6811d267db9": [["count", "plural", { "one": [["count"], " agente en ejecución"], "other": [["count"], " agentes en ejecución"] }]]
 }

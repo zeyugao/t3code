@@ -1,6 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { HtmlPreviewColor } from "@t3tools/contracts/preview";
+import { HtmlPreviewColor, type DiscoveredLocalServer } from "@t3tools/contracts/preview";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -16,6 +17,15 @@ import {
 
 const idleHtmlPreviewTheme = Atom.make(null);
 const isHtmlPreviewColor = Schema.is(HtmlPreviewColor);
+
+export function threadDiscoveredServers(
+  servers: ReadonlyArray<DiscoveredLocalServer>,
+  threadId: ThreadId,
+) {
+  return servers.filter(
+    (server) => server.terminal?.threadId === threadId || server.agent?.threadId === threadId,
+  );
+}
 
 export function createPreviewEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,

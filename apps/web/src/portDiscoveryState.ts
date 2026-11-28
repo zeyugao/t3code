@@ -5,6 +5,7 @@ import {
   type DiscoveredLocalServer,
 } from "@t3tools/contracts/preview";
 import { isLoopbackHost } from "@t3tools/shared/preview";
+import { threadDiscoveredServers } from "@t3tools/client-runtime/state/preview";
 
 import { previewEnvironment } from "./state/preview";
 import { useEnvironmentQuery } from "./state/query";
@@ -70,10 +71,5 @@ export function useThreadDiscoveredPorts(input: {
   readonly threadId: ThreadId | null;
 }): ReadonlyArray<DiscoveredLocalServer> {
   const ports = useDiscoveredPorts(input.environmentId);
-  return input.threadId
-    ? ports.filter(
-        (port) =>
-          port.terminal?.threadId === input.threadId || port.agent?.threadId === input.threadId,
-      )
-    : EMPTY_PORTS;
+  return input.threadId ? threadDiscoveredServers(ports, input.threadId) : EMPTY_PORTS;
 }
