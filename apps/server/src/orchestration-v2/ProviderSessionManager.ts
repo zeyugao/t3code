@@ -1657,7 +1657,12 @@ export const layerWithOptions = (
           }
           // Capture runtime identity before yielding; replacements can reuse the session id.
           const probedRuntime = entry.runtime;
+          // A finishing process hold can hand off to a wake between probes, not the reverse.
           const hasPendingWork =
+            (probedRuntime.hasIdleReleaseHold !== undefined &&
+              (yield* probedRuntime.hasIdleReleaseHold.pipe(
+                Effect.catchCause(() => Effect.succeed(false)),
+              ))) ||
             (probedRuntime.hasPendingBackgroundWork === undefined
               ? false
               : yield* probedRuntime.hasPendingBackgroundWork.pipe(

@@ -7,7 +7,11 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
-import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_T3_MCP_EXTENSION_SOURCE,
+  PI_T3_PROCESS_HOLD_WIDGET,
+  PI_T3_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 type RequestHook = (
@@ -31,6 +35,7 @@ type InputHook = (
 async function loadHooks(
   commands: ReadonlyArray<SkillCommand> = [],
   argv: ReadonlyArray<string> = [],
+  processHolds?: (channel: string, payload: unknown) => void,
 ) {
   const handlers = new Map<string, unknown>();
   const source = NodeModule.stripTypeScriptTypes(
@@ -40,7 +45,7 @@ async function loadHooks(
     ),
   );
   await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
-    process: { env: {}, argv },
+    process: { env: { T3_PI_MCP_EXTENSION_PATH: processHolds && "/fixture/bridge.ts" }, argv },
     NodeFSP,
     NodePath,
     stripFrontmatter: (content: string) => content,
@@ -48,10 +53,63 @@ async function loadHooks(
       on: (name: string, handler: unknown) => handlers.set(name, handler),
       registerCommand: () => {},
       getCommands: () => commands,
+      events: { emit: processHolds },
     },
   });
   return handlers;
 }
+
+it("collects live producers without MCP and drops unclaimed holds after reload", async () => {
+  type Host = { sessionId: string; set(producer: string, active: boolean): boolean };
+  const snapshots: string[] = [];
+  const start = async (sessionId: string, active: string[]) => {
+    let host!: Host;
+    const hooks = await loadHooks([], [], (channel, payload) => {
+      assert.equal(channel, "t3:process-holds:v1");
+      host = payload as Host;
+      assert.equal(host.sessionId, sessionId);
+      for (const producer of active) assert.isTrue(host.set(producer, true));
+    });
+    const sessionStart = hooks.get("session_start") as (
+      event: unknown,
+      ctx: unknown,
+    ) => Promise<void>;
+    const shutdown = hooks.get("session_shutdown") as (event: { reason: string }) => void;
+    await sessionStart(
+      {},
+      {
+        mode: "rpc",
+        sessionManager: { getSessionId: () => sessionId },
+        ui: {
+          notify: () => {},
+          setWidget: (key: string, lines: [string]) => {
+            assert.equal(key, PI_T3_PROCESS_HOLD_WIDGET);
+            snapshots.push(lines[0]);
+          },
+        },
+      },
+    );
+    return { shutdown, host };
+  };
+
+  const first = await start("one", []);
+  assert.isTrue(first.host.set("bash", true));
+  assert.isTrue(first.host.set("other", true));
+  assert.isTrue(first.host.set("bash", false));
+  assert.deepEqual(snapshots, ["clear", "held"]);
+  first.shutdown({ reason: "reload" });
+  assert.isFalse(first.host.set("other", false));
+
+  const reloaded = await start("one", ["bash"]);
+  assert.deepEqual(snapshots, ["clear", "held", "held"]);
+  assert.isTrue(reloaded.host.set("bash", false));
+  assert.equal(snapshots.at(-1), "clear"); // "other" never reasserted its old claim.
+  assert.isTrue(reloaded.host.set("bash", true));
+  reloaded.shutdown({ reason: "resume" });
+  await start("two", []);
+  assert.isFalse(reloaded.host.set("bash", true));
+  assert.equal(snapshots.at(-1), "clear");
+});
 
 describe("Pi orchestration prompt section", () => {
   it.each([
