@@ -34,6 +34,8 @@ import {
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
   deriveThreadPendingBackgroundTasks,
+  findThreadWorkCommand,
+  threadTurnBlocksBackgroundStop,
 } from "./threadExecution.ts";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
@@ -505,6 +507,37 @@ describe("isBackgroundWorkStopPending", () => {
   });
 });
 
+describe("threadTurnBlocksBackgroundStop", () => {
+  it.each([
+    ["queued", false, false, false, true],
+    ["starting", false, false, false, true],
+    ["running", false, false, false, true],
+    ["waiting", true, true, true, false],
+    ["idle", true, false, false, true],
+    ["idle", false, true, false, true],
+    ["idle", false, false, true, true],
+    ["idle", false, false, false, false],
+  ] as const)(
+    "handles runtime %s with dispatch=%s compaction=%s and runless work=%s",
+    (status, isDispatching, isCompacting, runlessWorkActive, expected) => {
+      expect(
+        threadTurnBlocksBackgroundStop({
+          runtime: {
+            status,
+            activeRunId: null,
+            providerInstanceId: v2Projection.thread.providerInstanceId,
+            providerName: null,
+            lastError: null,
+          },
+          isDispatching,
+          isCompacting,
+          runlessWorkActive,
+        }),
+      ).toBe(expected);
+    },
+  );
+});
+
 describe("deriveThreadPendingBackgroundTasks", () => {
   const providerInstanceId = v2Projection.thread.providerInstanceId;
   const runOf = (ordinal: number, status: string) => ({
@@ -617,6 +650,42 @@ describe("deriveThreadPendingBackgroundTasks", () => {
         }),
       ),
     ).toEqual([{ taskId: "b1htjkjev", kind: "monitor" }]);
+  });
+
+  it("uses stamped command IDs to distinguish current and earlier work", () => {
+    const current = {
+      ...itemOf(2, "command_execution", "current-native", "echo current"),
+      threadId: v2Projection.thread.id,
+    };
+    const prior = {
+      ...itemOf(1, "command_execution", "prior-native", "echo prior"),
+      threadId: current.threadId,
+    };
+    const currentRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-current",
+      itemId: current.id,
+    };
+    const priorRosterTask = {
+      kind: "command" as const,
+      taskId: "provider-prior",
+      nativeItemId: "prior-native",
+    };
+    const thread = projection({
+      runs: [runOf(1, "completed"), runOf(2, "running")],
+      turnItems: [current, prior],
+      providerThreads: [
+        {
+          id: v2Projection.thread.activeProviderThreadId,
+          pendingBackgroundTasks: [currentRosterTask, priorRosterTask],
+        },
+      ],
+    });
+    const background = deriveThreadPendingBackgroundTasks(thread);
+    expect(background).toEqual([priorRosterTask]);
+    expect(findThreadWorkCommand(priorRosterTask, thread.turnItems)).toMatchObject({
+      id: prior.id,
+    });
   });
 
   it("keeps the provider roster while a follow-up run only waits in the queue", () => {

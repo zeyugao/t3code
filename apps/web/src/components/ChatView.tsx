@@ -28,9 +28,7 @@ import {
   deriveThreadRewindTargets,
   rewindCheckpointTurnCount,
 } from "@t3tools/client-runtime/state/thread-checkpoints";
-import {
-  presentThreadShellFromProjection,
-} from "./ChatView.logic";
+import { presentThreadShellFromProjection } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { environmentFileUploadLimit } from "./chat/composerAttachmentFiles";
@@ -152,6 +150,7 @@ import {
   shellPendingBackgroundTasks,
   limitRecoveryOwnsSnooze,
   threadLimitNoticeResetAt,
+  threadTurnBlocksBackgroundStop,
 } from "@t3tools/client-runtime/state/thread-execution";
 import {
   resolveWorkflowOpening,
@@ -3001,8 +3000,12 @@ export default function ChatView(props: ChatViewProps) {
     serverConfig,
     runtimeMode,
     isWorking,
-    // A waiting run is checkpoint drain; Stop there reaches its background work.
-    runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
+    runIsLive: threadTurnBlocksBackgroundStop({
+      runtime: activeRuntime,
+      isDispatching: isSendBusy,
+      isCompacting,
+      runlessWorkActive: runlessWorkStartedAt !== null,
+    }),
     pendingBackgroundTasks,
     turnItems: backgroundWorkTurnItems,
     activePendingApproval,
