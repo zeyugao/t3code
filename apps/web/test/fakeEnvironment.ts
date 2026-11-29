@@ -32,6 +32,7 @@ import {
   type OrchestrationV2TurnItem,
   type TerminalMetadataStreamEvent,
   type ResolvedKeybindingsConfig,
+  type ServerConfigStreamEvent,
 } from "@t3tools/contracts";
 import type {
   ConnectionAttemptError,
@@ -400,20 +401,8 @@ let pendingDispatches: Array<{
   readonly reply: Deferred.Deferred<never, OrchestrationV2DispatchCommandError>;
 }> = [];
 let sequence = 1;
-const configSnapshot = () => ({
-  version: 1 as const,
-  type: "snapshot" as const,
-  config: serverConfig(),
-});
-let configSubscriber: Queue.Queue<ReturnType<typeof configSnapshot>> | null = null;
-const subscribeConfig = () =>
-  subscribe([configSnapshot()], (queue) => {
-    configSubscriber = queue;
-    return () => {
-      if (configSubscriber === queue) configSubscriber = null;
-    };
-  });
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
+const serverConfigSubscribers = new Set<Queue.Queue<ServerConfigStreamEvent>>();
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
   Stream.unwrap(
@@ -521,8 +510,24 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
       };
     }),
-  [WS_METHODS.subscribeServerConfig]: subscribeConfig,
+  [WS_METHODS.subscribeServerConfig]: subscribeServerConfig,
 };
+
+function serverConfigSnapshot(): ServerConfigStreamEvent {
+  return { version: 1, type: "snapshot", config: serverConfig() };
+}
+
+function subscribeServerConfig() {
+  return subscribe([serverConfigSnapshot()], (queue) => {
+    serverConfigSubscribers.add(queue);
+    return () => void serverConfigSubscribers.delete(queue);
+  });
+}
+
+function publishServerConfig() {
+  const snapshot = serverConfigSnapshot();
+  for (const queue of serverConfigSubscribers) Queue.offerUnsafe(queue, snapshot);
+}
 
 // Unanswered calls stay pending, like a server that has not replied yet.
 const client = new Proxy(handlers, {
@@ -537,7 +542,7 @@ const client = new Proxy(handlers, {
 const session: EnvironmentConnectionLease["session"] = {
   client: client as unknown as WsRpcProtocolClient,
   initialConfig: Effect.sync(serverConfig),
-  subscribeServerConfig: subscribeConfig,
+  subscribeServerConfig,
   ready: Effect.void,
   probe: Effect.void,
   inboundFrames: Effect.succeed(0),
@@ -608,9 +613,8 @@ export function installFakeEnvironment(
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
-  if (configSubscriber !== null) {
-    Effect.runSync(Queue.offer(configSubscriber, configSnapshot()));
-  }
+  // A mounted connection can keep its config subscription between scenarios.
+  publishServerConfig();
   dispatched = [];
   acceptCommands = options?.acceptCommands === true;
   projects = [
@@ -645,6 +649,7 @@ export function installFakeEnvironment(
       globalThis.fetch = realFetch;
       threads = [];
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
+      publishServerConfig();
       dispatched = [];
       acceptCommands = false;
       projects = [project];
