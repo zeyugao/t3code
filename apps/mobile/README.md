@@ -24,13 +24,26 @@ repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 
 Pushing an [Overkite release tag](../../docs/operations/overkite-release.md) starts TestFlight in
 parallel with the desktop/CLI release. For an iOS-only retry, dispatch **Overkite Code TestFlight**
-at that tag. It submits to **Internal Testers** without publishing an App Store release or OTA update.
+on `main` with the release tag as the `tag` input. To assign an already uploaded build to testers,
+also set `existing_build` to its iOS version and build number, such as `2.4.0+24`.
+
+The GitHub-hosted `xcode-27` runner checks out the tag and builds and signs the IPA with Xcode 27.1.
+Runs use `main`'s GitHub cache scope so dependency and compiler caches are reusable across releases.
+EAS manages signing credentials and build numbers. The runner uploads the signed IPA to App Store
+Connect with `altool`. After Apple processes the build, a separate GitHub job assigns it to
+**Internal Testers**. If only the assignment fails, rerun the failed job to use the same upload.
 
 Use an Expo project with slug `overkite-code`. Set `OVERKITE_EXPO_OWNER` and
 `OVERKITE_EXPO_PROJECT_ID` in the GitHub `testflight` environment and in that project's EAS
 `production` environment. Add `OVERKITE_EXPO_TOKEN` as a GitHub `testflight` secret. In EAS,
-configure iOS distribution signing for the app and its extensions, and an App Store Connect API
-key for submission. Set `T3CODE_CLERK_PUBLISHABLE_KEY` in EAS `production` to enable Connect sign-in.
+configure iOS distribution signing for the app and its extensions. Set
+`T3CODE_CLERK_PUBLISHABLE_KEY` in EAS `production` to enable Connect sign-in.
+
+For upload, create an [App Store Connect team API key](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api)
+with the App Manager role so it can also assign builds to tester groups. In the GitHub `testflight`
+environment, save the key ID as
+`ASC_API_KEY_ID`, the issuer ID as `ASC_API_ISSUER_ID`, and the full downloaded `.p8` file contents
+as `ASC_API_PRIVATE_KEY`. The **Internal Testers** group must already exist in App Store Connect.
 
 ## Development
 
