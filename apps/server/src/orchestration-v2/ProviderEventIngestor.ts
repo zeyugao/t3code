@@ -804,6 +804,10 @@ export const layer: Layer.Layer<
                 .write({
                   guardPendingUserInputCancellations: true,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
+                  ...(input.event.type === "provider_thread.updated" &&
+                  input.event.pendingBackgroundTasksOnly === true
+                    ? { pendingBackgroundTasksOnly: true }
+                    : {}),
                   events,
                 })
                 .pipe(retryLockTimeout, Effect.mapError(mapWriteError));

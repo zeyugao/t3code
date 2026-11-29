@@ -13019,5 +13019,9 @@
   ],
   "d8359a532acb257b": "Adiar alertas no celular enquanto você usa o app para desktop",
   "a5f772455d4572ba": "Os alertas de conclusão são enviados ao celular após 30 segundos. Se você ler o resultado antes, não receberá o alerta.",
+  "f9cc358de0f1e2bd": "Mover para segundo plano",
+  "55f7e343fc32a1b0": "Histórico de saída",
+  "774914ab6acf3e84": "Saída anterior",
+  "7bcb230352ea2491": "Fechar histórico de saída",
   "6b2c1ffa65525987": "{count, plural, one {{count} agente em execução} other {{count} agentes em execução}}"
 }

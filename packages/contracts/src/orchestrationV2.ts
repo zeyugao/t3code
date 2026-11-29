@@ -1788,6 +1788,17 @@ export type OrchestrationV2ModelSwitch = typeof OrchestrationV2ModelSwitch.Type;
 
 const AssistantMessagePhase = Schema.Literals(["commentary", "partial_answer", "final_answer"]);
 
+export const OrchestrationV2CommandArchive = Schema.Struct({
+  sessionId: TrimmedNonEmptyString,
+  taskId: TrimmedNonEmptyString,
+  nonce: TrimmedNonEmptyString,
+  length: NonNegativeInt,
+  removed: Schema.Array(Schema.Struct({ start: NonNegativeInt, end: NonNegativeInt })),
+  /** The log can still grow; the reader must use the actual file length. */
+  open: Schema.optional(Schema.Literal(true)),
+});
+export type OrchestrationV2CommandArchive = typeof OrchestrationV2CommandArchive.Type;
+
 const OrchestrationV2TurnItemBaseFields = {
   /** Wire-only cursor for collapsed work; persisted items keep their complete history. */
   deferredWork: Schema.optionalKey(
@@ -2002,6 +2013,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
     monitor: Schema.optional(Schema.Boolean),
     /** The provider wakes the agent when this command finishes after its turn. */
     completionWake: Schema.optional(Schema.Literal("always")),
+    commandControl: Schema.optional(Schema.Literals(["promote", "stop"])),
+    background: Schema.optional(Schema.Boolean),
+    terminationReason: Schema.optional(Schema.String),
+    commandArchive: Schema.optional(OrchestrationV2CommandArchive),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2904,6 +2919,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     monitor: Schema.optional(Schema.Boolean),
     /** The provider wakes the agent when this command finishes after its turn. */
     completionWake: Schema.optional(Schema.Literal("always")),
+    commandControl: Schema.optional(Schema.Literals(["promote", "stop"])),
+    background: Schema.optional(Schema.Boolean),
+    terminationReason: Schema.optional(Schema.String),
+    commandArchive: Schema.optional(OrchestrationV2CommandArchive),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
@@ -4127,6 +4146,8 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   stopWorkflow: "orchestration.stopWorkflow",
+  controlCommandExecution: "orchestration.controlCommandExecution",
+  readCommandLogPage: "orchestration.readCommandLogPage",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
@@ -4162,6 +4183,28 @@ export class OrchestrationV2CommandOutputError extends Schema.TaggedError<Orches
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+export const OrchestrationV2ControlCommandExecutionInput = Schema.Struct({
+  threadId: ThreadId,
+  itemId: TurnItemId,
+  action: Schema.Literals(["stop", "promote"]),
+});
+export type OrchestrationV2ControlCommandExecutionInput =
+  typeof OrchestrationV2ControlCommandExecutionInput.Type;
+
+export const OrchestrationV2ReadCommandLogPageInput = Schema.Struct({
+  threadId: ThreadId,
+  itemId: TurnItemId,
+  before: Schema.optional(PositiveInt),
+});
+export type OrchestrationV2ReadCommandLogPageInput =
+  typeof OrchestrationV2ReadCommandLogPageInput.Type;
+
+export const OrchestrationV2CommandLogPage = Schema.Struct({
+  text: Schema.String,
+  before: Schema.NullOr(PositiveInt),
+});
+export type OrchestrationV2CommandLogPage = typeof OrchestrationV2CommandLogPage.Type;
 
 export const OrchestrationV2SubscribePromptSuggestionInput = Schema.Struct({
   threadId: ThreadId,
@@ -4823,6 +4866,14 @@ export const OrchestrationV2RpcSchemas = {
   getThreadProjection: {
     input: OrchestrationV2GetThreadProjectionInput,
     output: OrchestrationV2ThreadProjection,
+  },
+  controlCommandExecution: {
+    input: OrchestrationV2ControlCommandExecutionInput,
+    output: Schema.Void,
+  },
+  readCommandLogPage: {
+    input: OrchestrationV2ReadCommandLogPageInput,
+    output: OrchestrationV2CommandLogPage,
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
