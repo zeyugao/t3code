@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
@@ -320,7 +321,27 @@ export function BackgroundWorkDetails(props: {
                               {commandAsTitle ? status : null}
                             </div>
                           ) : null}
-                          {outputItemId ? (
+                          {item?.type === "command_execution" &&
+                          (item.commandControl || item.background) ? (
+                            <CommandTaskActions item={item} environmentId={props.environmentId}>
+                              {outputItemId ? (
+                                <div
+                                  role="region"
+                                  aria-label={m(msg("Output"))}
+                                  className="border-t border-border px-3 py-1.5 font-mono whitespace-pre-wrap wrap-anywhere first:border-t-0 empty:hidden"
+                                >
+                                  <CommandOutputPanel
+                                    environmentId={props.environmentId}
+                                    threadId={
+                                      task.sourceThreadId ?? item?.threadId ?? props.threadId
+                                    }
+                                    itemId={outputItemId}
+                                    resizable={props.tasks.length > 1 ? "compact" : "full"}
+                                  />
+                                </div>
+                              ) : null}
+                            </CommandTaskActions>
+                          ) : outputItemId ? (
                             <div
                               role="region"
                               aria-label={m(msg("Output"))}

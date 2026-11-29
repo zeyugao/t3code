@@ -131,6 +131,7 @@ export interface EventSinkV2Shape {
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly moveTurnItemToEnd?: OrchestrationV2TurnItem["id"];
+    readonly pendingBackgroundTasksOnly?: boolean;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeWithEffects: (input: {
     /**
@@ -534,6 +535,7 @@ const layerBase: Layer.Layer<
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
       keepStoredContextUsage = false,
+      pendingBackgroundTasksOnly = false,
     ) => {
       const runOrdinals = new Map(
         events.flatMap((event) =>
@@ -542,14 +544,50 @@ const layerBase: Layer.Layer<
             : [],
         ),
       );
+      const providerThreadsInBatch = new Map<ProviderThreadId, OrchestrationV2ProviderThread>();
       return Effect.forEach(
         events,
         (input) =>
-          Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+          Effect.gen(function* (): Effect.fn.Return<
+            OrchestrationV2DomainEvent | undefined,
+            unknown
+          > {
             const event = yield* keepNewerContextUsage(
               yield* keepRecordedAnswer(input),
               keepStoredContextUsage,
             );
+            if (event.type === "provider-thread.updated" && event.payload.driver === "pi") {
+              let payload = event.payload;
+              if (pendingBackgroundTasksOnly || payload.pendingBackgroundTasks === undefined) {
+                const current =
+                  providerThreadsInBatch.get(payload.id) ??
+                  (yield* projectionStore
+                    .getThreadRecords(event.threadId, ["providerThreads"], {
+                      providerThreadIds: [payload.id],
+                    })
+                    .pipe(
+                      Effect.map(({ providerThreads }) => providerThreads[0]),
+                      Effect.catchTags({
+                        ProjectionStoreThreadNotFoundError: () => Effect.undefined,
+                      }),
+                    ));
+                const sameSession = current?.providerSessionId === payload.providerSessionId;
+                if (pendingBackgroundTasksOnly) {
+                  if (current === undefined || !sameSession) return undefined;
+                  payload = {
+                    ...current,
+                    pendingBackgroundTasks: payload.pendingBackgroundTasks ?? [],
+                  };
+                } else if (current !== undefined && sameSession) {
+                  payload = {
+                    ...payload,
+                    pendingBackgroundTasks: current.pendingBackgroundTasks ?? [],
+                  };
+                }
+              }
+              providerThreadsInBatch.set(payload.id, payload);
+              return { ...event, payload };
+            }
             if (event.type !== "turn-item.updated") return event;
             const payload = yield* turnItemPositions.normalize(
               event.payload,
@@ -559,7 +597,7 @@ const layerBase: Layer.Layer<
             return { ...event, payload };
           }),
         { concurrency: 1 },
-      );
+      ).pipe(Effect.map((events) => events.filter((event) => event !== undefined)));
     };
 
     const applyStoredEvents =
@@ -692,7 +730,10 @@ const layerBase: Layer.Layer<
 
     const writeEffect = Effect.fn("orchestrationV2.EventSink.write")(function* (
       input: Parameters<EventSinkV2Shape["writeWithEffects"]>[0] &
-        Pick<Parameters<EventSinkV2Shape["write"]>[0], "moveTurnItemToEnd" | "skipUnchangedNode">,
+        Pick<
+          Parameters<EventSinkV2Shape["write"]>[0],
+          "moveTurnItemToEnd" | "skipUnchangedNode" | "pendingBackgroundTasksOnly"
+        >,
     ) {
       yield* Effect.annotateCurrentSpan({
         "orchestration_v2.command_id": input.commandId ?? null,
@@ -791,6 +832,7 @@ const layerBase: Layer.Layer<
               : events,
             input.moveTurnItemToEnd,
             input.keepStoredContextUsage,
+            input.pendingBackgroundTasksOnly,
           );
           const committed = yield* eventStore.append({
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
