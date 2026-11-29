@@ -6,6 +6,7 @@ const native = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   AppState: {
     currentState: "active",
     addEventListener: (_event: string, listener: (state: string) => void) => {
