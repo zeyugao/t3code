@@ -114,7 +114,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
           </FabTopContext>
         </FabScrollContext>
       </WorkspaceTabsContext>
-      {showFab ? (
+      {showFab && workspace?.composeAllowed !== false ? (
         <ScrollComposeButton
           key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
           size={size}

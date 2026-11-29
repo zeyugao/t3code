@@ -94,6 +94,9 @@ class T3WorkspaceNavigationModule : Module() {
       Prop("newEnabled") { view: T3WorkspaceNavigationView, value: Boolean ->
         view.newEnabled = value
       }
+      Prop("showsNewThread") { view: T3WorkspaceNavigationView, value: Boolean ->
+        view.showsNewThread = value
+      }
       Prop("safeAreaTop") { view: T3WorkspaceNavigationView, value: Float ->
         view.safeAreaTop = value
       }
@@ -147,6 +150,7 @@ class T3WorkspaceNavigationView(
   var dark by mutableStateOf(false)
   var textScale by mutableStateOf(1f)
   var newEnabled by mutableStateOf(false)
+  var showsNewThread by mutableStateOf(true)
   var safeAreaTop by mutableStateOf(0f)
   var safeAreaBottom by mutableStateOf(0f)
   var headerHeight by mutableStateOf(56f)
@@ -344,9 +348,14 @@ class T3WorkspaceNavigationView(
             )
           }
         }
-        newThreadButton(fraction) {
-          expanded = false
-          onNewThread(emptyMap<String, Any>())
+        // Other tabs keep the button's slot so the destinations below never move between tabs.
+        if (selectedTab == "threads" && showsNewThread) {
+          newThreadButton(fraction) {
+            expanded = false
+            onNewThread(emptyMap<String, Any>())
+          }
+        } else {
+          Spacer(Modifier.padding(top = 12.dp).height(FAB_SIZE))
         }
         Spacer(Modifier.weight(1f))
         tabs.forEach { tab ->
