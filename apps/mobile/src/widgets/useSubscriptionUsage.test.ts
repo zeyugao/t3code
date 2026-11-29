@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   AppState: {
     get currentState() {
       return fixture.appState;
