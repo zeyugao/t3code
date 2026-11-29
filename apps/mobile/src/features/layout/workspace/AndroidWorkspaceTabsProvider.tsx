@@ -39,6 +39,7 @@ export function AndroidWorkspaceTabsProvider(props: {
     // A cold-start link lands on a page with no list selection; start on that page's list.
     <WorkspaceTabsProvider
       initialTab={workspaceTabOf(props.state.routes.find((route) => route.name !== "Home")?.name)}
+      activeRouteName={props.state.routes[props.state.index]?.name}
     >
       <AndroidWorkspaceRootContext value={root}>{props.children}</AndroidWorkspaceRootContext>
     </WorkspaceTabsProvider>
