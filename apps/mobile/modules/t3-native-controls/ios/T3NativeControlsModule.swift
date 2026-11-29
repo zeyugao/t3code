@@ -72,8 +72,12 @@ public final class T3NativeControlsModule: Module {
 
     AsyncFunction("prepareFileDraftDirectory") { () throws -> String in
       let manager = FileManager.default
-      var directory = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
-        appropriateFor: nil, create: true).appendingPathComponent("T3FileDrafts", isDirectory: true)
+      var directory = try manager.url(
+        for: .applicationSupportDirectory,
+        in: .userDomainMask,
+        appropriateFor: nil,
+        create: true
+      ).appendingPathComponent("T3FileDrafts", isDirectory: true)
       try manager.createDirectory(at: directory, withIntermediateDirectories: true)
       var properties = URLResourceValues()
       properties.isExcludedFromBackup = true
