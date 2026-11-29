@@ -27,6 +27,7 @@ export const WorkspaceTabsContext = createContext<{
   readonly isTabActive: (tab: WorkspaceTab) => boolean;
   readonly bottomClearance: number;
   readonly settingsOpen: boolean;
+  readonly composeAllowed?: boolean;
   readonly getScrollOffset: (tab: WorkspaceSearchTab) => number;
   readonly recordScrollOffset: (tab: WorkspaceSearchTab, offset: number) => void;
   /** Leaves search and returns the list to where it was when search began. */
@@ -104,6 +105,7 @@ export function WorkspaceTabsProvider(props: {
   readonly children: ReactNode;
   readonly settingsOpen?: boolean;
   readonly initialTab?: WorkspaceTab;
+  readonly activeRouteName?: string;
 }) {
   const registry = use(RegistryContext);
   const [model] = useState(() => createWorkspaceTabsModel(props.initialTab));
@@ -121,6 +123,10 @@ export function WorkspaceTabsProvider(props: {
     isTabActive: (tab: WorkspaceTab) => registry.get(model.resolved).selectedTab === tab,
     bottomClearance: 0,
     settingsOpen: props.settingsOpen ?? false,
+    composeAllowed:
+      props.activeRouteName === undefined ||
+      props.activeRouteName === "Home" ||
+      props.activeRouteName === "Thread",
     getScrollOffset: model.getScrollOffset,
     recordScrollOffset: model.recordScrollOffset,
     cancelSearch: (tab: WorkspaceSearchTab) => {
