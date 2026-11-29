@@ -203,6 +203,7 @@ import {
   subscribeComposerDraftModelReconciliation,
   clearComposerDraftsEnvironment,
   ComposerDraftPersistenceError,
+  composerDraftHasContentAtom,
   composerDraftsAtom,
   composerCloudDraftsAtom,
   createNewTaskDraft,
@@ -444,6 +445,22 @@ function modelReconciliationHarness(
 }
 
 describe("mobile composer drafts", () => {
+  it("shows unsent content only on the matching thread and clears it with the text", () => {
+    const key = "environment-a:thread";
+    const otherKey = "environment-b:thread";
+    const indicator = composerDraftHasContentAtom(key);
+
+    setComposerDraftText(key, "   ");
+    expect(appAtomRegistry.get(indicator)).toBe(false);
+
+    setComposerDraftText(key, "An unsent prompt");
+    expect(appAtomRegistry.get(indicator)).toBe(true);
+    expect(appAtomRegistry.get(composerDraftHasContentAtom(otherKey))).toBe(false);
+
+    setComposerDraftText(key, "");
+    expect(appAtomRegistry.get(indicator)).toBe(false);
+  });
+
   it.each([false, true])(
     "restores visible file chips from legacy drafts (archived: %s)",
     async (archived) => {
