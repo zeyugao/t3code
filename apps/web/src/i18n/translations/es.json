@@ -13014,5 +13014,9 @@
   ],
   "66e71de800be8ecd": "Omitir avisos en el móvil mientras usas T3 en el ordenador",
   "992a508240bad94f": "Omite los avisos de finalización pendientes mientras usas T3 en el ordenador.",
+  "f9cc358de0f1e2bd": "Ejecutar en segundo plano",
+  "55f7e343fc32a1b0": "Historial de salida",
+  "774914ab6acf3e84": "Salida anterior",
+  "7bcb230352ea2491": "Cerrar historial de salida",
   "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}"
 }

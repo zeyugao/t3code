@@ -13028,5 +13028,9 @@
   ],
   "66e71de800be8ecd": "Skip phone alerts while using desktop",
   "992a508240bad94f": "Skip completion alerts that are pending while you use T3 on desktop.",
+  "f9cc358de0f1e2bd": "Move to background",
+  "55f7e343fc32a1b0": "Log history",
+  "774914ab6acf3e84": "Earlier output",
+  "7bcb230352ea2491": "Close log history",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}"
 }

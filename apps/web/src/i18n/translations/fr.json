@@ -13019,5 +13019,9 @@
   ],
   "66e71de800be8ecd": "Ignorer les notifications sur le téléphone pendant l’utilisation sur ordinateur",
   "992a508240bad94f": "Ignore les notifications de fin en attente pendant que vous utilisez T3 sur ordinateur.",
+  "f9cc358de0f1e2bd": "Exécuter en arrière-plan",
+  "55f7e343fc32a1b0": "Historique des logs",
+  "774914ab6acf3e84": "Sortie précédente",
+  "7bcb230352ea2491": "Fermer l’historique des logs",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}"
 }

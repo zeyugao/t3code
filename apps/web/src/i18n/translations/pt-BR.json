@@ -13019,5 +13019,9 @@
   ],
   "66e71de800be8ecd": "Pular avisos no celular enquanto usa o computador",
   "992a508240bad94f": "Ignora avisos de conclusão pendentes enquanto você usa o T3 no computador.",
+  "f9cc358de0f1e2bd": "Mover para segundo plano",
+  "55f7e343fc32a1b0": "Histórico de saída",
+  "774914ab6acf3e84": "Saída anterior",
+  "7bcb230352ea2491": "Fechar histórico de saída",
   "6b2c1ffa65525987": "{count, plural, one {{count} agente em execução} other {{count} agentes em execução}}"
 }
