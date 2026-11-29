@@ -20,7 +20,7 @@ jobs:
       github.repository == 'zeyugao/t3code' &&
       ((github.event_name == 'push' && github.event.created) ||
        (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
-    runs-on: ubuntu-24.04
+    runs-on: xcode-27
     timeout-minutes: 90
     environment: testflight
     env:
@@ -45,29 +45,18 @@ jobs:
       - name: Drop checkout credentials
         uses: ./.github/actions/drop-checkout-credentials
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Build iOS on the runner
+        uses: ./.github/actions/eas-local-build
         with:
-          node-version-file: package.json
+          platform: ios
+          profile: overkite-testflight
+          environment: production
+          expo-token: ${{ secrets.OVERKITE_EXPO_TOKEN }}
+          eas-version: 27.11.0
+          output: ${{ runner.temp }}/overkite.ipa
 
-      - name: Install mobile dependencies
-        run: |
-          npm install --global corepack@latest
-          corepack enable
-          pnpm install --frozen-lockfile --filter=@t3tools/mobile...
-
-      - name: Set up EAS CLI
-        run: npm install --global eas-cli@27.11.0
-
-      - name: Build and submit to Internal Testers
+      - name: Submit the runner build to Internal Testers
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.OVERKITE_EXPO_TOKEN }}
-        run: |
-          for key in EXPO_TOKEN OVERKITE_EXPO_OWNER OVERKITE_EXPO_PROJECT_ID; do
-            if [ -z "${!key}" ]; then
-              echo "::error::Missing $key in the fork's TestFlight environment."
-              exit 1
-            fi
-          done
-          eas build --platform ios --profile overkite-testflight --auto-submit --wait --non-interactive
+        run: eas submit --platform ios --profile overkite-testflight --path "$RUNNER_TEMP/overkite.ipa" --non-interactive --wait

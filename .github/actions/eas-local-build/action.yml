@@ -14,6 +14,9 @@ inputs:
   expo-token:
     description: Expo token for that environment
     required: true
+  eas-version:
+    description: EAS CLI version
+    default: latest
   output:
     description: Path the build artifact is written to
     required: true
@@ -121,7 +124,7 @@ runs:
     - name: Setup EAS
       uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
       with:
-        eas-version: latest
+        eas-version: ${{ inputs.eas-version }}
         eas-cache: ${{ inputs.cache }}
         token: ${{ inputs.expo-token }}
         # npm, not pnpm: this only installs eas-cli into the action's own
