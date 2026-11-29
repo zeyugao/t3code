@@ -13,6 +13,7 @@ import {
   readGeneratedMobileThemeVariables,
 } from "./mobileTheme.test-support";
 import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
+import { getThreadListV2RowAppearance } from "../features/threads/thread-list-v2-row-appearance";
 
 import {
   createMobileThemeSelectionPatch,
@@ -143,6 +144,22 @@ describe("mobile themes", () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it.each(["light", "dark"] as const)(
+    "tints the iOS draft row over the %s drawer",
+    (appearance) => {
+      const theme = getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, appearance, "ios");
+      const drawer = flattenThemeColor(theme["--color-drawer"], theme["--color-screen"]);
+      const draftRow = getThreadListV2RowAppearance(theme, true, false, true);
+
+      expect(draftRow.cardStyle?.backgroundColor).toBe(
+        compositeOver(theme["--color-thread-draft"], drawer),
+      );
+      expect(
+        contrastRatio(theme["--color-drawer-foreground"], draftRow.providerIconSurfaceColor),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it.each(MOBILE_THEME_IDS)("keeps %s sidebar text readable on Android", (themeId) => {
     for (const appearance of ["light", "dark"] as const) {
