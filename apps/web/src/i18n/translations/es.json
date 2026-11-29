@@ -13014,5 +13014,9 @@
   ],
   "d8359a532acb257b": "Retrasar las alertas del teléfono mientras usas la app de escritorio",
   "a5f772455d4572ba": "Los avisos de finalización se envían al teléfono tras 30 segundos. Si lees el resultado antes, no recibirás el aviso.",
+  "f9cc358de0f1e2bd": "Ejecutar en segundo plano",
+  "55f7e343fc32a1b0": "Historial de salida",
+  "774914ab6acf3e84": "Salida anterior",
+  "7bcb230352ea2491": "Cerrar historial de salida",
   "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}"
 }

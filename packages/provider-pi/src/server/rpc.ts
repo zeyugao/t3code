@@ -20,6 +20,11 @@ import {
 } from "@t3tools/shared/toolOutput";
 
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
+import {
+  PI_BASH_AFTER_KILL_MS,
+  PI_BASH_ENDPOINT,
+  PI_BASH_STOP_GRACE_MS,
+} from "./backgroundBash/protocol.ts";
 
 export class PiRpcError extends Schema.TaggedError<PiRpcError>()("PiRpcError", {
   operation: Schema.String,
@@ -199,12 +204,13 @@ const terminatePiProcess = Effect.fn("PiRpc.terminatePiProcess")(function* (
   kill: (signal: NodeJS.Signals) => boolean,
   hasExited: () => boolean,
   groupGone: () => boolean,
+  grace: Duration.Duration,
 ) {
   if (hasExited()) return;
   if (!kill("SIGTERM")) return;
   yield* Effect.sleep(TERMINATION_POLL_INTERVAL).pipe(
     Effect.repeat({ until: groupGone }),
-    Effect.timeoutOption(TERMINATION_GRACE),
+    Effect.timeoutOption(grace),
   );
   if (hasExited()) return;
   kill("SIGKILL");
@@ -286,7 +292,14 @@ export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSp
   const terminateProcess =
     platform === "win32"
       ? terminateWindowsTree
-      : terminatePiProcess(killProcessGroup, hasExited, processGroupGone);
+      : terminatePiProcess(
+          killProcessGroup,
+          hasExited,
+          processGroupGone,
+          options.env?.[PI_BASH_ENDPOINT] === undefined
+            ? TERMINATION_GRACE
+            : Duration.millis(PI_BASH_STOP_GRACE_MS + PI_BASH_AFTER_KILL_MS + 1_000),
+        );
 
   // Register teardown immediately after spawn so interrupted setup cannot leak a detached process.
   yield* Scope.addFinalizer(scope, terminateProcess.pipe(Effect.ignore, Effect.uninterruptible));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderThreadId, TurnItemId } from "@t3tools/contracts";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
@@ -111,6 +111,30 @@ describe("derivePendingBackgroundWork", () => {
       ],
     });
     expect(tasks).toEqual([{ taskId: "cmd-1", description: "npm test", kind: "command" }]);
+  });
+
+  it("counts a command linked to a provider task once after its run settles", () => {
+    const task = {
+      kind: "command" as const,
+      taskId: "bg-1",
+      itemId: TurnItemId.make("item-1"),
+      command: "sleep 120",
+    };
+    const command = {
+      type: "command_execution" as const,
+      status: "running" as const,
+      title: "bash",
+      input: task.command,
+    };
+    const tasks = derivePendingBackgroundWork({
+      latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
+      providerThreads: [{ id: "pt-1" as never, pendingBackgroundTasks: [task] }],
+      turnItems: [
+        { ...command, id: task.itemId, nativeItemRef: { nativeId: "call-1" } },
+        { ...command, id: "item-2", nativeItemRef: { nativeId: "call-2" } },
+      ],
+    });
+    expect(tasks).toEqual([task, { kind: "command", taskId: "call-2", description: "bash" }]);
   });
 
   it("excludes rolled_back items when the latest run is waiting", () => {
