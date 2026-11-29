@@ -3912,6 +3912,12 @@ export const layerWithOptions = (
                               }),
                           ),
                         );
+                      if (
+                        event.driver === "pi" &&
+                        event.type === "turn_item.updated" &&
+                        event.turnItem.type === "command_execution"
+                      )
+                        yield* publishToSubscribers(entry.eventSubscribers, event);
                     }).pipe(entry.requestEventPermit.withPermits(1));
                   } else {
                     yield* publishToSubscribers(entry.eventSubscribers, event);

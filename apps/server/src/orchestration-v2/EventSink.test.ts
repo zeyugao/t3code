@@ -94,6 +94,77 @@ const {
   layerAll: layerTest,
 } = makePersistenceLayers();
 
+it.effect("keeps Pi's task roster and turn metadata independently current", () =>
+  Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("pi-thread");
+    const providerInstanceId = ProviderInstanceId.make("pi");
+    const providerThreadId = ProviderThreadId.make("pi-provider-thread");
+    const providerThread = makeProviderThread(threadId, providerThreadId, now, {
+      driver: ProviderDriverKind.make("pi"),
+      providerInstanceId,
+      providerSessionId: ProviderSessionId.make("pi-session"),
+      status: "active",
+    });
+    const thread = makeThread(threadId, now, {
+      providerInstanceId,
+      modelSelection: { instanceId: providerInstanceId, model: "default" },
+      activeProviderThreadId: providerThreadId,
+    });
+    const update = (id: string, payload: OrchestrationV2ProviderThread) => ({
+      type: "provider-thread.updated" as const,
+      id: EventId.make(id),
+      threadId,
+      occurredAt: now,
+      payload,
+    });
+    const roster = [{ kind: "command" as const, taskId: "bg-1", command: "sleep 120" }];
+    const current = projections
+      .getThreadRecords(threadId, ["providerThreads"], { providerThreadIds: [providerThreadId] })
+      .pipe(Effect.map((records) => records.providerThreads[0]));
+    yield* sink.write({
+      events: [
+        {
+          type: "thread.created",
+          id: EventId.make("thread"),
+          threadId,
+          occurredAt: now,
+          payload: thread,
+        },
+        update("assigned", { ...providerThread, pendingBackgroundTasks: [] }),
+      ],
+    });
+    yield* sink.write({
+      pendingBackgroundTasksOnly: true,
+      events: [
+        update("running", { ...providerThread, status: "idle", pendingBackgroundTasks: roster }),
+      ],
+    });
+    assert.deepInclude(yield* current, { status: "active", pendingBackgroundTasks: roster });
+    yield* sink.write({
+      events: [
+        update("roster-cleared", { ...providerThread, pendingBackgroundTasks: [] }),
+        update("turn-settled", { ...providerThread, status: "idle" }),
+      ],
+    });
+    assert.deepInclude(yield* current, { status: "idle", pendingBackgroundTasks: [] });
+    const retired = yield* sink.write({
+      pendingBackgroundTasksOnly: true,
+      events: [
+        update("retired", {
+          ...providerThread,
+          providerSessionId: ProviderSessionId.make("another-session"),
+          pendingBackgroundTasks: roster,
+        }),
+      ],
+    });
+    assert.isEmpty(retired);
+    assert.deepInclude(yield* current, { status: "idle", pendingBackgroundTasks: [] });
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("rejects a planned fork whose source was deleted before it committed", () =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;

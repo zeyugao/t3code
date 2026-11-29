@@ -16051,6 +16051,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : yield* stoppedSession
             .backgroundTaskProbeAfterStop(stoppedThread)
             .pipe(Effect.catchCause(() => Effect.succeed(() => true)));
+    const isBackgroundCommandRunning = (itemId: TurnItemId) =>
+      stoppedThread === undefined
+        ? Effect.succeed(false)
+        : (stoppedSession?.isBackgroundCommandRunning?.(stoppedThread, itemId) ??
+          Effect.succeed(false));
     for (const item of backgroundItems) {
       const itemRunOrdinal = item.runId === null ? undefined : runOrdinals.get(item.runId);
       if (itemRunOrdinal !== undefined && itemRunOrdinal > input.throughRunOrdinal) continue;
@@ -16086,6 +16091,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             : yield* hasLiveSession(providerThreadId);
         if (survives) continue;
       }
+      if (
+        item.type === "command_execution" &&
+        providerThreadId === input.stoppedProviderThreadId &&
+        (yield* isBackgroundCommandRunning(item.id))
+      )
+        continue;
       const run = input.projection.runs.find((candidate) => candidate.id === item.runId);
       yield* emitEvent({
         type: "turn-item.updated",
@@ -16123,6 +16134,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           pendingBackgroundTasks = roster.filter((task) => isTaskRunning(task.taskId));
           if (pendingBackgroundTasks.length === roster.length) continue;
         } else if (yield* stillReportsBackgroundWork(providerThread)) continue;
+        const managed = yield* Effect.forEach(roster, (task) =>
+          task.itemId === undefined
+            ? Effect.succeed(false)
+            : isBackgroundCommandRunning(task.itemId),
+        );
+        if (managed.some(Boolean)) continue;
       } else if (yield* hasLiveSession(providerThread.id)) {
         continue;
       }

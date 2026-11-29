@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
@@ -317,6 +318,14 @@ function BackgroundWorkDetailsContent(
               }
             >
               {other.map(({ task, title, command, commandAsTitle, outputItemId, item }, index) => {
+                const output = outputItemId ? (
+                  <CommandOutputPanel
+                    environmentId={props.environmentId}
+                    threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
+                    itemId={outputItemId}
+                    resizable={props.tasks.length > 1 ? "compact" : "full"}
+                  />
+                ) : null;
                 const isLast = index === other.length - 1 && watches.length === 0;
                 const waiting = item?.status === "waiting" || backgroundWorkHoldsCompletion([task]);
                 const status = (
@@ -354,14 +363,14 @@ function BackgroundWorkDetailsContent(
                           command={command && commandDisplayText(command)}
                           status={commandAsTitle ? status : null}
                         >
-                          {outputItemId ? (
-                            <CommandOutputPanel
-                              environmentId={props.environmentId}
-                              threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
-                              itemId={outputItemId}
-                              resizable={props.tasks.length > 1 ? "compact" : "full"}
-                            />
-                          ) : null}
+                          {item?.type === "command_execution" &&
+                          (item.commandControl || item.background) ? (
+                            <CommandTaskActions item={item} environmentId={props.environmentId}>
+                              {output}
+                            </CommandTaskActions>
+                          ) : (
+                            output
+                          )}
                         </ShellCommandBlock>
                       ) : null}
                     </div>

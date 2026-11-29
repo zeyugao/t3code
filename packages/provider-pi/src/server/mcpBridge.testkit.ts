@@ -61,6 +61,7 @@ function activatesOnRegistration(tool: RegisteredTool) {
 export async function loadMcpBridge(
   options: {
     readonly modern?: boolean;
+    readonly backgroundWait?: boolean;
     readonly browserToolsAvailable?: boolean;
     readonly result?: unknown;
     readonly toolSearchAvailable?: boolean;
@@ -95,6 +96,9 @@ export async function loadMcpBridge(
       description: "Check delegated work.",
       annotations: { readOnlyHint: false },
     },
+    ...(options.backgroundWait
+      ? [{ name: "t3_background_wait", description: "Wait for a task." }]
+      : []),
     { name: "preview_snapshot", description: "Inspect the collaborative browser." },
   ].map((tool) => ({
     ...tool,

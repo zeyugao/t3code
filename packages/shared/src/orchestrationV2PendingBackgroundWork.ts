@@ -310,6 +310,7 @@ export function derivePendingBackgroundWork(input: {
   }
 
   const byTaskId = new Map<string, PendingBackgroundWorkTask>();
+  const rosterCommandItemIds = new Set<string>();
 
   const providerThreads =
     input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
@@ -335,6 +336,9 @@ export function derivePendingBackgroundWork(input: {
       }
       const { description: rawDescription, ...named } = task;
       const description = rawDescription?.trim();
+      if ((task.kind === "command" || task.kind === "monitor") && task.itemId !== undefined) {
+        rosterCommandItemIds.add(task.itemId);
+      }
       byTaskId.set(task.taskId, {
         ...named,
         ...(task.kind === "subagent"
@@ -349,6 +353,7 @@ export function derivePendingBackgroundWork(input: {
   for (const item of pendingBackgroundTurnItems(input)) {
     const taskId = nativeTaskIdFromTurnItem(item);
     const existing = byTaskId.get(taskId);
+    if (item.type === "command_execution" && rosterCommandItemIds.has(item.id)) continue;
     if (existing !== undefined) {
       if (
         existing.kind === "subagent" &&

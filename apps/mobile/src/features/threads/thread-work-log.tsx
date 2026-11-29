@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1848,6 +1849,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               />
               {exitLine}
             </>
+          ) : null}
+          {shownItem.type === "command_execution" &&
+          (shownItem.commandControl || shownItem.background) ? (
+            <CommandTaskActions item={shownItem} environmentId={props.environmentId} />
           ) : null}
         </Animated.View>
       ) : null}

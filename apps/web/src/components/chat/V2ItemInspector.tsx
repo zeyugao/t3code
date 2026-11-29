@@ -1,6 +1,7 @@
 import { T, Var, useGT, useMessages } from "gt-react";
 import { systemNoticeLabel } from "@t3tools/client-runtime/contract-labels";
 import { providerErrorPresentation } from "@t3tools/client-runtime/work-log/presentation";
+import { CommandTaskActions } from "./CommandTaskActions";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -452,6 +453,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         </ShellCommandBlock>
       ) : null}
 
+      {item.type === "command_execution" && (item.commandControl || item.background) ? (
+        <CommandTaskActions item={item} environmentId={props.environmentId} />
+      ) : null}
       {item.type === "file_change" && filePaths ? (
         <div className="space-y-1">
           {filePaths.lines.length > 0 ? (

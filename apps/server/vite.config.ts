@@ -3,6 +3,7 @@ import "vite-plus/test/config";
 import * as NodeFS from "node:fs";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
+import { piBashSourceFiles } from "../../packages/provider-pi/src/server/backgroundBashAssets.ts";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
@@ -199,6 +200,20 @@ export default mergeConfig(
           NodeFS.readFileSync(
             new URL("../../packages/provider-pi/src/server/mcpExtension.ts", import.meta.url),
             "utf8",
+          ),
+        ),
+        __T3CODE_PI_BASH_SOURCES__: JSON.stringify(
+          Object.fromEntries(
+            piBashSourceFiles.map((file) => [
+              file,
+              NodeFS.readFileSync(
+                new URL(
+                  "../../packages/provider-pi/src/server/backgroundBash/" + file,
+                  import.meta.url,
+                ),
+                "utf8",
+              ),
+            ]),
           ),
         ),
         __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),

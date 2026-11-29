@@ -12622,5 +12622,9 @@
   "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
   "f4be7b736cecce20": "Skip phone alerts while using desktop",
   "992a508240bad94f": "Skip completion alerts that are pending while you use T3 on desktop.",
-  "50afe6811d267db9": [["count", "plural", { "one": [["count"], " agent running"], "other": [["count"], " agents running"] }]]
+  "50afe6811d267db9": [["count", "plural", { "one": [["count"], " agent running"], "other": [["count"], " agents running"] }]],
+  "f9cc358de0f1e2bd": "Move to background",
+  "55f7e343fc32a1b0": "Log history",
+  "774914ab6acf3e84": "Earlier output",
+  "7bcb230352ea2491": "Close log history"
 }
