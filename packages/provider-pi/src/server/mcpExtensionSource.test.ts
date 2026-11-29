@@ -303,6 +303,32 @@ describe("Pi MCP tool exposure", () => {
     ui: { notify: () => undefined },
   };
 
+  it.each([true, false])(
+    "exposes and explains background wait when advertised (%s)",
+    async (backgroundWait) => {
+      const bridge = await loadMcpBridge({
+        modern: true,
+        toolSearchAvailable: true,
+        backgroundWait,
+      });
+      await bridge.handlers.get("session_start")!({ systemPrompt: "" }, discoveryContext);
+      const prompt = await bridge.handlers.get("before_agent_start")!(
+        { systemPrompt: "" },
+        discoveryContext,
+      );
+      const tool = bridge.tools.find((entry) => entry.name === "mcp__t3-code__t3_background_wait");
+      if (backgroundWait) {
+        assert.equal(tool?.exposure, "direct");
+        assert.include(prompt!.systemPrompt, 'taskIds: ["<task_id>"]');
+        assert.include(prompt!.systemPrompt, "needsUserAction: true");
+        assert.include(prompt!.systemPrompt, "waiting: false");
+      } else {
+        assert.isUndefined(tool);
+        assert.notInclude(prompt!.systemPrompt, "t3_background_wait");
+      }
+    },
+  );
+
   it("keeps orchestration direct and optional bridge tools discoverable on modern Pi", async () => {
     const bridge = await loadMcpBridge({
       modern: true,
