@@ -11,6 +11,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
+import { useWorkspaceCompose } from "../layout/workspace/useWorkspaceCompose";
 import {
   threadTerminalMenu,
   useThreadGitMenuDefinition,
@@ -31,7 +32,8 @@ export function ThreadHeader(props: {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const { layout, toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  const compose = useWorkspaceCompose();
   const { panes } = useWorkspacePaneState();
   const nativeColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
@@ -90,7 +92,7 @@ export function ThreadHeader(props: {
       title={props.title}
       subtitle={props.subtitle}
       onBackToList={goBack}
-      onCompose={props.draft ? undefined : startNewTask}
+      onCompose={props.draft ? undefined : compose?.onPress}
       backInSplitView={
         props.onReturnToThread
           ? {
