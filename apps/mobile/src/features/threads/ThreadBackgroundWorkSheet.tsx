@@ -1,9 +1,11 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import {
   StackActions,
   useIsFocused,
   useNavigation,
   type StaticScreenProps,
 } from "@react-navigation/native";
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   deriveThreadPendingBackgroundTasks,
@@ -89,7 +91,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
         : item.nativeItemRef?.nativeId === (task.nativeItemId ?? task.taskId),
     );
     return {
-      childThreadId: task.childThreadId ?? null,
+      childThreadId: task.kind === "subagent" ? (task.childThreadId ?? null) : null,
       remoteChild: turnItem?.type === "subagent" ? turnItem.remoteChild : undefined,
     };
   });
@@ -137,12 +139,19 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
               key={key}
               environmentId={target.environmentId}
               row={row}
-              status={backgroundWorkHoldsCompletion([task]) ? gt("Waiting") : gt("Running")}
+              status={backgroundWorkHoldsCompletion([task]) ? gt`Waiting` : gt`Running`}
               expanded={isExpanded}
               focused={focused}
-              openTarget={task.kind === "subagent"
-                ? subagentThreadTarget(subagentTargets[index]!, target.environmentId, reach.ownConnection, reach.isLinked)
-                : null}
+              openTarget={
+                task.kind === "subagent"
+                  ? subagentThreadTarget(
+                      subagentTargets[index]!,
+                      target.environmentId,
+                      reach.ownConnection,
+                      reach.isLinked,
+                    )
+                  : null
+              }
               onToggle={() => setExpanded(isExpanded ? null : key)}
               onOpen={openThread}
             />
@@ -220,7 +229,7 @@ function BackgroundWorkRow(props: {
       ) : (
         <Pressable
           accessibilityRole={openTarget ? "link" : "button"}
-          accessibilityLabel={openTarget ? gt("Open subagent {label}", { label }) : undefined}
+          accessibilityLabel={openTarget ? gt`Open subagent ${{ label }}` : undefined}
           accessibilityState={openTarget ? undefined : { expanded: props.expanded }}
           onPress={onPress}
           className="active:opacity-70"
@@ -235,7 +244,13 @@ function BackgroundWorkRow(props: {
               {command}
             </Text>
           ) : null}
-          {output}
+          {item && (item.commandControl || item.background) ? (
+            <CommandTaskActions item={item} environmentId={props.environmentId}>
+              {output}
+            </CommandTaskActions>
+          ) : (
+            output
+          )}
         </View>
       ) : null}
     </View>
@@ -276,10 +291,10 @@ function BackgroundCommandOutput(
   const item = detail.data?.item ?? props.item;
   const output = item ? turnItemOutputText(item) : null;
   const message = detail.error
-    ? gt("Couldn't load output: {error}", { error: detail.error })
+    ? gt`Couldn't load output: ${{ error: detail.error }}`
     : detail.data === null
-      ? gt("Loading output…")
-      : gt("No output.");
+      ? gt`Loading output…`
+      : gt`No output.`;
   return (
     <Text selectable className="pt-2 font-mono text-xs text-foreground-muted">
       {output ?? message}

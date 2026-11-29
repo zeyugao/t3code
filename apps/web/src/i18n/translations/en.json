@@ -22756,5 +22756,9 @@
         "other": [["count"], " agents running"]
       }
     ]
-  ]
+  ],
+  "f9cc358de0f1e2bd": "Move to background",
+  "55f7e343fc32a1b0": "Log history",
+  "774914ab6acf3e84": "Earlier output",
+  "7bcb230352ea2491": "Close log history"
 }

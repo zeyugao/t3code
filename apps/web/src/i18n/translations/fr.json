@@ -23153,5 +23153,9 @@
         "other": [["count"], " agents en cours d’exécution"]
       }
     ]
-  ]
+  ],
+  "f9cc358de0f1e2bd": "Exécuter en arrière-plan",
+  "55f7e343fc32a1b0": "Historique des logs",
+  "774914ab6acf3e84": "Sortie précédente",
+  "7bcb230352ea2491": "Fermer l’historique des logs"
 }

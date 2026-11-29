@@ -1,3 +1,4 @@
+import { readCommandLogArchive } from "./CommandLogArchive.ts";
 import type {
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -16,6 +17,10 @@ import {
   isListedThreadLineage,
   isOrchestrationV2WorkActive,
   MessageId,
+  OrchestrationV2CommandOutputError,
+  type OrchestrationV2CommandLogPage,
+  type OrchestrationV2ControlCommandExecutionInput,
+  type OrchestrationV2ReadCommandLogPageInput,
   OrchestrationV2StopWorkflowError,
   type OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadError,
@@ -534,6 +539,13 @@ export interface ThreadManagementServiceShape {
   readonly interruptThread: (
     input: ThreadManagementInterruptInput,
   ) => Effect.Effect<ThreadManagementInterruptResult, ThreadManagementFailure>;
+  readonly controlCommandExecution: (
+    input: OrchestrationV2ControlCommandExecutionInput,
+  ) => Effect.Effect<void, OrchestrationV2CommandOutputError>;
+  readonly readCommandLogPage: (
+    input: OrchestrationV2ReadCommandLogPageInput,
+    stateDir: string,
+  ) => Effect.Effect<OrchestrationV2CommandLogPage, OrchestrationV2CommandOutputError>;
   readonly stopWorkflow: (
     input: OrchestrationV2StopWorkflowInput,
   ) => Effect.Effect<void, OrchestrationV2StopWorkflowError>;
@@ -1723,6 +1735,84 @@ const make = Effect.gen(function* () {
       ),
   );
 
+  const resolveCommand = Effect.fn("ThreadManagementService.resolveCommand")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly itemId: TurnItemId;
+  }) {
+    const unavailable = () =>
+      new OrchestrationV2CommandOutputError({
+        threadId: input.threadId,
+        message: "Command is no longer available in this session.",
+      });
+    const [item, records] = yield* Effect.all([
+      orchestrator.getTurnItem(input),
+      orchestrator.getThreadRecords(input.threadId, ["providerThreads"]),
+    ]).pipe(Effect.mapError(unavailable));
+    if (item?.type !== "command_execution" || records.thread.deletedAt !== null)
+      return yield* unavailable();
+    const providerThread = records.providerThreads.find(
+      (thread) => thread.id === item.providerThreadId && thread.appThreadId === input.threadId,
+    );
+    if (providerThread?.providerSessionId == null) return yield* unavailable();
+    const live = yield* sessions
+      .get(providerThread.providerSessionId)
+      .pipe(Effect.mapError(unavailable));
+    if (Option.isNone(live)) return yield* unavailable();
+    return { item, providerThread, runtime: live.value, thread: records.thread, unavailable };
+  });
+
+  const controlCommandExecution: ThreadManagementServiceShape["controlCommandExecution"] =
+    Effect.fn("ThreadManagementService.controlCommandExecution")(
+      function* (input) {
+        const { item, providerThread, runtime, thread, unavailable } = yield* resolveCommand(input);
+        const limit = yield* DispatchModeLimit;
+        if (limit !== undefined && exceededDispatchModeLimit(limit, thread) !== undefined)
+          return yield* unavailable();
+        if (
+          !isOrchestrationV2WorkActive(item.status) ||
+          item.commandControl !== input.action ||
+          runtime.controlCommand === undefined
+        )
+          return yield* unavailable();
+        yield* runtime
+          .controlCommand({ providerThread, itemId: item.id, action: input.action })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2CommandOutputError({
+                  threadId: input.threadId,
+                  message: cause.message,
+                }),
+            ),
+          );
+      },
+      (effect, input) => threadDispatch.withLock(input.threadId, effect),
+    );
+
+  const readCommandLogPage: ThreadManagementServiceShape["readCommandLogPage"] = Effect.fn(
+    "ThreadManagementService.readCommandLogPage",
+  )(function* (input, stateDir) {
+    const unavailable = () =>
+      new OrchestrationV2CommandOutputError({
+        threadId: input.threadId,
+        message: "The command log is no longer available.",
+      });
+    const item = yield* orchestrator.getTurnItem(input).pipe(Effect.mapError(unavailable));
+    if (item?.type !== "command_execution" || item.background !== true) return yield* unavailable();
+    const archive = item.commandArchive;
+    if (archive !== undefined) {
+      return yield* Effect.tryPromise({
+        try: () => readCommandLogArchive(stateDir, archive, input.before),
+        catch: unavailable,
+      });
+    }
+    const { providerThread, runtime } = yield* resolveCommand(input);
+    if (runtime.readCommandLogPage === undefined) return yield* unavailable();
+    return yield* runtime
+      .readCommandLogPage({ providerThread, itemId: item.id, before: input.before })
+      .pipe(Effect.mapError(unavailable));
+  });
+
   const stopWorkflow: ThreadManagementServiceShape["stopWorkflow"] = Effect.fn(
     "ThreadManagementService.stopWorkflow",
   )(
@@ -2121,6 +2211,8 @@ const make = Effect.gen(function* () {
     interruptThread,
     stopDelegatedTasks,
     stopWorkflow,
+    controlCommandExecution,
+    readCommandLogPage,
     forceStopThread,
     awaitBackgroundTasks,
     getThreadEventSequence: orchestrator.getThreadEventSequence,

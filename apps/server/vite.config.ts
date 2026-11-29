@@ -1,6 +1,9 @@
 import "vite-plus/test/config";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
+// @effect-diagnostics-next-line nodeBuiltinImport:off - embed the Pi-only sources in packaged servers.
+import * as NodeFS from "node:fs";
+import { piBashSourceFiles } from "../../packages/provider-pi/src/server/backgroundBashAssets.ts";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
@@ -154,6 +157,20 @@ export default mergeConfig(
         js: "#!/usr/bin/env node\n",
       },
       define: {
+        __T3CODE_PI_BASH_SOURCES__: JSON.stringify(
+          Object.fromEntries(
+            piBashSourceFiles.map((file) => [
+              file,
+              NodeFS.readFileSync(
+                new URL(
+                  "../../packages/provider-pi/src/server/backgroundBash/" + file,
+                  import.meta.url,
+                ),
+                "utf8",
+              ),
+            ]),
+          ),
+        ),
         __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __T3CODE_BUILD_RELEASE_REPOSITORY__: JSON.stringify(
           repoEnv.T3CODE_RELEASE_REPOSITORY ?? "",

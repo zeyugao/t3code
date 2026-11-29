@@ -121,6 +121,7 @@ export interface EventSinkV2Shape {
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly moveTurnItemToEnd?: OrchestrationV2TurnItem["id"];
+    readonly pendingBackgroundTasksOnly?: boolean;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeWithEffects: (input: {
     /**
@@ -411,6 +412,7 @@ const layerBase: Layer.Layer<
     const normalizeEvents = (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
+      pendingBackgroundTasksOnly = false,
     ) => {
       const runOrdinals = new Map(
         events.flatMap((event) =>
@@ -419,20 +421,57 @@ const layerBase: Layer.Layer<
             : [],
         ),
       );
+      const providerThreadsInBatch = new Map<ProviderThreadId, OrchestrationV2ProviderThread>();
       return Effect.forEach(
         events,
-        (event): Effect.Effect<OrchestrationV2DomainEvent, unknown> =>
-          event.type === "turn-item.updated"
-            ? turnItemPositions
-                .normalize(
-                  event.payload,
-                  event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
-                  event.payload.id === moveTurnItemToEnd,
-                )
-                .pipe(Effect.map((payload) => ({ ...event, payload })))
-            : Effect.succeed(event),
+        (event): Effect.Effect<OrchestrationV2DomainEvent | undefined, unknown> => {
+          if (event.type === "turn-item.updated") {
+            return turnItemPositions
+              .normalize(
+                event.payload,
+                event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
+                event.payload.id === moveTurnItemToEnd,
+              )
+              .pipe(Effect.map((payload) => ({ ...event, payload })));
+          }
+          if (event.type === "provider-thread.updated" && event.payload.driver === "pi") {
+            return Effect.gen(function* () {
+              let payload = event.payload;
+              if (pendingBackgroundTasksOnly || payload.pendingBackgroundTasks === undefined) {
+                const current =
+                  providerThreadsInBatch.get(payload.id) ??
+                  (yield* projectionStore
+                    .getThreadRecords(event.threadId, ["providerThreads"], {
+                      providerThreadIds: [payload.id],
+                    })
+                    .pipe(
+                      Effect.map(({ providerThreads }) => providerThreads[0]),
+                      Effect.catchTags({
+                        ProjectionStoreThreadNotFoundError: () => Effect.undefined,
+                      }),
+                    ));
+                const sameSession = current?.providerSessionId === payload.providerSessionId;
+                if (pendingBackgroundTasksOnly) {
+                  if (current === undefined || !sameSession) return undefined;
+                  payload = {
+                    ...current,
+                    pendingBackgroundTasks: payload.pendingBackgroundTasks ?? [],
+                  };
+                } else if (current !== undefined && sameSession) {
+                  payload = {
+                    ...payload,
+                    pendingBackgroundTasks: current.pendingBackgroundTasks ?? [],
+                  };
+                }
+              }
+              providerThreadsInBatch.set(payload.id, payload);
+              return { ...event, payload };
+            });
+          }
+          return Effect.succeed(event);
+        },
         { concurrency: 1 },
-      );
+      ).pipe(Effect.map((events) => events.filter((event) => event !== undefined)));
     };
 
     // The enclosing write or commit span already traces this projection bookkeeping.
@@ -499,7 +538,10 @@ const layerBase: Layer.Layer<
 
     const writeEffect = Effect.fn("orchestrationV2.EventSink.write")(function* (
       input: Parameters<EventSinkV2Shape["writeWithEffects"]>[0] &
-        Pick<Parameters<EventSinkV2Shape["write"]>[0], "moveTurnItemToEnd">,
+        Pick<
+          Parameters<EventSinkV2Shape["write"]>[0],
+          "moveTurnItemToEnd" | "pendingBackgroundTasksOnly"
+        >,
     ) {
       yield* Effect.annotateCurrentSpan({
         "orchestration_v2.command_id": input.commandId ?? null,
@@ -539,6 +581,7 @@ const layerBase: Layer.Layer<
               ? yield* guardUserInputCancellations(events)
               : events,
             input.moveTurnItemToEnd,
+            input.pendingBackgroundTasksOnly,
           );
           const committed = yield* eventStore.append({
             ...(input.commandId === undefined ? {} : { commandId: input.commandId }),

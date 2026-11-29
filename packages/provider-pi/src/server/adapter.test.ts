@@ -1,3 +1,4 @@
+import * as NodeNet from "node:net";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -55,6 +56,19 @@ import {
   PI_PROVIDER,
   type PiAdapterV2Options,
 } from "./adapter.ts";
+import type {
+  AgentSettledEvent,
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import installBackgroundBash from "./backgroundBash/index.ts";
+import { finishOutputRun, settleOutput } from "./backgroundBash/watch-events.ts";
+import { deliverCompletion, getRegistry, type Task } from "./backgroundBash/registry.ts";
+import {
+  COMPLETION_MESSAGE_TYPE,
+  COMPLETION_TRIGGER_WIDGET,
+  registerKeepaliveHooks,
+} from "./backgroundBash/keepalive.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import {
@@ -688,7 +702,388 @@ const startTurn = Effect.fnUntraced(function* (
   });
 });
 
+function configureBackgroundExtensionEnvironment(logRoot: string): () => void {
+  const previous = {
+    T3_PI_BASH_ENDPOINT: process.env.T3_PI_BASH_ENDPOINT,
+    T3_PI_BASH_TOKEN: process.env.T3_PI_BASH_TOKEN,
+    T3_PI_BASH_LOG_ROOT: process.env.T3_PI_BASH_LOG_ROOT,
+  };
+  process.env.T3_PI_BASH_ENDPOINT = "1";
+  delete process.env.T3_PI_BASH_TOKEN;
+  process.env.T3_PI_BASH_LOG_ROOT = logRoot;
+  return () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
+describe("Pi background completion delivery", () => {
+  it.effect("reattaches existing tasks on reload without replacing a competing Bash tool", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const logRoot = yield* fs.makeTempDirectoryScoped();
+      const registry = getRegistry();
+      const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void> | void>();
+      const widgets = new Map<string, string[] | undefined>();
+      const tools: string[] = [];
+      const pi = {
+        on(event: string, handler: (event: unknown, ctx: unknown) => Promise<void> | void) {
+          handlers.set(event, handler);
+        },
+        getActiveTools: () => ["bash"],
+        getAllTools: () => [{ name: "bash", sourceInfo: { path: "user-extension" } }],
+        registerTool: ({ name }: { name: string }) => tools.push(name),
+      } as unknown as ExtensionAPI;
+      const ctx = {
+        mode: "rpc",
+        sessionManager: { getSessionId: () => "reload-session" },
+        ui: { setWidget: (key: string, value: string[] | undefined) => widgets.set(key, value) },
+      };
+      const task = {
+        id: "bg-reload",
+        command: "exit 0",
+        state: "exited",
+        exitCode: 0,
+        ownerSessionId: "reload-session",
+        terminalToken: "terminal-token",
+        pid: FAKE_PID,
+        logPath: logRoot + "/task.log",
+        notified: true,
+      } as Task;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const restoreEnvironment = configureBackgroundExtensionEnvironment(logRoot);
+          registry.tasks.set(task.id, task);
+          registry.emptyGroups.add(task.pid);
+          return restoreEnvironment;
+        }),
+        (restoreEnvironment) =>
+          Effect.promise(async () => {
+            try {
+              await handlers.get("session_shutdown")?.({ reason: "reload" }, ctx);
+            } finally {
+              registry.tasks.delete(task.id);
+              registry.emptyGroups.delete(task.pid);
+              restoreEnvironment();
+            }
+          }),
+      );
+      installBackgroundBash(pi);
+      yield* Effect.promise(async () => {
+        await handlers.get("session_start")?.({ reason: "startup" }, ctx);
+        assert.isUndefined(registry.ctx);
+        await handlers.get("session_start")?.({ reason: "reload" }, ctx);
+        assert.strictEqual(registry.ctx, ctx);
+        assert.isEmpty(tools);
+        await handlers.get("before_agent_start")?.(
+          {
+            messageType: "custom",
+            message: {
+              customType: COMPLETION_MESSAGE_TYPE,
+              content: "Command finished.",
+              details: { id: task.id, token: task.terminalToken },
+            },
+          },
+          ctx,
+        );
+        assert.deepEqual(widgets.get(COMPLETION_TRIGGER_WIDGET), [
+          "exited",
+          "0",
+          "exit 0",
+          "Command finished.",
+        ]);
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each([false, true])(
+    "restores completion discarded by Stop without a wake, held=%s",
+    (held) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const logPath = yield* fs.makeTempFileScoped();
+        yield* fs.writeFileString(logPath, "Build finished.");
+
+        const registry = getRegistry();
+        const previous = {
+          pi: registry.pi,
+          ctx: registry.ctx,
+          completionWakesPaused: registry.completionWakesPaused,
+          keepaliveIdleSince: registry.keepaliveIdleSince,
+          output: registry.output,
+        };
+        let settle: ((event: AgentSettledEvent) => void) | undefined;
+        const deliveries: Array<boolean | undefined> = [];
+        const pi = {
+          on(name: string, handler: (event: AgentSettledEvent) => void) {
+            if (name === "agent_settled") settle = handler;
+          },
+          sendMessage(_message: unknown, options: { triggerTurn?: boolean }) {
+            deliveries.push(options.triggerTurn);
+          },
+        } as unknown as ExtensionAPI;
+        const task = {
+          id: "bg-1",
+          ownerSessionId: "session",
+          state: "exited",
+          exitCode: 0,
+          terminalToken: "terminal-token",
+          keepAlive: false,
+          notified: true,
+          ...(held ? { holdId: "held" } : {}),
+          logPath,
+          command: "build",
+          startedAt: 1000,
+          endedAt: 2000,
+          scanFrom: 0,
+          nonce: "fixture",
+        } as Task;
+        try {
+          registry.pi = pi;
+          registry.ctx = { sessionManager: { getSessionId: () => "session" } } as ExtensionContext;
+          registry.completionWakesPaused = false;
+          registry.output = undefined;
+          registry.tasks.set(task.id, task);
+          registerKeepaliveHooks(pi, registry);
+          assert.isTrue(deliverCompletion(task));
+          finishOutputRun([], true);
+          settle?.({ type: "agent_settled", aborted: true });
+          settleOutput(true);
+          settleOutput(false);
+          assert.deepEqual(deliveries, [true, false]);
+          assert.isUndefined(task.completion);
+        } finally {
+          registry.tasks.delete(task.id);
+          Object.assign(registry, previous);
+        }
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
 describe("PiAdapterV2", () => {
+  it.effect.each(["settle", "stop-all", "foreground-stop", "recovery-restart"] as const)(
+    "handles detached Bash work during %s",
+    (operation) =>
+      Effect.gen(function* () {
+        const fake = yield* makeFakePi;
+        const offers =
+          yield* Queue.unbounded<ProviderContinuationRequests.ProviderContinuationRequest>();
+        const { runtime, takeEvent } = yield* openRuntime(
+          fake,
+          "default",
+          THREAD_ID,
+          SESSION_ID,
+          undefined,
+          {
+            offer: (offer) => Queue.offer(offers, offer).pipe(Effect.asVoid),
+          },
+        );
+        const providerThread = yield* runtime.ensureThread({
+          threadId: THREAD_ID,
+          modelSelection: modelSelection("default"),
+          runtimePolicy,
+        });
+        yield* startTurn(runtime, providerThread);
+        yield* fake.emit({ type: "agent_start" });
+        const env = fake.lastSpawn().env;
+        const port = Number(env.T3_PI_BASH_ENDPOINT);
+        assert.isAbove(port, 0);
+        const socket = yield* Effect.acquireRelease(
+          Effect.sync(() => NodeNet.connect(port, "127.0.0.1")).pipe(
+            Effect.tap((socket) =>
+              Effect.promise(
+                () =>
+                  new Promise<void>((resolve, reject) => {
+                    socket.once("connect", resolve);
+                    socket.once("error", reject);
+                  }),
+              ),
+            ),
+          ),
+          (socket) =>
+            Effect.sync(() => {
+              socket.destroy();
+            }),
+        );
+        const send = (record: object) =>
+          Effect.sync(() => {
+            socket.write(JSON.stringify(record) + "\n");
+          });
+        yield* send({ type: "hello", token: env.T3_PI_BASH_TOKEN, sessionId: "native-pi-session" });
+        const takeCommand = (status: string) =>
+          takeEvent(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "command_execution" &&
+              event.turnItem.status === status,
+          );
+
+        const task = {
+          toolCallId: "call-detached",
+          id: "bg-1",
+          startedAt: 1000,
+          keepAlive: true,
+          awaited: false,
+        };
+        let threadWithRunningBash = providerThread;
+        for (const current of operation === "stop-all"
+          ? [task, { ...task, id: "bg-2", toolCallId: "call-detached-2" }]
+          : [task]) {
+          const { toolCallId } = current;
+          yield* fake.emit({
+            type: "tool_execution_start",
+            toolCallId,
+            toolName: "bash",
+            args: { command: "build" },
+          });
+          assert.propertyVal(yield* takeCommand("running"), "sessionScoped", true);
+          yield* fake.emit({
+            type: "tool_execution_end",
+            toolCallId,
+            toolName: "bash",
+            result: { content: [], structuredContent: { t3_background: true, task_id: "bg-1" } },
+          });
+          const detached = yield* takeCommand("running");
+          assert.isTrue(
+            detached.type === "turn_item.updated" &&
+              detached.turnItem.type === "command_execution" &&
+              detached.turnItem.background,
+          );
+          yield* send({ type: "task", task: { ...current, state: "running", groupActive: true } });
+          const roster = yield* takeEvent(
+            (event) =>
+              event.type === "provider_thread.updated" &&
+              event.providerThread.pendingBackgroundTasks?.some(
+                (entry) => entry.taskId === current.id,
+              ) === true,
+          );
+          if (roster.type === "provider_thread.updated")
+            threadWithRunningBash = roster.providerThread;
+        }
+        if (operation === "foreground-stop" || operation === "recovery-restart") {
+          yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+          yield* fake.emit({ type: "agent_settled" });
+          yield* takeEvent((event) => event.type === "turn.terminal");
+          yield* startTurn(runtime, providerThread, "default", [], "Next task", undefined, 2);
+          const active = yield* takeEvent(
+            (event) =>
+              event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+          );
+          if (active.type !== "provider_turn.updated")
+            return yield* Effect.die("Missing active turn");
+          const itemId = threadWithRunningBash.pendingBackgroundTasks?.[0]?.itemId;
+          if (itemId === undefined) return yield* Effect.die("Missing background command");
+          assert.isTrue(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
+          yield* fake.emit({ type: "agent_start" });
+          yield* runtime.interruptTurn({
+            providerThread,
+            providerTurnId: active.providerTurn.id,
+            requestRuntimeRestart: true,
+            ...(operation === "foreground-stop" ? { preserveBackgroundTasks: true } : {}),
+          });
+          yield* fake.takeRequest("abort");
+          if (operation === "recovery-restart") {
+            yield* takeEvent(
+              (event) =>
+                event.type === "provider_session.updated" &&
+                event.providerSession.status === "stopped",
+            );
+            assert.isFalse(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
+            return;
+          }
+          yield* fake.emit({ type: "agent_settled", aborted: true });
+          const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+          assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "interrupted");
+          assert.isTrue(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
+          yield* send({
+            type: "task",
+            task: { ...task, state: "exited", groupActive: false, exitCode: 0 },
+          });
+          yield* takeCommand("completed");
+          assert.isFalse(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
+          return;
+        }
+        yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+        yield* fake.emit({ type: "agent_settled" });
+        yield* takeEvent((event) => event.type === "turn.terminal");
+        if (operation === "stop-all") {
+          const stops: string[] = [];
+          let incoming = "";
+          socket.setEncoding("utf8").on("data", (chunk: string) => {
+            incoming += chunk;
+            let end = incoming.indexOf("\n");
+            while (end >= 0) {
+              const request = JSON.parse(incoming.slice(0, end)) as {
+                id: string;
+                requestId: string;
+              };
+              incoming = incoming.slice(end + 1);
+              end = incoming.indexOf("\n");
+              stops.push(request.id);
+              socket.write(
+                JSON.stringify({
+                  type: "response",
+                  requestId: request.requestId,
+                  ...(request.id === "bg-1"
+                    ? { ok: false, error: "Could not stop first group." }
+                    : { ok: true }),
+                }) + "\n",
+              );
+            }
+          });
+          yield* fake.emit({ type: "agent_start" });
+          yield* Queue.take(offers);
+          const failure = yield* runtime
+            .interruptTurn({
+              providerThread,
+              providerTurnId: ProviderTurnId.make("settled-turn"),
+              requestRuntimeRestart: true,
+            })
+            .pipe(Effect.flip);
+          assert.equal(failure._tag, "ProviderAdapterInterruptError");
+          assert.sameMembers(stops, ["bg-1", "bg-2"]);
+          assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+          return;
+        }
+        yield* send({
+          type: "task",
+          task: { ...task, state: "exited", groupActive: false, exitCode: 7, tail: "done" },
+        });
+        const settled = yield* takeCommand("failed");
+        assert.propertyVal(settled, "sessionScoped", true);
+        assert.isTrue(settled.type === "turn_item.updated");
+        if (settled.type === "turn_item.updated")
+          assert.deepInclude(settled.turnItem, { exitCode: 7, output: "done" });
+        yield* takeEvent(
+          (event) =>
+            event.type === "provider_thread.updated" &&
+            event.providerThread.pendingBackgroundTasks?.length === 0,
+        );
+        yield* fake.emit({ type: "agent_start" });
+        yield* Queue.take(offers);
+        yield* startTurn(
+          runtime,
+          threadWithRunningBash,
+          "default",
+          [],
+          "",
+          undefined,
+          2,
+          THREAD_ID,
+          true,
+        );
+        const continuation = yield* takeEvent(
+          (event) =>
+            event.type === "provider_thread.updated" && event.providerThread.status === "active",
+        );
+        assert.equal(continuation.type, "provider_thread.updated");
+        if (continuation.type === "provider_thread.updated") {
+          assert.isUndefined(continuation.providerThread.pendingBackgroundTasks);
+        }
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+
   it.effect("rejects unsupported Plan mode before opening a session or starting a turn", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
@@ -790,9 +1185,9 @@ describe("PiAdapterV2", () => {
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect(
-    "holds idle release without making the thread busy and hands off to a native wake",
-    () =>
+  it.effect.each([true, false])(
+    "holds idle release and hands off to a native wake, command completion=%s",
+    (commandCompletion) =>
       Effect.gen(function* () {
         const fake = yield* makeFakePi;
         const offers =
@@ -849,8 +1244,30 @@ describe("PiAdapterV2", () => {
           }),
         );
 
+        if (commandCompletion) {
+          yield* report(
+            ["exited", "7", "exit 7", "The command failed."],
+            COMPLETION_TRIGGER_WIDGET,
+          );
+        } else {
+          yield* fake.emit({
+            type: "message_start",
+            message: { role: "custom", customType: "t3-pi-background-bash-output" },
+          });
+        }
         yield* fake.emit({ type: "agent_start" });
-        yield* Queue.take(offers);
+        const offer = yield* Queue.take(offers);
+        assert.equal(offer.detail, commandCompletion ? "The command failed." : null);
+        assert.deepEqual(
+          offer.notification,
+          commandCompletion
+            ? {
+                source: { kind: "command" },
+                outcome: "failed",
+                summary: 'Command "exit 7" failed (exit 7)',
+              }
+            : undefined,
+        );
         yield* report(["clear"]);
         yield* drain();
         assert.isFalse(yield* runtime.hasIdleReleaseHold!);

@@ -715,6 +715,10 @@ function liveThreadRunIds(runs: ThreadStructure["runs"]) {
   return new Set(runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id));
 }
 
+function isExplicitBackgroundCommand(item: ThreadStructureTurnItem) {
+  return item.type === "command_execution" && item.background === true;
+}
+
 function taskMatchesTurnItem(
   task: OrchestrationV2PendingBackgroundTask,
   item: ThreadStructureTurnItem,
@@ -756,13 +760,15 @@ export function deriveThreadPendingBackgroundTasks(
     )?.lastError ?? null;
   const liveRunIds = liveThreadRunIds(projection.runs);
   const foreground = projection.turnItems.filter(
-    (item) => item.runId !== null && liveRunIds.has(item.runId),
+    (item) =>
+      item.runId !== null && liveRunIds.has(item.runId) && !isExplicitBackgroundCommand(item),
   );
   const latestRun =
     usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
     latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
   const backgroundItems = projection.turnItems.filter(
-    (item) => item.runId === null || !liveRunIds.has(item.runId),
+    (item) =>
+      item.runId === null || !liveRunIds.has(item.runId) || isExplicitBackgroundCommand(item),
   );
   const tasks = derivePendingBackgroundWork({
     latestRun,
@@ -770,8 +776,11 @@ export function deriveThreadPendingBackgroundTasks(
       ...thread,
       pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
         (task) =>
-          (task.runId === undefined || !liveRunIds.has(task.runId)) &&
-          !foreground.some((item) => taskMatchesTurnItem(task, item)),
+          backgroundItems.some(
+            (item) => isExplicitBackgroundCommand(item) && taskMatchesTurnItem(task, item),
+          ) ||
+          ((task.runId === undefined || !liveRunIds.has(task.runId)) &&
+            !foreground.some((item) => taskMatchesTurnItem(task, item))),
       ),
     })),
     turnItems: backgroundItems,
@@ -780,8 +789,16 @@ export function deriveThreadPendingBackgroundTasks(
     runs: projection.runs,
     pullRequests: projection.thread.pullRequests,
   });
+  const explicitTasks = projection.providerThreads
+    .filter((thread) => thread.id === projection.thread.activeProviderThreadId)
+    .flatMap((thread) => thread.pendingBackgroundTasks ?? [])
+    .filter((task) =>
+      backgroundItems.some(
+        (item) => isExplicitBackgroundCommand(item) && taskMatchesTurnItem(task, item),
+      ),
+    );
   const commandIds = new Set<string>();
-  return tasks.filter((task) => {
+  return [...explicitTasks, ...tasks].filter((task) => {
     if (task.kind !== "command" && task.kind !== "monitor") return true;
     const item = findThreadWorkCommand(task, backgroundItems);
     if (item === undefined) return true;

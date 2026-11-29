@@ -23042,5 +23042,9 @@
         "other": [["count"], " agentes en ejecución"]
       }
     ]
-  ]
+  ],
+  "f9cc358de0f1e2bd": "Ejecutar en segundo plano",
+  "55f7e343fc32a1b0": "Historial de salida",
+  "774914ab6acf3e84": "Salida anterior",
+  "7bcb230352ea2491": "Cerrar historial de salida"
 }

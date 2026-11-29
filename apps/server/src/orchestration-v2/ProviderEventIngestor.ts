@@ -812,6 +812,10 @@ export const layer: Layer.Layer<
                   update?.type === "turn-item.updated"
                     ? { moveTurnItemToEnd: update.payload.id }
                     : {}),
+                  ...(input.event.type === "provider_thread.updated" &&
+                  input.event.pendingBackgroundTasksOnly === true
+                    ? { pendingBackgroundTasksOnly: true }
+                    : {}),
                   events,
                 })
                 .pipe(retryLockTimeout, Effect.mapError(mapWriteError));
