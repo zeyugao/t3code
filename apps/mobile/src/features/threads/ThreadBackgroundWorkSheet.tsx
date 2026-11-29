@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -256,7 +257,20 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                             elapsed={showHeader ? null : elapsed}
                           />
                         ) : null}
-                        {streams && execution?.status === "running" ? (
+                        {execution?.type === "command_execution" &&
+                        (execution.commandControl || execution.background) ? (
+                          <CommandTaskActions item={execution} environmentId={target.environmentId}>
+                            {streams && execution?.status === "running" ? (
+                              <ThreadCommandOutput
+                                environmentId={target.environmentId}
+                                threadId={pending?.sourceThreadId ?? execution.threadId}
+                                itemId={execution.id}
+                                themeAppearance={themeAppearance}
+                                resizeLabel={title ?? command.slice(0, 100)}
+                              />
+                            ) : null}
+                          </CommandTaskActions>
+                        ) : streams && execution?.status === "running" ? (
                           <ThreadCommandOutput
                             environmentId={target.environmentId}
                             threadId={pending?.sourceThreadId ?? execution.threadId}
