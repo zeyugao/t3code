@@ -23,6 +23,7 @@ vi.mock("./subscriptionUsageWidgetPresence", () => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   AppState: {
     get currentState() {
       return fixture.appState;
