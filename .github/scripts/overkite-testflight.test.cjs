@@ -1,0 +1,73 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { distributeBuild } = require("./overkite-testflight.cjs");
+
+const group = {
+  id: "internal-id",
+  attributes: { name: "Internal Testers", isInternalGroup: true, hasAccessToAllBuilds: false },
+};
+const validBuild = { id: "build-24", attributes: { version: "24", processingState: "VALID" } };
+const options = { appId: "6839561626", groupName: "Internal Testers", build: "2.4.0+24" };
+
+test("waits for the exact iOS build and adds it to the named internal group", async () => {
+  let waits = 0;
+  const assignments = [];
+  const result = await distributeBuild({
+    ...options,
+    wait: async () => {
+      waits++;
+    },
+    request: async (path, { query, body } = {}) => {
+      if (body) {
+        assignments.push({ path, body });
+        return;
+      }
+      assert.equal(query["filter[app]"], options.appId);
+      if (path === "/v1/betaGroups") {
+        assert.equal(query["filter[name]"], options.groupName);
+        assert.equal(query["filter[isInternalGroup]"], "true");
+        return { data: [group] };
+      }
+      assert.equal(path, "/v1/builds");
+      assert.equal(query["filter[preReleaseVersion.platform]"], "IOS");
+      assert.equal(query["filter[preReleaseVersion.version]"], "2.4.0");
+      assert.equal(query["filter[version]"], "24");
+      if (query["filter[betaGroups]"]) return { data: [] };
+      return { data: waits === 0 ? [] : [validBuild] };
+    },
+  });
+  assert.equal(waits, 1);
+  assert.equal(result, "Added iOS 2.4.0+24 to Internal Testers.");
+  assert.deepEqual(assignments, [
+    {
+      path: "/v1/betaGroups/internal-id/relationships/builds",
+      body: { data: [{ type: "builds", id: validBuild.id }] },
+    },
+  ]);
+});
+
+test("a repeated distribution leaves an already assigned build alone", async () => {
+  const result = await distributeBuild({
+    ...options,
+    request: async (path, { body } = {}) => {
+      assert.equal(body, undefined);
+      return { data: path === "/v1/betaGroups" ? [group] : [validBuild] };
+    },
+  });
+  assert.equal(result, "iOS 2.4.0+24 is already assigned to Internal Testers.");
+});
+
+test("refuses an external group with the same name", async () => {
+  await assert.rejects(
+    distributeBuild({
+      ...options,
+      request: async (path) => {
+        assert.equal(path, "/v1/betaGroups");
+        return {
+          data: [{ ...group, attributes: { ...group.attributes, isInternalGroup: false } }],
+        };
+      },
+    }),
+    /Expected one internal group/,
+  );
+});
