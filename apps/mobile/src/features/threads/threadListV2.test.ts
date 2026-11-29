@@ -254,6 +254,7 @@ describe("threadListV2RowAccessibilityLabel", () => {
     timeLabel: "5m",
     snoozeWakeLabel: undefined,
     providerNameLabel: "Codex",
+    hasUnsentDraft: false,
     hasQueuedMessages: false,
     regeneratingTitle: false,
   } as const;
@@ -274,6 +275,12 @@ describe("threadListV2RowAccessibilityLabel", () => {
         snoozeWakeLabel: "in 2h",
       }),
     ).toBe("Fix login, in 2h, Codex");
+  });
+
+  it("announces an unsent draft independently of queued messages", () => {
+    expect(threadListV2RowAccessibilityLabel({ ...row, hasUnsentDraft: true })).toBe(
+      "Fix login, 5m, Codex, Unsent draft",
+    );
   });
 });
 
