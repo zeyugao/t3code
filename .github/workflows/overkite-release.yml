@@ -253,4 +253,4 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           # Tags created with GITHUB_TOKEN do not start push workflows.
-          gh workflow run overkite-testflight.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
+          gh workflow run overkite-testflight.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="v$VERSION"
