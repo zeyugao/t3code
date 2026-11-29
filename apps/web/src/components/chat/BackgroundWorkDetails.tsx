@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import {
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
@@ -160,51 +161,61 @@ export function BackgroundWorkDetails(props: {
         <DialogPanel>
           <div className="space-y-5">
             {sections.map(
-              ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => (
-                <section key={task.taskId} className="space-y-2 text-sm">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-medium">{title}</h3>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {backgroundWorkHoldsCompletion([task])
-                        ? gt({ context: "status of background work" })`Waiting`
-                        : gt({ context: "status of background work" })`Running`}
-                    </span>
-                  </div>
-                  {command ? (
-                    <div className="rounded-md border border-border bg-muted/20 p-3 font-mono text-xs whitespace-pre-wrap break-words">
-                      <ShellCommandBlock command={command} />
-                    </div>
-                  ) : null}
-                  {outputItemId ? (
-                    <div className="font-mono text-xs whitespace-pre-wrap break-words">
-                      <CommandOutputPanel
-                        environmentId={props.environmentId}
-                        threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
-                        itemId={outputItemId}
-                      />
-                    </div>
-                  ) : null}
-                  {childThreadId ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setOpen(false);
-                        props.onOpenThread(childThreadId);
-                      }}
-                    >
-                      <T>Open subagent</T>
-                    </Button>
-                  ) : remoteChild ? (
-                    <RemoteSubagentOpenButton
-                      parentRef={parentRef}
-                      remoteChild={remoteChild}
-                      title={title}
-                      onOpened={() => setOpen(false)}
+              ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => {
+                const output = outputItemId ? (
+                  <div className="font-mono text-xs whitespace-pre-wrap break-words">
+                    <CommandOutputPanel
+                      environmentId={props.environmentId}
+                      threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
+                      itemId={outputItemId}
                     />
-                  ) : null}
-                </section>
-              ),
+                  </div>
+                ) : null;
+                return (
+                  <section key={task.taskId} className="space-y-2 text-sm">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h3 className="font-medium">{title}</h3>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {backgroundWorkHoldsCompletion([task])
+                          ? gt({ context: "status of background work" })`Waiting`
+                          : gt({ context: "status of background work" })`Running`}
+                      </span>
+                    </div>
+                    {command ? (
+                      <div className="rounded-md border border-border bg-muted/20 p-3 font-mono text-xs whitespace-pre-wrap break-words">
+                        <ShellCommandBlock command={command} />
+                      </div>
+                    ) : null}
+                    {item?.type === "command_execution" &&
+                    (item.commandControl || item.background) ? (
+                      <CommandTaskActions item={item} environmentId={props.environmentId}>
+                        {output}
+                      </CommandTaskActions>
+                    ) : (
+                      output
+                    )}
+                    {childThreadId ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setOpen(false);
+                          props.onOpenThread(childThreadId);
+                        }}
+                      >
+                        <T>Open subagent</T>
+                      </Button>
+                    ) : remoteChild ? (
+                      <RemoteSubagentOpenButton
+                        parentRef={parentRef}
+                        remoteChild={remoteChild}
+                        title={title}
+                        onOpened={() => setOpen(false)}
+                      />
+                    ) : null}
+                  </section>
+                );
+              },
             )}
           </div>
         </DialogPanel>

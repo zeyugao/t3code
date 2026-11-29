@@ -874,8 +874,9 @@ export const layer: Layer.Layer<
           completedAt,
           checkpointScopeId: input.checkpointScope.id,
         };
+        const { pendingBackgroundTasks: _roster, ...providerThreadMetadata } = input.providerThread;
         const finalizedProviderThread: OrchestrationV2ProviderThread = {
-          ...input.providerThread,
+          ...(input.providerThread.driver === "pi" ? providerThreadMetadata : input.providerThread),
           status: finalProviderThreadStatus(input.terminal.threadDisposition),
           updatedAt: completedAt,
         };
@@ -1942,6 +1943,22 @@ export const layer: Layer.Layer<
             yield* Ref.set(latestRootProviderTurn, event.providerTurn);
           }
           let storedEventCount = 0;
+          if (
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution" &&
+            event.sessionScoped === true
+          ) {
+            // Session ingestion has already committed this item. Only update our lifecycle.
+            if (
+              event.turnItem.providerTurnId === (yield* Ref.get(eventRouting)).rootProviderTurnId
+            ) {
+              yield* Ref.update(latestTurnItemOrdinal, (current) =>
+                Math.max(current, event.turnItem.ordinal),
+              );
+            }
+            yield* trackChildLifecycle(event, true);
+            return;
+          }
           const deliveredEvent = assistantStreaming.filter(
             event,
             DateTime.toEpochMillis(yield* DateTime.now),

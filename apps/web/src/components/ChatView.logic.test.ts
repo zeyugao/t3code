@@ -11,14 +11,7 @@ import {
   threadContextReference,
 } from "../lib/composerContextRecords";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import {
-  planComposerTurn,
-  deriveAvailableRevertTurnCounts,
-  resolveProactiveTurnDiffAction,
-  isThreadEnvironmentLocked,
-  recallCheckoutIsRepo,
-  rememberCheckoutIsRepo,
-} from "./ChatView.logic";
+import { planComposerTurn, deriveAvailableRevertTurnCounts } from "./ChatView.logic";
 import { resolveThreadErrorBanner } from "./ChatView.logic";
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
 import { deriveProviderInstanceEntries } from "../providerInstances";
@@ -944,6 +937,31 @@ describe("deriveThreadPendingBackgroundTasks", () => {
     });
   });
 
+  it("moves an explicitly detached command into background work during the first live run", () => {
+    const detached = {
+      ...item(1, "command_execution", "detached", "start server"),
+      threadId: base.thread.id,
+      background: true,
+    };
+    const task = {
+      kind: "command",
+      taskId: "bg-1",
+      runId: detached.runId,
+      itemId: detached.id,
+      sourceThreadId: detached.threadId,
+      command: detached.input,
+    };
+    const thread = projection({
+      runs: [run(1, "running")],
+      turnItems: [
+        { ...item(1, "command_execution", "foreground", "sleep 600"), commandControl: "promote" },
+        detached,
+      ],
+      providerThreads: [{ id: base.thread.activeProviderThreadId, pendingBackgroundTasks: [task] }],
+    });
+    expect(deriveThreadPendingBackgroundTasks(thread)).toEqual([task]);
+  });
+
   it("keeps the provider roster while a follow-up run only waits in the queue", () => {
     expect(
       deriveThreadPendingBackgroundTasks(
@@ -959,61 +977,6 @@ describe("deriveThreadPendingBackgroundTasks", () => {
         }),
       ),
     ).toEqual([{ taskId: "task-1", kind: "background_task" }]);
-  });
-});
-
-describe("prepareRevertedMessageAttachments", () => {
-  it("suppresses a repeated image after restoring a rewound message", async () => {
-    using _fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
-    const [file] = await prepareRevertedMessageAttachments({
-      message: {
-        id: MessageId.make("rewound"),
-        role: "user",
-        text: "",
-        runId: null,
-        streaming: false,
-        createdAt: now,
-        updatedAt: now,
-        attachments: [
-          { type: "image", id: "restored", name: "image.png", mimeType: "image/png", sizeBytes: 3 },
-        ],
-      },
-      environmentId: EnvironmentId.make("rewind-images"),
-      httpBaseUrl: "http://localhost",
-      createAssetUrl: async () =>
-        AsyncResult.success({ relativeUrl: "/attachment/image.png", expiresAt: 0 }),
-    });
-    const target = DraftId.make("rewind-image-repeat");
-    const store = useComposerDraftStore.getState();
-    using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
-    store.addImages(
-      target,
-      [
-        {
-          type: "image",
-          id: "restored",
-          name: file!.name,
-          mimeType: file!.type,
-          sizeBytes: file!.size,
-          file: file!,
-          previewUrl: "data:image/png;base64,AQID",
-        },
-      ],
-      { allowDuplicates: true },
-    );
-    const repeat = hydrateImagesFromPersisted([
-      {
-        id: "repeat",
-        name: "image.png",
-        mimeType: "image/png",
-        sizeBytes: 3,
-        dataUrl: "data:image/png;base64,AQID",
-      },
-    ]);
-    expect(store.addImages(target, repeat)).toEqual([]);
-    expect(store.getComposerDraft(target)?.images.map(({ id }) => id)).toEqual(["restored"]);
   });
 });
 

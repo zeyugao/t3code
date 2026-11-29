@@ -838,6 +838,38 @@ it.effect("keeps native maintenance commands out of steering and restart message
   }),
 );
 
+it.effect("launches a new Pi thread with its first mobile message", () => {
+  const piSelection = { instanceId: ProviderInstanceId.make("pi"), model: "default" };
+  const piDriver = ProviderDriverKind.make("pi");
+  const harness = makeHarness({
+    serverSettings: {
+      providerInstances: { [piSelection.instanceId]: { driver: "pi", enabled: true } },
+    },
+    adapters: [{ ...adapter, instanceId: piSelection.instanceId, driver: piDriver }],
+  });
+  const layerFiles = ServerConfig.layerTest(process.cwd(), { prefix: "t3-pi-launch-" }).pipe(
+    Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+  );
+  return Effect.gen(function* () {
+    const input = {
+      ...launchInput({ command: "launch-pi", thread: "mobile-pi", message: "hi" }),
+      creationSource: "mobile" as const,
+      modelSelection: piSelection,
+    };
+    const launched = yield* ThreadMessageIntake.launchThread(input);
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const projection = yield* threads.getThreadProjection(launched.threadId);
+
+    assert.equal(launched.threadId, input.threadId);
+    assert.equal(projection.thread.creationSource, "mobile");
+    assert.deepInclude(projection.messages[0], { role: "user", text: "hi" });
+    assert.deepInclude(projection.providerThreads[0], {
+      driver: piDriver,
+      pendingBackgroundTasks: [],
+    });
+  }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
+});
+
 it.effect("arms durable title generation after accepting the first message", () =>
   Effect.gen(function* () {
     const harness = makeHarness({

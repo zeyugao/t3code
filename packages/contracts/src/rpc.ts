@@ -2397,6 +2397,24 @@ const WsOrchestrationV2GetThreadProjectionRpc = Rpc.make(
   },
 );
 
+const WsOrchestrationV2ControlCommandExecutionRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.controlCommandExecution,
+  {
+    payload: OrchestrationV2RpcSchemas.controlCommandExecution.input,
+    success: OrchestrationV2RpcSchemas.controlCommandExecution.output,
+    error: Schema.Union([OrchestrationV2CommandOutputError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsOrchestrationV2ReadCommandLogPageRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.readCommandLogPage,
+  {
+    payload: OrchestrationV2RpcSchemas.readCommandLogPage.input,
+    success: OrchestrationV2RpcSchemas.readCommandLogPage.output,
+    error: Schema.Union([OrchestrationV2CommandOutputError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsOrchestrationV2StopWorkflowRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.stopWorkflow, {
   payload: OrchestrationV2RpcSchemas.stopWorkflow.input,
   success: OrchestrationV2RpcSchemas.stopWorkflow.output,
@@ -2931,6 +2949,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,
   WsOrchestrationV2StopWorkflowRpc,
+  WsOrchestrationV2ControlCommandExecutionRpc,
+  WsOrchestrationV2ReadCommandLogPageRpc,
   WsOrchestrationV2ForceStopThreadRpc,
   WsOrchestrationV2GetTurnItemRpc,
   WsOrchestrationV2GetTurnDiffRpc,

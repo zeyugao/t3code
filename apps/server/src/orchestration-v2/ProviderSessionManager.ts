@@ -1886,7 +1886,8 @@ export const layerWithOptions = (
                   Effect.catchCause(() => Effect.succeed(false)),
                 );
           const hasPendingWork =
-            hasIdleReleaseHold || hasPendingRuntimeWork ||
+            hasIdleReleaseHold ||
+            hasPendingRuntimeWork ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
             Option.isSome(
               yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
@@ -3508,6 +3509,15 @@ export const layerWithOptions = (
                               }),
                           ),
                         );
+                      if (
+                        event.driver === "pi" &&
+                        event.type === "turn_item.updated" &&
+                        event.turnItem.type === "command_execution"
+                      )
+                        yield* publishToSubscribers(entry.eventSubscribers, {
+                          type: "event",
+                          event,
+                        });
                     }).pipe(entry.requestEventPermit.withPermits(1));
                     yield* releaseLiveOutput;
                     return;

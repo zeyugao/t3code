@@ -11,6 +11,7 @@ import {
   type ChatAttachment,
   type ModelSelection,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderRef,
@@ -47,6 +48,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
+import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { parsePiCompactCommand, type PiCompactCommand } from "./commands.ts";
@@ -85,6 +87,10 @@ import {
   PI_T3_PROCESS_HOLD_WIDGET,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
+import { openPiBashHost } from "./backgroundBashHost.ts";
+import { materializePiBash } from "./backgroundBashAssets.ts";
+import { COMPLETION_TRIGGER_WIDGET } from "./backgroundBash/keepalive.ts";
+import type { PiBashCommand, PiBashTask } from "./backgroundBash/protocol.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
@@ -521,6 +527,20 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       const extensionPath = yield* provideCacheFs(
         materializePiT3McpExtension(host.paths.providerStatusCacheDir),
       );
+      const backgroundBash =
+        (yield* HostProcess.Platform) === "win32"
+          ? undefined
+          : yield* Effect.gen(function* () {
+              const extension = yield* materializePiBash();
+              const bridge = yield* openPiBashHost(path.join(host.paths.stateDir, "pi-bash"));
+              return { extension, bridge };
+            }).pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
+              Effect.mapError((cause) =>
+                protocolError("Could not prepare Pi background commands.", cause),
+              ),
+            );
       const resolvedLaunchArgs = resolvePiLaunchArgs(options.settings.launchArgs);
       if (!resolvedLaunchArgs.ok) {
         return yield* protocolError(resolvedLaunchArgs.message);
@@ -552,7 +572,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           const launch = buildPiRpcLaunch({
             launchArgs: resolvedLaunchArgs.args,
             // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
-            environment: { ...options.environment, T3CODE_THREAD_ID: input.threadId },
+            environment: {
+              ...options.environment,
+              ...backgroundBash?.bridge.environment,
+              T3CODE_THREAD_ID: input.threadId,
+            },
+            backgroundBashPath: backgroundBash?.extension,
             mcpSession,
             extensionPath,
             sessionPath,
@@ -647,6 +672,11 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           readonly emitted: Map<string, string>;
         }
       >();
+      type CommandItem = Extract<OrchestrationV2TurnItem, { type: "command_execution" }>;
+      const bashItems = new Map<string, CommandItem>();
+      const bashTasks = new Map<string, PiBashTask>();
+      const promotableBash = new Set<string>();
+      let bashSessionId: string | undefined;
       // The launch snapshot arrives before the tool result that names its run.
       let latestAsyncSnapshotRuns: ReadonlyArray<unknown> = [];
       // Pi can settle immediately after dialog response; serialize so terminal cannot overtake request resolution.
@@ -661,6 +691,10 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       let runtimeRetired = false;
       let pendingWake: PiWake | null = null;
       let idleReleaseHeld = false;
+      let bashCompletionTrigger: Pick<
+        ProviderContinuationRequests.ProviderContinuationRequest,
+        "detail" | "notification"
+      > | null = null;
       let extensionStatusReset: {
         previous: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>;
         readonly touched: Set<string>;
@@ -749,8 +783,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           ? { type: "compact" }
           : { type: "compact", customInstructions: command.customInstructions };
 
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
-        Queue.offer(events, event).pipe(Effect.asVoid);
+      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) => {
+        if (event.type === "provider_thread.updated" && !event.pendingBackgroundTasksOnly) {
+          // Only the session's Bash updates own the persisted roster.
+          const { pendingBackgroundTasks: _roster, ...providerThread } = event.providerThread;
+          return Queue.offer(events, { ...event, providerThread }).pipe(Effect.asVoid);
+        }
+        return Queue.offer(events, event).pipe(Effect.asVoid);
+      };
 
       const emitSteerStatus = (
         turn: ActivePiTurn,
@@ -920,6 +960,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               );
               connection = started.connection;
               idleReleaseHeld = false;
+              bashCompletionTrigger = null;
               if (closed || stopRequested) {
                 yield* connection.terminate;
                 return yield* error;
@@ -1414,6 +1455,91 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           });
         });
 
+      const publishBashRoster = Effect.fnUntraced(function* () {
+        const state = threadState;
+        if (state === null) return;
+        const roster: OrchestrationV2PendingBackgroundTask[] = [];
+        for (const task of bashTasks.values()) {
+          if (task.state !== "running" && !task.groupActive) continue;
+          const item = bashItems.get(task.toolCallId);
+          if (!item || item.providerThreadId !== state.providerThread.id) continue;
+          roster.push({
+            kind: "command",
+            taskId: task.id,
+            itemId: item.id,
+            nativeItemId: task.toolCallId,
+            sourceThreadId: item.threadId,
+            ...(item.runId === null ? {} : { runId: item.runId }),
+            command: item.input,
+            ...(task.state === "running" && task.awaited ? { awaited: true } : {}),
+          });
+        }
+        if (NodeUtil.isDeepStrictEqual(state.providerThread.pendingBackgroundTasks ?? [], roster))
+          return;
+        state.providerThread = {
+          ...state.providerThread,
+          pendingBackgroundTasks: roster,
+          updatedAt: yield* DateTime.now,
+        };
+        yield* emit({
+          type: "provider_thread.updated",
+          driver: PI_PROVIDER,
+          providerThread: state.providerThread,
+          sessionScoped: true,
+          pendingBackgroundTasksOnly: true,
+        });
+      });
+
+      const publishBashTask = Effect.fnUntraced(function* (task: PiBashTask) {
+        const item = bashItems.get(task.toolCallId);
+        if (!item) return;
+        const now = yield* DateTime.now;
+        const running = task.state === "running" || task.groupActive;
+        const status = running
+          ? "running"
+          : task.state === "exited"
+            ? task.exitCode === 0
+              ? "completed"
+              : "failed"
+            : "interrupted";
+        const { commandControl: _oldControl, ...previous } = item;
+        const updated: CommandItem = {
+          ...previous,
+          status,
+          background: true,
+          updatedAt: now,
+          completedAt: running
+            ? null
+            : DateTime.makeUnsafe(task.endedAt ?? DateTime.toEpochMillis(now)),
+          ...(task.tail === undefined ? {} : { output: task.tail }),
+          ...(task.exitCode === undefined ? {} : { exitCode: task.exitCode }),
+          ...(task.reason === undefined ? {} : { terminationReason: task.reason }),
+          ...(task.state === "session-ended" ? { terminationReason: "Pi session ended" } : {}),
+          ...(task.groupActive ? { commandControl: "stop" } : {}),
+          ...(task.archive !== undefined && bashSessionId !== undefined
+            ? { commandArchive: { sessionId: bashSessionId, taskId: task.id, ...task.archive } }
+            : {}),
+          completionWake: "always",
+        };
+        bashItems.set(task.toolCallId, updated);
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PI_PROVIDER,
+          turnItem: updated,
+          sessionScoped: true,
+        });
+        yield* publishBashRoster();
+      });
+
+      const requestBash = (command: PiBashCommand) =>
+        backgroundBash === undefined
+          ? Effect.fail(
+              protocolError("This Pi session does not support background command controls."),
+            )
+          : backgroundBash.bridge
+              .request(command)
+              .pipe(Effect.mapError((error) => protocolError(error.message)));
+
       const emitToolItem = Effect.fnUntraced(function* (
         turn: ActivePiTurn,
         event: PiRpcRecord,
@@ -1465,18 +1591,36 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           const exitCode =
             recordNumber(recordField(resultRecord, "structuredContent"), "exit_code") ??
             recordNumber(recordField(resultRecord, "details"), "exitCode");
-          yield* emit({
-            type: "turn_item.updated",
-            driver: PI_PROVIDER,
-            turnItem: {
-              ...shared,
-              title: toolName,
-              type: "command_execution",
-              input: recordString(args, "command") ?? "",
-              ...(outputText.length > 0 ? { output: outputText } : {}),
-              ...(exitCode === undefined ? {} : { exitCode }),
-            },
-          });
+          const detached =
+            toolName === "bash" &&
+            !isError &&
+            recordField(recordField(resultRecord, "structuredContent"), "t3_background") === true;
+          const task = toolName === "bash" ? bashTasks.get(toolCallId) : undefined;
+          const item: CommandItem = {
+            ...shared,
+            ...(detached ? { status: "running", completedAt: null, background: true } : {}),
+            title: toolName,
+            type: "command_execution",
+            input: recordString(args, "command") ?? "",
+            ...(!detached && outputText.length > 0 ? { output: outputText } : {}),
+            ...(exitCode === undefined ? {} : { exitCode }),
+            ...(!completed && promotableBash.has(toolCallId) ? { commandControl: "promote" } : {}),
+          };
+          if (toolName === "bash" && backgroundBash !== undefined) {
+            if (!completed || detached || task !== undefined) bashItems.set(toolCallId, item);
+            else bashItems.delete(toolCallId);
+            if (completed) promotableBash.delete(toolCallId);
+          }
+          if (task !== undefined) yield* publishBashTask(task);
+          else
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PI_PROVIDER,
+              turnItem: item,
+              ...(toolName === "bash" && backgroundBash !== undefined
+                ? { sessionScoped: true }
+                : {}),
+            });
           return;
         }
         if (toolName === "edit" || toolName === "write") {
@@ -2280,6 +2424,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         if (event["type"] === "t3.extension_status_reset") {
           const reset = extensionStatusReset;
           if (reset !== null && event["reset"] === reset) {
+            bashCompletionTrigger = null;
             reset.previous = sessionEntity.extensionStatuses ?? [];
             reset.touched.clear();
             yield* clearExtensionStatuses();
@@ -2300,11 +2445,43 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           }
           return;
         }
+        if (
+          event["type"] === "extension_ui_request" &&
+          event["method"] === "setWidget" &&
+          event["widgetKey"] === COMPLETION_TRIGGER_WIDGET
+        ) {
+          bashCompletionTrigger = null;
+          const lines = event["widgetLines"];
+          if (!Array.isArray(lines) || lines.length !== 4) return;
+          const [state, code, label, detail] = lines;
+          if (typeof code !== "string" || typeof label !== "string" || typeof detail !== "string")
+            return;
+          const exitCode =
+            state === "exited" && /^-?[0-9]{1,10}$/.test(code) ? Number(code) : undefined;
+          const outcome =
+            state === "killed"
+              ? "cancelled"
+              : state === "exit-unknown" || exitCode === undefined
+                ? "unknown"
+                : exitCode === 0
+                  ? "completed"
+                  : "failed";
+          if (state !== "exited" && state !== "killed" && state !== "exit-unknown") return;
+          bashCompletionTrigger = {
+            detail: detail.slice(0, 8192) || null,
+            notification: backgroundWorkNotification([
+              { kind: "command", label, outcome, exitCode },
+            ]),
+          };
+          return;
+        }
         // A native wake may wait for a turn owner; status belongs to the live session immediately.
         if (event["type"] === "extension_ui_request" && event["method"] === "setStatus") {
           yield* updateExtensionStatus(event);
           return;
         }
+        const completionTrigger = event["type"] === "agent_start" ? bashCompletionTrigger : null;
+        if (event["type"] === "agent_start") bashCompletionTrigger = null;
         // Model hooks can show dialogs before turn ownership; keep requests session-scoped and buffer output.
         const interactiveUiRequest =
           event["type"] === "extension_ui_request" &&
@@ -2345,6 +2522,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   providerThreadId: state.providerThread.id,
                   driver: PI_PROVIDER,
                   detail: null,
+                  ...completionTrigger,
                   delivery: "adapter_buffered",
                   dispatchIfCurrent: (dispatch) =>
                     sessionEventPermit.withPermits(1)(
@@ -2859,6 +3037,62 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         }
       });
 
+      if (backgroundBash !== undefined) {
+        yield* Stream.fromQueue(backgroundBash.bridge.events).pipe(
+          Stream.runForEach((event) =>
+            sessionEventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                if (event.type === "session") {
+                  if (bashSessionId !== undefined && bashSessionId !== event.sessionId) {
+                    for (const task of bashTasks.values()) {
+                      if (task.state === "running" || task.groupActive) {
+                        yield* publishBashTask({
+                          ...task,
+                          state: "session-ended",
+                          groupActive: false,
+                        });
+                      }
+                    }
+                    bashTasks.clear();
+                    bashItems.clear();
+                    promotableBash.clear();
+                    yield* publishBashRoster();
+                  }
+                  bashSessionId = event.sessionId;
+                } else if (event.type === "foreground") {
+                  promotableBash.add(event.toolCallId);
+                  const item = bashItems.get(event.toolCallId);
+                  if (item?.status === "running" && !item.background) {
+                    const updated = { ...item, commandControl: "promote" as const };
+                    bashItems.set(event.toolCallId, updated);
+                    yield* emit({
+                      type: "turn_item.updated",
+                      driver: PI_PROVIDER,
+                      turnItem: updated,
+                      sessionScoped: true,
+                    });
+                  }
+                } else if (event.type === "task") {
+                  bashTasks.set(event.task.toolCallId, event.task);
+                  yield* publishBashTask(event.task);
+                } else {
+                  const item = bashItems.get(event.toolCallId);
+                  if (item !== undefined)
+                    yield* emit({
+                      type: "command_output.delta",
+                      driver: PI_PROVIDER,
+                      threadId: item.threadId,
+                      itemId: item.id,
+                      chunk: event.text,
+                    });
+                }
+              }),
+            ),
+          ),
+          Effect.forkIn(scope),
+        );
+      }
+
       yield* Effect.gen(function* () {
         while (true) {
           const activeConnection = connection;
@@ -3259,6 +3493,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   ...existing,
                   providerSessionId: input.providerSessionId,
                   nativeThreadRef: providerRef(nativeId),
+                  pendingBackgroundTasks: [],
                   ...(needsNewSession
                     ? { nativeConversationHeadRef: null, contextUsage: null }
                     : {}),
@@ -3293,7 +3528,10 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             threadState.providerThread.nativeThreadRef?.nativeId === resumeId
           ) {
             // A wake arriving during the reads still owns this same-session binding.
-            threadState.providerThread = providerThread;
+            threadState.providerThread = {
+              ...providerThread,
+              pendingBackgroundTasks: threadState.providerThread.pendingBackgroundTasks ?? [],
+            };
           } else {
             if (pendingWake !== null) {
               return yield* protocolError(
@@ -3307,13 +3545,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           );
           lastKnownLeaf = recordString(baselineEntries, "leafId") ?? null;
           leafCursorStale = baselineEntries === undefined;
+          const registered = threadState?.providerThread ?? providerThread;
           if (publish)
             yield* emit({
               type: "provider_thread.updated",
               driver: PI_PROVIDER,
-              providerThread,
+              providerThread: registered,
             });
-          return providerThread;
+          return registered;
         },
         (effect) =>
           Effect.acquireUseRelease(
@@ -3471,6 +3710,73 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   (run) => run.turn.turnInput.providerThread.id === providerThread.id,
                 )),
           ),
+        isBackgroundCommandRunning: (providerThread, itemId) =>
+          Effect.sync(
+            () =>
+              !closed &&
+              [...bashTasks.values()].some((task) => {
+                const item = bashItems.get(task.toolCallId);
+                return (
+                  task.groupActive &&
+                  item?.id === itemId &&
+                  item.providerThreadId === providerThread.id
+                );
+              }),
+          ),
+        controlCommand: Effect.fn("PiAdapter.controlCommand")(function* ({
+          providerThread,
+          itemId,
+          action,
+        }) {
+          const item = [...bashItems.entries()].find(
+            ([, item]) => item.id === itemId && item.providerThreadId === providerThread.id,
+          );
+          if (item === undefined || item[1].commandControl !== action)
+            return yield* protocolError("This Pi command no longer supports that operation.");
+          const [toolCallId] = item;
+          if (action === "promote") yield* requestBash({ type: "promote", toolCallId });
+          else {
+            const task = bashTasks.get(toolCallId);
+            if (!task?.groupActive)
+              return yield* protocolError("This Pi background command already ended.");
+            yield* requestBash({ type: "stop", id: task.id, report: true });
+          }
+        }),
+        readCommandLogPage: Effect.fn("PiAdapter.readCommandLogPage")(function* ({
+          providerThread,
+          itemId,
+          before,
+        }) {
+          const item = [...bashItems.entries()].find(
+            ([, item]) => item.id === itemId && item.providerThreadId === providerThread.id,
+          );
+          const task = item === undefined ? undefined : bashTasks.get(item[0]);
+          if (task === undefined) return yield* protocolError("No such Pi background command.");
+          const page = yield* requestBash({
+            type: "read",
+            id: task.id,
+            ...(before === undefined ? {} : { before }),
+          });
+          return page ?? { text: "", before: null };
+        }),
+        awaitBackgroundTasks: Effect.fn("PiAdapter.awaitBackgroundTasks")(function* ({
+          providerThread,
+          taskIds,
+          awaited,
+        }) {
+          const matched: string[] = [];
+          for (const task of bashTasks.values()) {
+            if (
+              task.state !== "running" ||
+              !taskIds.includes(task.id) ||
+              bashItems.get(task.toolCallId)?.providerThreadId !== providerThread.id
+            )
+              continue;
+            yield* requestBash({ type: "await", id: task.id, awaited });
+            matched.push(task.id);
+          }
+          return { matched };
+        }),
         getModelContextWindow: (selection) => {
           if (selection.instanceId !== options.instanceId) return undefined;
           const slug =
@@ -3640,6 +3946,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 state.providerThread = {
                   ...turnInput.providerThread,
                   nativeThreadRef: state.providerThread.nativeThreadRef,
+                  // Bash can finish while T3 dispatches the turn it woke.
+                  pendingBackgroundTasks: state.providerThread.pendingBackgroundTasks ?? [],
                 };
                 state.activeTurn = activeTurn;
                 activeTurn.adoptedWake = wake !== null && !continuation;
@@ -3781,14 +4089,57 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           function* (interruptInput) {
             const turn = threadState?.activeTurn ?? null;
             if (turn === null && interruptInput.requestRuntimeRestart === true) {
-              if (pendingWake !== null)
-                yield* sessionEventPermit.withPermits(1)(stopPendingWake(pendingWake));
+              yield* sessionEventPermit.withPermits(1)(
+                Effect.gen(function* () {
+                  const wake = pendingWake;
+                  const tasks = [...bashTasks.values()].filter(
+                    (task) =>
+                      task.groupActive &&
+                      bashItems.get(task.toolCallId)?.providerThreadId ===
+                        interruptInput.providerThread.id,
+                  );
+                  const stopped = yield* Effect.forEach(
+                    tasks,
+                    (task) => Effect.exit(requestBash({ type: "stop", id: task.id })),
+                    { concurrency: "unbounded" },
+                  );
+                  if (
+                    wake !== null &&
+                    wake.state.providerThread.id === interruptInput.providerThread.id
+                  )
+                    yield* stopPendingWake(wake);
+                  const failed = stopped.find(Exit.isFailure);
+                  if (failed !== undefined) return yield* Effect.failCause(failed.cause);
+                }),
+              );
               return;
             }
             if (turn === null || turn.providerTurn.id !== interruptInput.providerTurnId) {
               return yield* protocolError(`Pi turn ${interruptInput.providerTurnId} is not active`);
             }
             turn.interrupted = true;
+            bashCompletionTrigger = null;
+            const preserveBackgroundCommands =
+              interruptInput.preserveBackgroundTasks === true &&
+              [...bashTasks.values()].some(
+                (task) =>
+                  task.groupActive &&
+                  bashItems.get(task.toolCallId)?.providerThreadId ===
+                    interruptInput.providerThread.id,
+              );
+            if (preserveBackgroundCommands) {
+              yield* clearNativeQueue(turn);
+              yield* request({ type: "abort" }).pipe(
+                Effect.tapError(() => Effect.sync(() => (turn.interrupted = false))),
+              );
+              // Manual compaction can finish without an agent_settled event.
+              yield* sessionEventPermit.withPermits(1)(
+                Effect.suspend(() =>
+                  threadState?.activeTurn === turn ? scheduleSettleProbe(turn, true) : Effect.void,
+                ),
+              );
+              return;
+            }
             if (
               interruptInput.requestRuntimeRestart === true ||
               turn.settleWhenIdle ||
