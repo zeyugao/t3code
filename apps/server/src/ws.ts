@@ -1257,7 +1257,11 @@ const ORCHESTRATION_READ_WS_RPC_TAGS = [
 ] as const;
 export const OrchestrationReadWsRpcGroup = pickServerWsRpcGroup(ORCHESTRATION_READ_WS_RPC_TAGS);
 
-const ORCHESTRATION_DISPATCH_WS_RPC_TAGS = [ORCHESTRATION_V2_WS_METHODS.dispatchCommand] as const;
+const ORCHESTRATION_DISPATCH_WS_RPC_TAGS = [
+  ORCHESTRATION_V2_WS_METHODS.controlCommandExecution,
+  ORCHESTRATION_V2_WS_METHODS.readCommandLogPage,
+  ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+] as const;
 export const OrchestrationDispatchWsRpcGroup = pickServerWsRpcGroup(
   ORCHESTRATION_DISPATCH_WS_RPC_TAGS,
 );
@@ -3177,7 +3181,13 @@ export const layerOrchestrationDispatchWsRpc = (options: {
           { discard: true },
         ).pipe(Effect.ignore);
       };
+      const commandLogConfig = yield* ServerConfig.ServerConfig;
+      const commandThreads = yield* ThreadManagementService.ThreadManagementService;
       return OrchestrationDispatchWsRpcGroup.of({
+        [ORCHESTRATION_V2_WS_METHODS.controlCommandExecution]: (input) =>
+          commandThreads.controlCommandExecution(input),
+        [ORCHESTRATION_V2_WS_METHODS.readCommandLogPage]: (input) =>
+          commandThreads.readCommandLogPage(input, commandLogConfig.stateDir),
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
