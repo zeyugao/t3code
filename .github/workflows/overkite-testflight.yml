@@ -1,27 +1,47 @@
 name: Overkite Code TestFlight
+run-name: Overkite Code TestFlight · ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+-build.[0-9]+"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Overkite release tag (e.g. v0.1.13-build.9)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: overkite-testflight
-  cancel-in-progress: false
-  queue: max
-
 jobs:
+  dispatch:
+    if: >-
+      github.repository == 'zeyugao/t3code' &&
+      github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # GitHub caches written by a tag run are scoped to that tag.
+      - name: Dispatch build on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run overkite-testflight.yml --ref main -f tag="$GITHUB_REF_NAME"
+
   testflight:
     if: >-
       github.repository == 'zeyugao/t3code' &&
-      ((github.event_name == 'push' && github.event.created) ||
-       (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
-    runs-on: ubuntu-24.04
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: xcode-27
     timeout-minutes: 90
+    concurrency:
+      group: overkite-testflight
+      cancel-in-progress: false
+      queue: max
     environment: testflight
     env:
       T3CODE_OVERKITE_TESTFLIGHT: "1"
@@ -29,10 +49,11 @@ jobs:
       OVERKITE_EXPO_PROJECT_ID: ${{ vars.OVERKITE_EXPO_PROJECT_ID }}
     steps:
       - name: Validate release tag
-        if: github.event_name == 'push'
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-build\.[1-9][0-9]*$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-build\.[1-9][0-9]*$ ]]; then
             echo '::error::Use an Overkite tag such as v0.1.12-build.1.'
             exit 1
           fi
@@ -40,34 +61,24 @@ jobs:
       - name: Checkout release source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.sha }}
+          ref: refs/tags/${{ inputs.tag }}
 
       - name: Drop checkout credentials
         uses: ./.github/actions/drop-checkout-credentials
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Build iOS on the runner
+        uses: ./.github/actions/eas-local-build
         with:
-          node-version-file: package.json
+          platform: ios
+          profile: overkite-testflight
+          environment: production
+          expo-token: ${{ secrets.OVERKITE_EXPO_TOKEN }}
+          eas-version: 27.11.0
+          ios-cache: "true"
+          output: ${{ runner.temp }}/overkite.ipa
 
-      - name: Install mobile dependencies
-        run: |
-          npm install --global corepack@latest
-          corepack enable
-          pnpm install --frozen-lockfile --filter=@t3tools/mobile...
-
-      - name: Set up EAS CLI
-        run: npm install --global eas-cli@27.11.0
-
-      - name: Build and submit to Internal Testers
+      - name: Submit the runner build to Internal Testers
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.OVERKITE_EXPO_TOKEN }}
-        run: |
-          for key in EXPO_TOKEN OVERKITE_EXPO_OWNER OVERKITE_EXPO_PROJECT_ID; do
-            if [ -z "${!key}" ]; then
-              echo "::error::Missing $key in the fork's TestFlight environment."
-              exit 1
-            fi
-          done
-          eas build --platform ios --profile overkite-testflight --auto-submit --wait --non-interactive
+        run: eas submit --platform ios --profile overkite-testflight --path "$RUNNER_TEMP/overkite.ipa" --non-interactive --wait
