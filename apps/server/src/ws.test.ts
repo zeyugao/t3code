@@ -3894,7 +3894,7 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
       ),
     ),
     Effect.provideService(RpcServer.Protocol, protocol),
-    Effect.forkScoped,
+    Effect.forkScoped({ startImmediately: true }),
   );
 
   const write = yield* Deferred.await(receive);
