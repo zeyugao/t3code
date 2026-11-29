@@ -13028,5 +13028,9 @@
   ],
   "d8359a532acb257b": "Delay phone alerts while using desktop",
   "a5f772455d4572ba": "Wait 30 seconds before sending completion alerts to your phone. Skip alerts for results you read first.",
+  "f9cc358de0f1e2bd": "Move to background",
+  "55f7e343fc32a1b0": "Log history",
+  "774914ab6acf3e84": "Earlier output",
+  "7bcb230352ea2491": "Close log history",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}"
 }

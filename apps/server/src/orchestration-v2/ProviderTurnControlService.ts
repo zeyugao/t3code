@@ -315,6 +315,7 @@ export const layer: Layer.Layer<
               providerThread: loaded.providerThread,
               providerTurnId: loaded.providerTurn.id,
               requestRuntimeRestart: true,
+              preserveBackgroundTasks: true,
             })
             .pipe(
               Effect.catchTags({

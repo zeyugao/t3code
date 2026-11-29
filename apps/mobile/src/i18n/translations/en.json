@@ -5762,5 +5762,9 @@
   "2273aba82be68a20": "Servers",
   "16fb3b76d0abbb2e": "Context window",
   "590afd501b5c7f39": "No thread details available.",
+  "ab9b812ffdb5875c": "Move to background",
+  "5ec573ed5422281c": "Log history",
+  "609e894ab85c16c0": "Earlier output",
+  "bc4d6c019a8f62e7": "Close log history",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}"
 }
