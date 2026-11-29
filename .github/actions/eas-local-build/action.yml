@@ -14,12 +14,18 @@ inputs:
   expo-token:
     description: Expo token for that environment
     required: true
+  eas-version:
+    description: EAS CLI version
+    default: latest
   output:
     description: Path the build artifact is written to
     required: true
   cache:
-    description: "false for untrusted code: no sticky disk and no EAS cache, so nothing it writes reaches trusted builds"
+    description: "false for untrusted code: disable all build caches"
     default: "true"
+  ios-cache:
+    description: Cache dependencies and native compilation for trusted iOS builds on the default branch
+    default: "false"
   sourcemaps-r2:
     description: R2 credentials for the eas-build-on-success source map upload; EAS secrets don't reach local builds
     default: ""
@@ -105,6 +111,68 @@ runs:
         corepack enable
         pnpm --version
 
+    - name: Configure iOS build caches
+      id: ios_cache
+      if: inputs.platform == 'ios' && inputs.cache == 'true' && inputs.ios-cache == 'true'
+      shell: bash
+      run: |
+        if ! command -v ccache; then
+          brew install ccache
+        fi
+        ccache_binary=$(command -v ccache)
+        cache_dir="$RUNNER_TEMP/ccache"
+        cache_size=1G
+        build_dir="$RUNNER_TEMP/eas-build"
+        compiler_dir="$RUNNER_TEMP/ios-compilers"
+        mkdir -p "$compiler_dir"
+
+        # Xcode launches custom compilers without the shell's CCACHE variables.
+        for compiler in clang clang++; do
+          compiler_binary=$(xcrun --find "$compiler")
+          {
+            echo '#!/bin/bash'
+            printf 'export CCACHE_DIR=%q CCACHE_BASEDIR=%q CCACHE_COMPILERCHECK=content CCACHE_MAXSIZE=%q\n' "$cache_dir" "$build_dir" "$cache_size"
+            printf 'export CCACHE_CONFIGPATH=%q\n' "$GITHUB_WORKSPACE/apps/mobile/node_modules/react-native/scripts/xcode/ccache.conf"
+            printf 'exec %q %q "$@"\n' "$ccache_binary" "$compiler_binary"
+          } > "$compiler_dir/$compiler"
+          chmod +x "$compiler_dir/$compiler"
+        done
+        printf 'CC = %s/clang\nCXX = %s/clang++\n' "$compiler_dir" "$compiler_dir" > "$compiler_dir/cache.xcconfig"
+        {
+          echo "pnpm_config_store_dir=$RUNNER_TEMP/pnpm-store"
+          echo "CCACHE_DIR=$cache_dir"
+          echo "CCACHE_MAXSIZE=$cache_size"
+          echo "XCODE_XCCONFIG_FILE=$compiler_dir/cache.xcconfig"
+        } >> "$GITHUB_ENV"
+        xcode_version=$(xcodebuild -version | tr ' \n' '__')
+        echo "xcode=$xcode_version" >> "$GITHUB_OUTPUT"
+
+    - name: Restore iOS dependency downloads
+      id: ios_deps_cache
+      if: steps.ios_cache.outcome == 'success'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ env.pnpm_config_store_dir }}
+          ~/Library/Caches/CocoaPods
+          ~/.cocoapods/repos
+        key: overkite-ios-deps-v1-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+        restore-keys: overkite-ios-deps-v1-${{ runner.arch }}-
+
+    - name: Restore iOS native compilation cache
+      id: ios_ccache
+      if: steps.ios_cache.outcome == 'success'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: overkite-ios-ccache-v1-${{ runner.arch }}-${{ steps.ios_cache.outputs.xcode }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: overkite-ios-ccache-v1-${{ runner.arch }}-${{ steps.ios_cache.outputs.xcode }}-
+
+    - name: Reset iOS compiler cache statistics
+      if: steps.ios_cache.outcome == 'success'
+      shell: bash
+      run: ccache --zero-stats
+
     # EAS commands load app.config.ts, whose plugins must resolve. Keep install
     # scripts: some download native assets that the build's fingerprint check hashes.
     - name: Install mobile dependencies
@@ -121,7 +189,7 @@ runs:
     - name: Setup EAS
       uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
       with:
-        eas-version: latest
+        eas-version: ${{ inputs.eas-version }}
         eas-cache: ${{ inputs.cache }}
         token: ${{ inputs.expo-token }}
         # npm, not pnpm: this only installs eas-cli into the action's own
@@ -177,8 +245,28 @@ runs:
         fi
         eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$OUTPUT"
 
+    # Submission can fail after the IPA is ready. Keep the caches for that retry.
+    - name: Save iOS dependency downloads
+      if: steps.ios_deps_cache.outcome == 'success' && steps.ios_deps_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ env.pnpm_config_store_dir }}
+          ~/Library/Caches/CocoaPods
+          ~/.cocoapods/repos
+        key: ${{ steps.ios_deps_cache.outputs.cache-primary-key }}
+
+    - name: Save iOS native compilation cache
+      if: steps.ios_ccache.outcome == 'success' && steps.ios_ccache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ${{ steps.ios_ccache.outputs.cache-primary-key }}
+
     - name: Report ccache
-      if: inputs.platform == 'android' && inputs.cache == 'true'
+      if: >-
+        (success() && inputs.platform == 'android' && inputs.cache == 'true') ||
+        (!cancelled() && steps.ios_cache.outcome == 'success')
       shell: bash
       run: |
         {

@@ -24,7 +24,12 @@ repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 
 Pushing an [Overkite release tag](../../docs/operations/overkite-release.md) starts TestFlight in
 parallel with the desktop/CLI release. For an iOS-only retry, dispatch **Overkite Code TestFlight**
-at that tag. It submits to **Internal Testers** without publishing an App Store release or OTA update.
+on `main` with the release tag as the `tag` input. It submits to **Internal Testers** without
+publishing an App Store release or OTA update.
+
+The GitHub-hosted `xcode-27` runner checks out the tag and builds and signs the IPA with Xcode 27.1.
+Runs use `main`'s GitHub cache scope so dependency and compiler caches are reusable across releases.
+The workflow uses EAS for signing credentials, build numbers, and TestFlight submission.
 
 Use an Expo project with slug `overkite-code`. Set `OVERKITE_EXPO_OWNER` and
 `OVERKITE_EXPO_PROJECT_ID` in the GitHub `testflight` environment and in that project's EAS
