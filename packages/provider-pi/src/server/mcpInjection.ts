@@ -251,6 +251,7 @@ export function buildPiRpcLaunch(input: {
   readonly environment: NodeJS.ProcessEnv;
   readonly mcpSession: McpProviderSessionConfig | undefined;
   readonly extensionPath: string | undefined;
+  readonly backgroundBashPath?: string | undefined;
   readonly sessionPath?: string | undefined;
   readonly ephemeral?: boolean;
   // T3 stops these processes as soon as they answer. They run --offline because Pi's startup
@@ -291,6 +292,13 @@ export function buildPiRpcLaunch(input: {
     !hasExplicitExtension(args, input.extensionPath)
   ) {
     args.push("--extension", input.extensionPath);
+  }
+  if (
+    input.disableExtensions !== true &&
+    input.disableTools !== true &&
+    input.backgroundBashPath !== undefined
+  ) {
+    args.push("--extension", input.backgroundBashPath);
   }
   const environment = { ...input.environment };
   // MCP credentials belong to this T3 session; discard inherited server/parent credentials.

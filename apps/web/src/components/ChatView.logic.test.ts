@@ -1689,6 +1689,31 @@ describe("deriveThreadPendingBackgroundTasks", () => {
     });
   });
 
+  it("moves an explicitly detached command into background work during the first live run", () => {
+    const detached = {
+      ...item(1, "command_execution", "detached", "start server"),
+      threadId: base.thread.id,
+      background: true,
+    };
+    const task = {
+      kind: "command",
+      taskId: "bg-1",
+      runId: detached.runId,
+      itemId: detached.id,
+      sourceThreadId: detached.threadId,
+      command: detached.input,
+    };
+    const thread = projection({
+      runs: [run(1, "running")],
+      turnItems: [
+        { ...item(1, "command_execution", "foreground", "sleep 600"), commandControl: "promote" },
+        detached,
+      ],
+      providerThreads: [{ id: base.thread.activeProviderThreadId, pendingBackgroundTasks: [task] }],
+    });
+    expect(deriveThreadPendingBackgroundTasks(thread)).toEqual([task]);
+  });
+
   it("keeps the provider roster while a follow-up run only waits in the queue", () => {
     expect(
       deriveThreadPendingBackgroundTasks(

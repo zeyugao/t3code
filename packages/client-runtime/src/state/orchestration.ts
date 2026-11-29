@@ -200,6 +200,14 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
+    controlCommandExecution: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:control-command",
+      tag: ORCHESTRATION_V2_WS_METHODS.controlCommandExecution,
+    }),
+    readCommandLogPage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:read-command-log",
+      tag: ORCHESTRATION_V2_WS_METHODS.readCommandLogPage,
+    }),
     stopWorkflow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:stop-workflow",
       tag: ORCHESTRATION_V2_WS_METHODS.stopWorkflow,

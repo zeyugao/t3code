@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import { T, Var, useGT } from "gt-react";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
@@ -338,6 +339,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         />
       ) : null}
 
+      {item.type === "command_execution" && (item.commandControl || item.background) ? (
+        <CommandTaskActions item={item} environmentId={props.environmentId} />
+      ) : null}
       {item.type === "file_change" ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">

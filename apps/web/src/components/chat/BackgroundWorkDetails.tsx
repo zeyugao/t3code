@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
@@ -75,6 +76,19 @@ export function BackgroundWorkDetails(props: {
               const itemId =
                 task.itemId ?? (item?.type === "command_execution" ? item.id : undefined);
               const childThreadId = task.kind === "subagent" ? task.childThreadId : undefined;
+              const output =
+                itemId &&
+                streamsOutput &&
+                (item?.status === "running" ||
+                  (item?.type === "command_execution" && item.commandControl === "stop")) ? (
+                  <div className="font-mono text-xs whitespace-pre-wrap break-words">
+                    <CommandOutputPanel
+                      environmentId={props.environmentId}
+                      threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
+                      itemId={itemId}
+                    />
+                  </div>
+                ) : null;
               return (
                 <section key={task.taskId} className="space-y-2 text-sm">
                   <div className="flex items-baseline justify-between gap-3">
@@ -90,15 +104,14 @@ export function BackgroundWorkDetails(props: {
                       <ShellCommandBlock command={command} />
                     </div>
                   ) : null}
-                  {itemId && streamsOutput && item?.status === "running" ? (
-                    <div className="font-mono text-xs whitespace-pre-wrap break-words">
-                      <CommandOutputPanel
-                        environmentId={props.environmentId}
-                        threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
-                        itemId={itemId}
-                      />
-                    </div>
-                  ) : null}
+                  {item?.type === "command_execution" &&
+                  (item.commandControl || item.background) ? (
+                    <CommandTaskActions item={item} environmentId={props.environmentId}>
+                      {output}
+                    </CommandTaskActions>
+                  ) : (
+                    output
+                  )}
                   {childThreadId ? (
                     <Button
                       size="sm"

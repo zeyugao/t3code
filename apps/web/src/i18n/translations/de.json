@@ -13019,5 +13019,9 @@
   ],
   "d8359a532acb257b": "Handy-Mitteilungen bei aktiver Desktop-Nutzung verzögern",
   "a5f772455d4572ba": "Abschlussmeldungen werden erst nach 30 Sekunden an dein Handy gesendet. Wenn du das Ergebnis vorher liest, entfällt die Meldung.",
+  "f9cc358de0f1e2bd": "In den Hintergrund verschieben",
+  "55f7e343fc32a1b0": "Protokollverlauf",
+  "774914ab6acf3e84": "Frühere Ausgabe",
+  "7bcb230352ea2491": "Protokollverlauf schließen",
   "6b2c1ffa65525987": "{count, plural, one {{count} Agent läuft} other {{count} Agenten laufen}}"
 }

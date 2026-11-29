@@ -13019,5 +13019,9 @@
   ],
   "d8359a532acb257b": "Retarder les alertes sur le téléphone pendant l’utilisation de l’application de bureau",
   "a5f772455d4572ba": "Les alertes de fin sont envoyées sur votre téléphone après 30 secondes. Si vous lisez le résultat avant, aucune alerte n’est envoyée.",
+  "f9cc358de0f1e2bd": "Exécuter en arrière-plan",
+  "55f7e343fc32a1b0": "Historique des logs",
+  "774914ab6acf3e84": "Sortie précédente",
+  "7bcb230352ea2491": "Fermer l’historique des logs",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}"
 }
