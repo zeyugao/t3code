@@ -440,7 +440,7 @@ function WorkspaceColumns(
                 animatesPush={!shownPages.keys.has(route.key)}
                 onDismiss={handleNativeDismiss}
                 onAppearance={followAppearance}
-                onCompose={isPullRequestRoute(route) ? undefined : detailCompose}
+                onCompose={route.name === "Thread" ? detailCompose : undefined}
                 navigation={props.navigation}
               />
             ) : null;
@@ -656,7 +656,10 @@ function WorkspaceStackNavigator({
   return (
     <NativeWorkspaceModeContext value={usesNativeWorkspaceColumns}>
       <NavigationContent>
-        <WorkspaceTabsProvider settingsOpen={settingsOpen}>
+        <WorkspaceTabsProvider
+          settingsOpen={settingsOpen}
+          activeRouteName={state.routes[state.index]?.name}
+        >
           <WorkspaceStackView
             nativeColumns={usesNativeWorkspaceColumns}
             {...rest}

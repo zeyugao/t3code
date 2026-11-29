@@ -47,6 +47,7 @@ interface NativeNavigationProps extends ViewProps {
   readonly dark: boolean;
   readonly textScale: number;
   readonly newEnabled: boolean;
+  readonly showsNewThread: boolean;
   readonly safeAreaTop: number;
   readonly safeAreaBottom: number;
   readonly headerHeight: number;
@@ -143,6 +144,7 @@ export function AndroidWorkspaceNavigation(props: {
         dark={themeAppearance === "dark"}
         textScale={scale}
         newEnabled={connectionState.hasConnections}
+        showsNewThread={workspace.composeAllowed !== false}
         safeAreaTop={toolbar.paddingTop}
         safeAreaBottom={insets.bottom}
         headerHeight={toolbar.height}
