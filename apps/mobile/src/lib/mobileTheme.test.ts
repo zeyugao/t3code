@@ -12,6 +12,7 @@ import {
   readGeneratedMobileThemeVariables,
 } from "./mobileTheme.test-support";
 import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
+import { getThreadListV2RowAppearance } from "../features/threads/thread-list-v2-row-appearance";
 
 import {
   createMobileThemeVariables,
@@ -39,6 +40,19 @@ function contrastRatio(first: string, second: string): number {
     (Math.max(firstLuminance, secondLuminance) + 0.05) /
     (Math.min(firstLuminance, secondLuminance) + 0.05)
   );
+}
+
+function compositeOver(overlay: string, background: string): string {
+  const overlayMatch = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(overlay)!;
+  const backgroundChannels = background
+    .slice(1)
+    .match(/.{2}/g)!
+    .map((channel) => Number.parseInt(channel, 16));
+  const alpha = Number(overlayMatch[4]);
+  const channels = [1, 2, 3].map((index) =>
+    Math.round(Number(overlayMatch[index]) * alpha + backgroundChannels[index - 1]! * (1 - alpha)),
+  );
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
 describe("mobile themes", () => {
@@ -126,6 +140,37 @@ describe("mobile themes", () => {
           variables["--color-thread-selected"],
         ),
       ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(["light", "dark"] as const)(
+    "tints the iOS draft row over the %s drawer",
+    (appearance) => {
+      const theme = getMobileThemeRuntimeVariables(DEFAULT_MOBILE_THEME_ID, appearance, "ios");
+      const drawer = flattenThemeColor(theme["--color-drawer"], theme["--color-screen"]);
+      const draftRow = getThreadListV2RowAppearance(theme, true, false, true);
+
+      expect(draftRow.cardStyle?.backgroundColor).toBe(
+        compositeOver(theme["--color-thread-draft"], drawer),
+      );
+      expect(
+        contrastRatio(theme["--color-drawer-foreground"], draftRow.providerIconSurfaceColor),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(MOBILE_THEME_IDS)("keeps %s sidebar text readable on Android", (themeId) => {
+    for (const appearance of ["light", "dark"] as const) {
+      const variables = getMobileThemeRuntimeVariables(themeId, appearance, "android");
+      for (const foreground of [
+        "--color-drawer-foreground",
+        "--color-drawer-foreground-muted",
+      ] as const) {
+        expect(
+          contrastRatio(variables[foreground], variables["--color-drawer"]),
+          `${appearance}: ${foreground}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
