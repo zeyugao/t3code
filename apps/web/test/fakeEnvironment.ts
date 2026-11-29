@@ -32,6 +32,7 @@ import {
   type OrchestrationV2TurnItem,
   type TerminalMetadataStreamEvent,
   type ResolvedKeybindingsConfig,
+  type ServerConfigStreamEvent,
 } from "@t3tools/contracts";
 import type {
   ConnectionAttemptError,
@@ -409,11 +410,6 @@ let pendingDispatches: Array<{
   readonly reply: Deferred.Deferred<never, OrchestrationV2DispatchCommandError>;
 }> = [];
 let sequence = 1;
-const configSnapshot = () => ({
-  version: 1 as const,
-  type: "snapshot" as const,
-  config: serverConfig(),
-});
 const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
   kind: "snapshot",
   snapshot: {
@@ -425,23 +421,14 @@ const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
   },
 });
 const publishSnapshots = () => {
-  for (const subscriber of configSubscribers) {
-    Effect.runSync(Queue.offer(subscriber, configSnapshot()));
-  }
+  publishServerConfig();
   if (shellSubscriber !== null) {
     sequence += 1;
     Effect.runSync(Queue.offerAll(shellSubscriber, [shellSnapshot(), { kind: "synchronized" }]));
   }
 };
-const configSubscribers = new Set<Queue.Queue<ReturnType<typeof configSnapshot>>>();
-const subscribeConfig = () =>
-  subscribe([configSnapshot()], (queue) => {
-    configSubscribers.add(queue);
-    return () => {
-      configSubscribers.delete(queue);
-    };
-  });
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
+const serverConfigSubscribers = new Set<Queue.Queue<ServerConfigStreamEvent>>();
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
   Stream.unwrap(
@@ -537,8 +524,24 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
       };
     }),
-  [WS_METHODS.subscribeServerConfig]: subscribeConfig,
+  [WS_METHODS.subscribeServerConfig]: subscribeServerConfig,
 };
+
+function serverConfigSnapshot(): ServerConfigStreamEvent {
+  return { version: 1, type: "snapshot", config: serverConfig() };
+}
+
+function subscribeServerConfig() {
+  return subscribe([serverConfigSnapshot()], (queue) => {
+    serverConfigSubscribers.add(queue);
+    return () => void serverConfigSubscribers.delete(queue);
+  });
+}
+
+function publishServerConfig() {
+  const snapshot = serverConfigSnapshot();
+  for (const queue of serverConfigSubscribers) Queue.offerUnsafe(queue, snapshot);
+}
 
 // Unanswered calls stay pending, like a server that has not replied yet.
 const client = new Proxy(handlers, {
@@ -553,7 +556,7 @@ const client = new Proxy(handlers, {
 const session: EnvironmentConnectionLease["session"] = {
   client: client as unknown as WsRpcProtocolClient,
   initialConfig: Effect.sync(serverConfig),
-  subscribeServerConfig: subscribeConfig,
+  subscribeServerConfig,
   ready: Effect.void,
   probe: Effect.void,
   inboundFrames: Effect.succeed(0),
