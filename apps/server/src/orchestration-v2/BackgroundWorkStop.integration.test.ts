@@ -32,10 +32,6 @@ import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
-const modelSelection = { instanceId, model: "test-model" };
-
 const stopEarlierBackgroundWork = ({
   wakeAfterStop = false,
   failedStart = false,
@@ -44,6 +40,7 @@ const stopEarlierBackgroundWork = ({
   backgroundWorkAfterStop,
   stalledRun,
   workflowMember = false,
+  keepManagedCommand = false,
 }: {
   readonly wakeAfterStop?: boolean;
   readonly failedStart?: boolean;
@@ -51,13 +48,18 @@ const stopEarlierBackgroundWork = ({
   readonly stopWithQueue?: "thread.stop" | "run.interrupt";
   readonly olderStart?: boolean;
   readonly workflowMember?: boolean;
+  readonly keepManagedCommand?: boolean;
   readonly stalledRun?: "missing-session-terminal" | "returned-interrupt" | "superseded-attempt";
 }) =>
   Effect.gen(function* () {
+    const driver = ProviderDriverKind.make(keepManagedCommand ? "pi" : "codex");
+    const instanceId = ProviderInstanceId.make(driver);
+    const modelSelection = { instanceId, model: "test-model" };
     const cwd = yield* checkpointWorkspace("background-work-stop");
     const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
     const started: ProviderAdapter.ProviderAdapterV2TurnInput[] = [];
     const interrupts: ProviderAdapter.ProviderAdapterV2InterruptInput[] = [];
+    const devServerId = TurnItemId.make("turn-item:dev-server");
     const interruptCalls = yield* Queue.unbounded<void>();
     const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
       instanceId,
@@ -84,6 +86,12 @@ const stopEarlierBackgroundWork = ({
               lastError: null,
             },
             events: Stream.fromQueue(events),
+            ...(keepManagedCommand
+              ? {
+                  isBackgroundCommandRunning: (_thread, itemId) =>
+                    Effect.succeed(itemId === devServerId),
+                }
+              : {}),
             ...(failedStart
               ? {
                   hasPendingBackgroundWorkForThread: (providerThread) =>
@@ -144,9 +152,43 @@ const stopEarlierBackgroundWork = ({
               }),
             steerTurn: () => Effect.die("unused"),
             interruptTurn: (interrupt) =>
-              Effect.sync(() => {
+              Effect.gen(function* () {
                 interrupts.push(interrupt);
-              }).pipe(Effect.andThen(Queue.offer(interruptCalls, undefined))),
+                if (keepManagedCommand) {
+                  const turn = started[0]!;
+                  const stoppedAt = yield* DateTime.now;
+                  yield* Queue.offer(events, {
+                    type: "provider_turn.updated",
+                    driver,
+                    providerTurn: {
+                      id: interrupt.providerTurnId,
+                      providerThreadId: interrupt.providerThread.id,
+                      nodeId: turn.rootNodeId,
+                      runAttemptId: turn.attemptId,
+                      nativeTurnRef: {
+                        driver,
+                        nativeId: `native:${turn.attemptId}`,
+                        strength: "strong",
+                      },
+                      ordinal: turn.providerTurnOrdinal,
+                      status: "interrupted",
+                      startedAt: stoppedAt,
+                      completedAt: stoppedAt,
+                    },
+                  });
+                  yield* Queue.offer(events, {
+                    type: "turn.terminal",
+                    driver,
+                    providerThreadId: interrupt.providerThread.id,
+                    providerTurnId: interrupt.providerTurnId,
+                    runOrdinal: started[0]!.runOrdinal,
+                    status: "interrupted",
+                    failure: null,
+                    threadDisposition: "reusable",
+                  });
+                }
+                yield* Queue.offer(interruptCalls, undefined);
+              }),
             respondToRuntimeRequest: () => Effect.die("unused"),
             readThreadSnapshot: () => Effect.die("unused"),
             rollbackThread: () => Effect.die("unused"),
@@ -244,7 +286,6 @@ const stopEarlierBackgroundWork = ({
       }
       const first = started[0]!;
       const codexTurn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns[0]!;
-      const devServerId = TurnItemId.make("turn-item:dev-server");
       const now = yield* DateTime.now;
       yield* sink.write({
         events: [
@@ -271,10 +312,45 @@ const stopEarlierBackgroundWork = ({
               updatedAt: now,
               type: "command_execution",
               input: "vp run dev --share",
+              ...(keepManagedCommand ? { background: true, commandControl: "stop" as const } : {}),
             },
           },
         ],
       });
+      if (keepManagedCommand) {
+        const owner = (yield* orchestrator.getThreadProjection(threadId)).providerThreads[0]!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make("managed-command-roster"),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: {
+                ...owner,
+                pendingBackgroundTasks: [
+                  { taskId: "managed-command", itemId: devServerId, kind: "command" },
+                ],
+              },
+            },
+          ],
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.stop",
+          commandId: CommandId.make("stop-with-managed-command"),
+          threadId,
+        });
+        yield* worker.drain();
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(after.runs[0]?.status, "interrupted");
+        assert.equal(after.turnItems.find((item) => item.id === devServerId)?.status, "running");
+        assert.isTrue(interrupts[0]?.preserveBackgroundTasks);
+        assert.deepEqual(
+          after.providerThreads[0]?.pendingBackgroundTasks?.map((task) => task.itemId),
+          [devServerId],
+        );
+        return;
+      }
       if (stalledRun !== undefined) {
         const before = yield* orchestrator.getThreadProjection(threadId);
         const run = before.runs[0]!;
@@ -1144,4 +1220,9 @@ it.effect.each(["missing-session-terminal", "returned-interrupt", "superseded-at
 
 it.effect("Stop holds a provider wake that queues before the stopped turn ends", () =>
   stopEarlierBackgroundWork({ wakeAfterStop: true }),
+);
+
+it.effect(
+  "Stop retains the running command row and roster when the session keeps managing it",
+  () => stopEarlierBackgroundWork({ keepManagedCommand: true }),
 );

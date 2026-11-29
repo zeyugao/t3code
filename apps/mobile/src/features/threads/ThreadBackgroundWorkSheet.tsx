@@ -1,3 +1,4 @@
+import { CommandTaskActions } from "./CommandTaskActions";
 import {
   StackActions,
   useIsFocused,
@@ -203,7 +204,13 @@ function BackgroundWorkRow(props: {
               {command}
             </Text>
           ) : null}
-          {output}
+          {item && (item.commandControl || item.background) ? (
+            <CommandTaskActions item={item} environmentId={props.environmentId}>
+              {output}
+            </CommandTaskActions>
+          ) : (
+            output
+          )}
         </View>
       ) : null}
     </View>

@@ -31,10 +31,12 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@t3tools/provider-testing": "workspace:*",
     "@types/node": "catalog:",
+    "typebox": "1.1.38",
     "vite-plus": "catalog:"
   }
 }

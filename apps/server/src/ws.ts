@@ -2124,6 +2124,10 @@ export const layerWsRpc = (
                 ),
             ),
           ),
+        [ORCHESTRATION_V2_WS_METHODS.controlCommandExecution]: (input) =>
+          threadManagement.controlCommandExecution(input),
+        [ORCHESTRATION_V2_WS_METHODS.readCommandLogPage]: (input) =>
+          threadManagement.readCommandLogPage(input, config.stateDir),
         [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: (input) => threadManagement.stopWorkflow(input),
         [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: (input) =>
           threadManagement.forceStopThread(input),

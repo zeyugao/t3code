@@ -118,6 +118,8 @@ export const ProviderAdapterV2Event = Schema.Union([
     pendingBackgroundWork: Schema.optional(Schema.Boolean),
     /** Persist idle background snapshots before a run subscriber exists. */
     sessionScoped: Schema.optional(Schema.Boolean),
+    /** This update changes the live task roster without changing the provider thread's metadata. */
+    pendingBackgroundTasksOnly: Schema.optional(Schema.Boolean),
     retainedNativeTurnIds: Schema.optional(Schema.Array(Schema.String)),
   }),
   /** The agent changed selected options itself, such as leaving plan mode once its plan ran. */
@@ -646,6 +648,8 @@ export interface ProviderAdapterV2InterruptInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly providerTurnId: ProviderTurnId;
   readonly requestRuntimeRestart?: boolean;
+  /** Foreground Stop may keep independently running tasks in the same live process. */
+  readonly preserveBackgroundTasks?: boolean;
 }
 
 export interface ProviderAdapterV2RuntimeRequestResponseInput {
@@ -845,6 +849,23 @@ export interface ProviderAdapterV2SessionRuntime {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly title: string;
   }) => Effect.Effect<void, ProviderAdapterV2Error>;
+  readonly isBackgroundCommandRunning?: (
+    providerThread: OrchestrationV2ProviderThread,
+    itemId: TurnItemId,
+  ) => Effect.Effect<boolean>;
+  readonly controlCommand?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly itemId: OrchestrationV2TurnItem["id"];
+    readonly action: "stop" | "promote";
+  }) => Effect.Effect<void, ProviderAdapterV2Error>;
+  readonly readCommandLogPage?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly itemId: OrchestrationV2TurnItem["id"];
+    readonly before?: number | undefined;
+  }) => Effect.Effect<
+    { readonly text: string; readonly before: number | null },
+    ProviderAdapterV2Error
+  >;
   readonly stopTask?: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly taskId: string;

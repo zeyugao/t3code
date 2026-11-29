@@ -2427,6 +2427,30 @@ it.effect("keeps ingesting a failed root's background item when its work continu
   }),
 );
 
+it.effect("settles run bookkeeping from already committed Pi command events", () =>
+  Effect.gen(function* () {
+    const observed = yield* runBackgroundItemScenario(
+      "pi-session-scoped-command",
+      (ids) => {
+        const scopedCommand = (status: "running" | "completed") => {
+          const event = backgroundTurnItemEvent(ids, "command_execution", status, 1);
+          if (event.type !== "turn_item.updated") throw new Error("Missing command");
+          return { ...event, driver: ProviderDriverKind.make("pi"), sessionScoped: true } as const;
+        };
+        return [
+          scopedCommand("running"),
+          rootTerminalEvent(ids, "completed"),
+          subagentEvent(ids, "idle"),
+          scopedCommand("completed"),
+          subagentEvent(ids, "completed"),
+        ];
+      },
+      { keepEventStreamOpen: true },
+    );
+    assert.deepEqual(observed, ["root-finalized", "subagent:idle"]);
+  }),
+);
+
 it.effect.each(["interrupted", "failed"] as const)(
   "does not pin ingestion on background items when the root turn is %s",
   (status) =>

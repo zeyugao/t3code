@@ -13241,6 +13241,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       liveness.set(providerThreadId, live);
       return live;
     });
+    const stoppedProviderThread = input.projection.providerThreads.find(
+      (thread) => thread.id === input.stoppedProviderThreadId,
+    );
+    const stoppedSession =
+      stoppedProviderThread?.providerSessionId == null
+        ? Option.none()
+        : yield* providerSessions
+            .get(stoppedProviderThread.providerSessionId)
+            .pipe(Effect.orElseSucceed(() => Option.none()));
+    const isBackgroundCommandRunning = (itemId: TurnItemId) =>
+      stoppedProviderThread !== undefined && Option.isSome(stoppedSession)
+        ? (stoppedSession.value.isBackgroundCommandRunning?.(stoppedProviderThread, itemId) ??
+          Effect.succeed(false))
+        : Effect.succeed(false);
     const stillReportsBackgroundWork = Effect.fnUntraced(function* (
       providerThread: OrchestrationV2ProviderThread,
     ) {
@@ -13272,6 +13286,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         continue;
       }
+      if (
+        item.type === "command_execution" &&
+        providerThreadId === input.stoppedProviderThreadId &&
+        (yield* isBackgroundCommandRunning(item.id))
+      )
+        continue;
       const run = input.projection.runs.find((candidate) => candidate.id === item.runId);
       yield* emitEvent({
         type: "turn-item.updated",
@@ -13303,6 +13323,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // A refused newer start can take ownership and reject the stopped
         // turn's roster clear. Reconcile it without hiding surviving work.
         if (yield* stillReportsBackgroundWork(providerThread)) continue;
+        const managed = yield* Effect.forEach(providerThread.pendingBackgroundTasks ?? [], (task) =>
+          task.itemId === undefined
+            ? Effect.succeed(false)
+            : isBackgroundCommandRunning(task.itemId),
+        );
+        if (managed.some(Boolean)) continue;
       } else if (yield* hasLiveSession(providerThread.id)) {
         continue;
       }
