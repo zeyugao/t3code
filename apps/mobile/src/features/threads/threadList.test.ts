@@ -1,3 +1,4 @@
+import { threadListRowAccessibilityLabel } from "./threadList";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import {
   areAllVisibleThreadsSelected,
@@ -294,6 +295,27 @@ describe("resolveThreadListStatus", () => {
       expect(threadHasUnseenCompletion(thread)).toBe(false);
     },
   );
+});
+
+describe("threadListRowAccessibilityLabel", () => {
+  const row = {
+    title: "Fix login",
+    variant: "card",
+    woke: false,
+    statusLabel: undefined,
+    timeLabel: "5m",
+    snoozeWakeLabel: undefined,
+    providerNameLabel: "Codex",
+    hasUnsentDraft: false,
+    hasQueuedMessages: false,
+    regeneratingTitle: false,
+  } as const;
+
+  it("announces an unsent draft independently of queued messages", () => {
+    expect(threadListRowAccessibilityLabel({ ...row, hasUnsentDraft: true })).toBe(
+      "Fix login, 5m, Codex, Unsent draft",
+    );
+  });
 });
 
 describe("search lists ranked matches", () => {

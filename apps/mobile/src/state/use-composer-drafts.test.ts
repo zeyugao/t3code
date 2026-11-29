@@ -181,7 +181,10 @@ vi.mock("../features/sharing/incoming-share-storage", () => ({
 }));
 
 import type { DraftComposerAttachment } from "../lib/composerImages";
-import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import { appAtomRegistry } from "./atom-registry";
 import { startComposerDraftOperation } from "./composerDraftOperations";
 import {
@@ -199,6 +202,7 @@ import {
   clearComposerDraftContentState,
   subscribeComposerDraftModelReconciliation,
   clearComposerDraftsEnvironment,
+  composerDraftHasContentAtom,
   composerDraftsAtom,
   composerCloudDraftsAtom,
   createNewTaskDraft,
@@ -362,6 +366,22 @@ function modelReconciliationHarness(
 }
 
 describe("mobile composer drafts", () => {
+  it("shows unsent content only on the matching thread and clears it with the text", () => {
+    const key = "environment-a:thread";
+    const otherKey = "environment-b:thread";
+    const indicator = composerDraftHasContentAtom(key);
+
+    setComposerDraftText(key, "   ");
+    expect(appAtomRegistry.get(indicator)).toBe(false);
+
+    setComposerDraftText(key, "An unsent prompt");
+    expect(appAtomRegistry.get(indicator)).toBe(true);
+    expect(appAtomRegistry.get(composerDraftHasContentAtom(otherKey))).toBe(false);
+
+    setComposerDraftText(key, "");
+    expect(appAtomRegistry.get(indicator)).toBe(false);
+  });
+
   it.each([false])(
     "restores visible file chips from legacy drafts (archived: %s)",
     async (archived) => {
