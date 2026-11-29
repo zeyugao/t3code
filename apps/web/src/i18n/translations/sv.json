@@ -13026,5 +13026,9 @@
   ],
   "d8359a532acb257b": "Fördröj mobilnotiser när skrivbordsappen används",
   "b19ca1b055c4011c": "Pausa aviseringar om slutfört arbete medan du använder skrivbordsappen. Skicka olästa aviseringar när du lämnar den.",
+  "f9cc358de0f1e2bd": "Flytta till bakgrunden",
+  "55f7e343fc32a1b0": "Logghistorik",
+  "774914ab6acf3e84": "Tidigare utdata",
+  "7bcb230352ea2491": "Stäng logghistoriken",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}"
 }

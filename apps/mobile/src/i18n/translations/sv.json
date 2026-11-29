@@ -5761,5 +5761,9 @@
   "2273aba82be68a20": "Servrar",
   "16fb3b76d0abbb2e": "Kontextfönster",
   "590afd501b5c7f39": "Ingen chattinformation tillgänglig.",
+  "ab9b812ffdb5875c": "Flytta till bakgrunden",
+  "5ec573ed5422281c": "Logghistorik",
+  "609e894ab85c16c0": "Tidigare utdata",
+  "bc4d6c019a8f62e7": "Stäng logghistoriken",
   "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}"
 }

@@ -14,8 +14,14 @@ export interface ButtonProps {
   readonly loading?: boolean;
   readonly tone?: "primary" | "secondary" | "danger" | "text" | "contrast";
   readonly fullWidth?: boolean;
-  readonly size?: "default" | "compact";
+  readonly size?: "default" | "compact" | "large";
 }
+
+const SIZE_CLASS_NAMES = {
+  compact: "min-h-10 px-5",
+  default: "min-h-[44px] px-6 android:min-h-[48px]",
+  large: "min-h-[48px] px-6",
+} as const;
 
 const TONE_CLASS_NAMES = {
   contrast: ["bg-foreground", "text-screen"],
@@ -38,7 +44,7 @@ export function Button(props: ButtonProps) {
       onPress={props.onPress}
       className={cn(
         "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
-        props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]",
+        SIZE_CLASS_NAMES[props.size ?? "default"],
         props.fullWidth ? "w-full" : "self-start",
         disabled ? "bg-subtle-strong" : containerClassName,
       )}
