@@ -22,6 +22,7 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
+import { isolateComposerDraftStore } from "../../../test/isolatedComposerDraftStore";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
@@ -164,6 +165,7 @@ function holdProjectFile() {
 }
 
 function setup() {
+  const draftScope = isolateComposerDraftStore();
   resources.refreshSelection.mockReset();
   resources.listRefs.mockReset();
   resources.getProjectFileQueryAtom.mockReset().mockReturnValue(projectFileAtom("{}"));
@@ -247,7 +249,7 @@ function setup() {
     sendInFlightRef: { current: false },
   };
   resources.refreshSelection.mockImplementation(async (ids) => (ids.includes(b) ? b : null));
-  return { a, b, draftId, input, store };
+  return { ...draftScope, a, b, draftId, input, store };
 }
 
 function withOfflineMachine(
@@ -424,7 +426,8 @@ it("keeps a base picked before the draft rerenders", async () => {
 });
 
 it("refreshes a stored automatic choice before sending an unsent draft", async () => {
-  const { a, b, draftId, input, store } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { a, b, draftId, input, store } = draftFixture;
   resources.refs = [{ name: "main", current: true, isDefault: true, worktreePath: null }];
   const selections = ["model-a", "model-b"].map((model) =>
     createModelSelection(ProviderInstanceId.make("codex"), model),
@@ -464,7 +467,8 @@ it("refreshes a stored automatic choice before sending an unsent draft", async (
 it.each(["manual", "attachments", "promoted"] as const)(
   "keeps the machine for %s drafts",
   async (kind) => {
-    const { a, draftId, input, store } = setup();
+    using draftFixture = setup();
+    const { a, draftId, input, store } = draftFixture;
     if (kind === "manual") store.setDraftThreadContext(draftId, { environmentSelection: "manual" });
     const guardedInput = {
       ...input,
@@ -538,7 +542,8 @@ it.each([
   { branch: "source-only", expected: "remote-base" },
   { branch: "shared", expected: "shared" },
 ])("sends on a usable destination worktree base from $branch", async ({ branch, expected }) => {
-  const { a, b, draftId, input, store } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { a, b, draftId, input, store } = draftFixture;
   store.setDraftThreadContext(draftId, {
     envMode: "local",
     branch,
@@ -579,7 +584,8 @@ it.each([
 });
 
 it("keeps the selected models when the draft switches machine by hand", async () => {
-  const { a, b, draftId, input, store, selectionsOn, models } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { a, b, draftId, input, store, selectionsOn, models } = draftFixture;
   await using screen = await render(
     <Harness
       input={{ ...input, automaticEnvironment: false, draftThread: store.getDraftSession(draftId) }}
@@ -602,7 +608,8 @@ it.each([
   { name: "takes the destination default", explicit: false, remoteDefault: true, model: "luna" },
   { name: "keeps a model the user picked", explicit: true, remoteDefault: true, model: "sol" },
 ])("$name when the draft switches machine by hand", async ({ explicit, remoteDefault, model }) => {
-  const { b, draftId, input, store } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { b, draftId, input, store } = draftFixture;
   const codex = ProviderInstanceId.make("codex");
   resources.projects = resources.projects.map((project) =>
     project.environmentId === b && remoteDefault
@@ -625,7 +632,8 @@ it.each([
 });
 
 it("takes the destination's default workspace when the draft switches machine by hand", async () => {
-  const { b, draftId, input, store } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { b, draftId, input, store } = draftFixture;
   resources.projects = resources.projects.map((project) =>
     project.environmentId === b
       ? { ...project, defaultThreadEnvMode: "worktree" as const }
@@ -644,7 +652,8 @@ it("takes the destination's default workspace when the draft switches machine by
 });
 
 it("keeps a workspace the user picked when the draft switches machine by hand", async () => {
-  const { b, draftId, input, store } = fanoutSetup();
+  using draftFixture = fanoutSetup();
+  const { b, draftId, input, store } = draftFixture;
   resources.projects = resources.projects.map((project) =>
     project.environmentId === b
       ? { ...project, defaultThreadEnvMode: "worktree" as const }
