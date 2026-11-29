@@ -1,3 +1,4 @@
+import { threadListRowAccessibilityLabel } from "./threadList";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import {
   areAllVisibleThreadsSelected,
@@ -293,6 +294,45 @@ describe("resolveThreadListStatus", () => {
       expect(threadHasUnseenCompletion(thread)).toBe(false);
     },
   );
+});
+
+describe("threadListRowAccessibilityLabel", () => {
+  const row = {
+    title: "Fix login",
+    variant: "card",
+    woke: false,
+    statusLabel: undefined,
+    timeLabel: "5m",
+    snoozeWakeLabel: undefined,
+    providerNameLabel: "Codex",
+    hasUnsentDraft: false,
+    hasQueuedMessages: false,
+    regeneratingTitle: false,
+  } as const;
+
+  it("speaks the status or time the row shows beside its title", () => {
+    expect(threadListRowAccessibilityLabel({ ...row, statusLabel: "Approval" })).toBe(
+      "Fix login, Approval, Codex",
+    );
+    expect(threadListRowAccessibilityLabel(row)).toBe("Fix login, 5m, Codex");
+    expect(threadListRowAccessibilityLabel({ ...row, woke: true, statusLabel: "Done" })).toBe(
+      "Fix login, Woke, Codex",
+    );
+    expect(
+      threadListRowAccessibilityLabel({
+        ...row,
+        variant: "slim",
+        statusLabel: "Failed",
+        snoozeWakeLabel: "in 2h",
+      }),
+    ).toBe("Fix login, in 2h, Codex");
+  });
+
+  it("announces an unsent draft independently of queued messages", () => {
+    expect(threadListRowAccessibilityLabel({ ...row, hasUnsentDraft: true })).toBe(
+      "Fix login, 5m, Codex, Unsent draft",
+    );
+  });
 });
 
 describe("search lists ranked matches", () => {

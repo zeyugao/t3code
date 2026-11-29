@@ -350,6 +350,7 @@ export function createMobileThemeVariables(
     "--color-card-translucent": withAlpha(c.surface, 0.8),
     "--color-thread-canvas": c.canvas,
     "--color-thread-selected": c.sidebarRowActive,
+    "--color-thread-draft": themeColorWithAlpha(c.warning, 0.04),
     "--color-thread-selected-foreground": c.sidebarForeground,
     "--color-thread-selected-foreground-muted": themeColorWithContrast(
       c.sidebarMutedForeground,
