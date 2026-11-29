@@ -2221,6 +2221,13 @@ const composerDraftAtom = Atom.family((draftKey: string) =>
 );
 const EMPTY_DRAFT_ATOM = Atom.make(EMPTY_DRAFT);
 
+export const composerDraftHasContentAtom = Atom.family((draftKey: string) =>
+  Atom.make((get) => {
+    const draft = get(composerDraftAtom(draftKey));
+    return draft.text.trim().length > 0 || draft.attachments.length > 0;
+  }),
+);
+
 type ComposerDraftsByKey = Readonly<Record<string, ComposerDraft>>;
 const EMPTY_DRAFTS: ComposerDraftsByKey = {};
 function sameDrafts(a: ComposerDraftsByKey, b: ComposerDraftsByKey): boolean {
