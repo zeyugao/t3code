@@ -6,6 +6,7 @@ import "vite-plus/test/config";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
 
 const reactTests = [
+  "**/thread-file-navigator-pane.test.tsx",
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "src/features/settings/ReadAloudSection.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
@@ -23,6 +24,7 @@ const reactTests = [
   "src/features/files/source-file-document.test.ts",
   "src/features/files/SourceFileSurface.test.tsx",
   "src/features/files/thread-file-navigator-pane.test.tsx",
+  "src/features/files/FileEditor.test.tsx",
   "src/features/projects/AddProjectScreen.test.ts",
   "src/lib/useMediaVideoPlayback.test.tsx",
   "src/features/pull-requests/usePullRequestEnvironmentFallback.test.tsx",
