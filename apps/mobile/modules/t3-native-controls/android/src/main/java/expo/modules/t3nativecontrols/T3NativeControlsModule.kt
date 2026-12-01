@@ -3,6 +3,7 @@ package expo.modules.t3nativecontrols
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -16,6 +17,7 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.modules.ModuleDefinitionBuilder
+import expo.modules.kotlin.types.ColorCompat
 import java.io.File
 import java.net.URI
 
@@ -25,6 +27,25 @@ class T3NativeControlsModule : Module() {
   @Suppress("TooGenericExceptionCaught") // Clear the pending promise before rethrowing.
   override fun definition() = ModuleDefinition {
     Name("T3NativeControls")
+
+    Function("supportsSourceEditor") { true }
+
+    View(T3SourceEditorView::class) {
+      Name("SourceEditor")
+      Events("onTextChange", "onViewportChange")
+      Prop("document") { view: T3SourceEditorView, value: SourceEditorDocument -> view.setDocument(value) }
+      Prop("highlights") { view: T3SourceEditorView, value: SourceEditorHighlights -> view.setHighlights(value) }
+      Prop("editing") { view: T3SourceEditorView, value: Boolean -> view.setEditing(value) }
+      Prop("writable") { view: T3SourceEditorView, value: Boolean -> view.setWritable(value) }
+      Prop("wordWrap") { view: T3SourceEditorView, value: Boolean -> view.setWordWrap(value) }
+      Prop("label") { view: T3SourceEditorView, value: String -> view.setLabel(value) }
+      Prop("foreground") { view: T3SourceEditorView, value: Color -> view.setForeground(ColorCompat.toArgb(value)) }
+      Prop("gutterColor") { view: T3SourceEditorView, value: Color -> view.gutterColor = ColorCompat.toArgb(value) }
+      Prop("lineHighlight") { view: T3SourceEditorView, value: Color -> view.lineHighlight = ColorCompat.toArgb(value) }
+      Prop("fontSize") { view: T3SourceEditorView, value: Double -> view.setFontSize(value) }
+      AsyncFunction("snapshot") { view: T3SourceEditorView -> view.snapshot() }
+      AsyncFunction("captureViewport") { view: T3SourceEditorView -> view.captureViewport() }
+    }
 
     // React Native sets this once, at launch, from the system theme rather than the app's.
     AsyncFunction("setNavigationBarStyle") { light: Boolean ->

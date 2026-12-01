@@ -27,6 +27,7 @@ import { AppState, Platform, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  PROJECT_EDIT_FILE_MAX_BYTES,
   type AssetResource,
   EnvironmentId,
   ProjectReadFileError,
@@ -87,6 +88,7 @@ import { FileTreeBrowser } from "./FileTreeBrowser";
 import { FilePicker } from "./FilePicker";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
+import { supportsSourceEditor } from "./SourceEditorInput";
 import { SourceFileSurface } from "./SourceFileSurface";
 import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
@@ -1134,8 +1136,28 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const handleRetryPreview = () => {
     void assetPreview.refresh().finally(() => setPreviewRevision((current) => current + 1));
   };
+  const storedDraft = canReadFiles ? fileEditDraftStore.get(editKey) : undefined;
+  const sourceText =
+    storedDraft?.text ?? fileContents ?? (editorActive ? editSession.initial.text : null);
+  const unifiedSource =
+    supportsSourceEditor &&
+    canReadFiles &&
+    directoryPath === null &&
+    resolvedActiveMode === "source" &&
+    viewerScope !== null &&
+    hasTab &&
+    (!waitingForPosition || editorActive) &&
+    (editorActive ||
+      storedDraft !== undefined ||
+      (!fileTruncated &&
+        (fileData?.byteLength ?? metadata.data?.byteLength ?? Infinity) <=
+          PROJECT_EDIT_FILE_MAX_BYTES)) &&
+    sourceText !== null;
   const canSelectText =
-    resolvedActiveMode === "source" && fileContents !== null && fileContents.length <= 1024 * 1024;
+    !unifiedSource &&
+    resolvedActiveMode === "source" &&
+    fileContents !== null &&
+    fileContents.length <= 1024 * 1024;
   const selectingText =
     canSelectText && textSelection !== null && textSelection.path === relativePath;
   const afterEditorInput = (next: () => void) => {
@@ -1186,6 +1208,9 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     }
     captureBeforeAction(() => {
       setTextSelection(null);
+      if (supportsSourceEditor && resolvedActiveMode !== "source" && directoryPath === null) {
+        setOpening((current) => ({ ...current, forceSource: true }));
+      }
       const line =
         targetLine ??
         fileViewerStore.tabs(viewerScope).tabs.find((item) => item.path === relativePath)?.position
@@ -1370,6 +1395,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       },
     ]);
   };
+  const refreshSource = () => {
+    setFileRefreshCount((count) => count + 1);
+    return fileQuery.refresh();
+  };
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
     const canToggleMode = canPreview && !isImageFile && !isVideoFile && !isAudioFile;
@@ -1440,14 +1469,26 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
                 ),
             } as const,
           ]),
-      fileContents !== null
+      unifiedSource
+        ? ({
+            id: "refresh-source",
+            title: gt("Refresh", { $context: "verb, reloads the file" }),
+            icon: "arrow.clockwise",
+            inline: false,
+            onPress: () => captureBeforeAction(() => void refreshSource()),
+          } as const)
+        : null,
+      (unifiedSource ? sourceText : fileContents) !== null
         ? ({
             id: "copy-contents",
             title: fileTruncated ? gt("Copy preview") : gt("Copy contents"),
             icon: "doc.on.doc",
             inline: false,
             transfer: true,
-            onPress: () => copyTextWithHaptic(fileContents),
+            onPress: () => {
+              const text = unifiedSource ? sourceText : fileContents;
+              if (text !== null) return copyTextWithHaptic(text);
+            },
           } as const)
         : null,
       isPdfFile({ name: relativePath }) && previewUri !== null
@@ -1514,7 +1555,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   };
   const fileHeader = (path: string): FileHeaderProps => ({
     title: basename(path),
-    subtitle: fileHeaderSubtitle(projectName, path),
+    subtitle:
+      unifiedSource && storedDraft && !editorActive
+        ? gt("Unsaved changes")
+        : fileHeaderSubtitle(projectName, path),
     activeMode: resolvedActiveMode,
     hasFileInspector,
     canReadFiles,
@@ -1599,13 +1643,26 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       <LoadingScreen message={gt("Opening file...")} messagePlacement="above-spinner" />,
     );
   }
-  if (editorActive && editSession !== null) {
+  if (editorActive || unifiedSource) {
     return withInspector(
       <FileEditor
-        key={editSession.lease.id}
+        key={openingKey}
         ref={editorRef}
         isActive={stillViewingFile}
-        session={editSession}
+        session={editorActive ? editSession : null}
+        source={
+          unifiedSource
+            ? {
+                text: sourceText,
+                fileContents,
+                line: targetLine,
+                position: tab?.position,
+                captureRef,
+                viewerScope,
+                focused,
+              }
+            : undefined
+        }
         canWrite={canWrite}
         connected={connected}
         header={fileHeader(relativePath)}
@@ -1613,7 +1670,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         onLeave={() => setEditSession(null)}
         onSaved={(line, reconciled) => {
           if (reconciled) fileQuery.refresh();
-          if (stillViewingFile()) {
+          if (!unifiedSource && stillViewingFile()) {
             fileViewerStore.updateTab(viewerScope, relativePath, (current) => ({
               ...current,
               position: { line, offset: 0, renderer: "source" },
@@ -1720,8 +1777,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           }
           onRefresh={async () => {
             await captureRef.current?.()?.catch(() => undefined);
-            setFileRefreshCount((count) => count + 1);
-            return fileQuery.refresh();
+            return refreshSource();
           }}
         />
       </ScreenContent>

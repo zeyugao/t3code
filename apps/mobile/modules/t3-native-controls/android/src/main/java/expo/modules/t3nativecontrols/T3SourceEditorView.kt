@@ -1,0 +1,319 @@
+package expo.modules.t3nativecontrols
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.InputType
+import android.text.Selection
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import kotlin.math.roundToInt
+
+internal class SourceEditorDocument : Record {
+  @Field val text: String = ""
+  @Field val revision: Int = 0
+  @Field val line: Int = 1
+  @Field val offset: Double = 0.0
+  @Field val reveal: Boolean = false
+}
+
+internal class SourceEditorHighlights : Record {
+  @Field val text: String = ""
+  @Field val ranges: List<Int> = emptyList()
+}
+
+internal class T3SourceEditorView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  override val shouldUseAndroidLayout = true
+
+  private val onTextChange by EventDispatcher()
+  private val onViewportChange by EventDispatcher()
+  private val input = SourceInput(context)
+  private val density = resources.displayMetrics.density
+  private val gutterWidth = dp(48)
+  private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    textAlign = Paint.Align.RIGHT
+    typeface = Typeface.MONOSPACE
+  }
+  private var lineStarts = listOf(0)
+  private var opening: Anchor? = null
+  private var source: String? = null
+  private var documentRevision = 0
+  private var changingDocument = false
+  private var writable = false
+  private var wordWrap = true
+  private var pendingHighlights: SourceEditorHighlights? = null
+  private val installedSpans = ArrayList<ForegroundColorSpan>()
+  private var highlightedLine = -1
+  private val reportViewport = Runnable {
+    captureViewport()?.let { onViewportChange(it) }
+  }
+  private val inputType = InputType.TYPE_CLASS_TEXT or
+    InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+  private val editingKeys = input.run {
+    setInputType(this@T3SourceEditorView.inputType)
+    keyListener
+  }
+
+  var gutterColor: Int = Color.GRAY
+    set(value) { field = value; invalidate() }
+  var lineHighlight: Int = Color.BLUE
+    set(value) { field = value; invalidate() }
+
+  init {
+    input.apply {
+      setBackgroundColor(Color.TRANSPARENT)
+      typeface = Typeface.MONOSPACE
+      gravity = Gravity.TOP or Gravity.START
+      includeFontPadding = false
+      setPadding(0, dp(8), dp(12), dp(16))
+      setTextIsSelectable(true)
+      keyListener = null
+      setHorizontallyScrolling(false)
+      isVerticalScrollBarEnabled = true
+      onScrolled = {
+        if (!changingDocument) {
+          invalidate()
+          removeCallbacks(reportViewport)
+          postDelayed(reportViewport, 120)
+        }
+      }
+      onSelection = ::applyHighlights
+      addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        override fun afterTextChanged(s: Editable?) {
+          if (changingDocument || s == null) return
+          updateLineStarts(s)
+          this@T3SourceEditorView.invalidate()
+          onTextChange(mapOf("text" to s.toString(), "caret" to selectionStart.coerceAtLeast(0)))
+        }
+      })
+    }
+    addView(input)
+  }
+
+  private data class Anchor(val line: Int, val offset: Double, val reveal: Boolean = false)
+
+  fun setLabel(label: String) { input.contentDescription = label }
+
+  fun setForeground(color: Int) { input.setTextColor(color) }
+
+  fun setFontSize(size: Double) {
+    keepPosition {
+      input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size.toFloat())
+      numberPaint.textSize = (size * density * 0.86).toFloat()
+    }
+  }
+
+  fun setWordWrap(value: Boolean) {
+    if (wordWrap == value) return
+    keepPosition {
+      wordWrap = value
+      input.setHorizontallyScrolling(!value)
+    }
+  }
+
+  fun setEditing(editing: Boolean) {
+    if (!editing && input.hasFocus()) {
+      context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+    }
+  }
+
+  fun setWritable(value: Boolean) {
+    if (writable == value) return
+    writable = value
+    val x = input.scrollX
+    val y = input.scrollY
+    val start = input.selectionStart
+    val end = input.selectionEnd
+    input.keyListener = if (value) editingKeys else null
+    input.setRawInputType(if (value) inputType else InputType.TYPE_NULL)
+    input.isFocusableInTouchMode = true
+    input.isClickable = true
+    input.isLongClickable = true
+    input.setShowSoftInputOnFocus(value)
+    input.setHorizontallyScrolling(!wordWrap)
+    if (start >= 0 && end >= 0) input.setSelection(start, end)
+    input.scrollTo(x, y)
+    if (input.hasFocus()) {
+      context.getSystemService(InputMethodManager::class.java)?.restartInput(input)
+    }
+  }
+
+  fun setDocument(document: SourceEditorDocument) {
+    if (source == document.text && documentRevision == document.revision) return
+    documentRevision = document.revision
+    val first = source == null
+    source = document.text
+    if (!first && document.text.contentEquals(input.text)) return
+    val previous = anchor()
+    val start = input.selectionStart
+    val end = input.selectionEnd
+    changingDocument = true
+    installedSpans.clear()
+    input.setText(document.text)
+    updateLineStarts(document.text)
+    if (!first && start >= 0 && end >= 0) {
+      input.setSelection(start.coerceAtMost(document.text.length), end.coerceAtMost(document.text.length))
+    }
+    changingDocument = false
+    opening = previous ?: Anchor(document.line, document.offset, document.reveal)
+    if (first && document.reveal) highlightedLine = document.line
+    applyHighlights()
+    requestLayout()
+  }
+
+  fun setHighlights(highlights: SourceEditorHighlights) {
+    pendingHighlights = highlights
+    applyHighlights()
+  }
+
+  private fun applyHighlights() {
+    val highlighted = pendingHighlights ?: return
+    val text = input.text ?: return
+    if (!highlighted.text.contentEquals(text) || BaseInputConnection.getComposingSpanStart(text) >= 0) return
+    pendingHighlights = null
+    input.beginBatchEdit()
+    try {
+      installedSpans.forEach(text::removeSpan)
+      installedSpans.clear()
+      for (index in 0 until highlighted.ranges.size - 2 step 3) {
+        val start = highlighted.ranges[index]
+        val end = highlighted.ranges[index + 1]
+        if (start < 0 || end <= start || end > text.length) continue
+        val span = ForegroundColorSpan(highlighted.ranges[index + 2] or Color.BLACK)
+        installedSpans.add(span)
+        text.setSpan(span, start, end, Editable.SPAN_EXCLUSIVE_EXCLUSIVE)
+      }
+    } finally {
+      input.endBatchEdit()
+    }
+  }
+
+  private fun updateLineStarts(text: CharSequence) {
+    lineStarts = buildList {
+      add(0)
+      for (index in text.indices) if (text[index] == '\n') add(index + 1)
+    }
+  }
+
+  private fun rowAt(offset: Int): Int {
+    val result = lineStarts.binarySearch(offset)
+    return if (result >= 0) result else -result - 2
+  }
+
+  private fun anchor(): Anchor? {
+    val layout = input.layout ?: return null
+    if (opening != null || source == null || input.height == 0) return null
+    val y = input.scrollY - input.totalPaddingTop
+    val line = rowAt(layout.getLineStart(layout.getLineForVertical(y)))
+    val top = layout.getLineTop(layout.getLineForOffset(lineStarts[line]))
+    return Anchor(line + 1, (y - top).toDouble() / density)
+  }
+
+  fun captureViewport(): Map<String, Any>? = anchor()?.let {
+    mapOf("line" to it.line, "offset" to it.offset, "renderer" to "source")
+  }
+
+  fun snapshot(): Map<String, Any> {
+    val text = input.text
+    return mapOf("text" to text.toString(), "caret" to Selection.getSelectionStart(text).coerceAtLeast(0))
+  }
+
+  private fun keepPosition(update: () -> Unit) {
+    val previous = anchor()
+    update()
+    if (opening == null) opening = previous
+    requestLayout()
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val width = MeasureSpec.getSize(widthMeasureSpec)
+    val height = MeasureSpec.getSize(heightMeasureSpec)
+    input.measure(
+      MeasureSpec.makeMeasureSpec((width - gutterWidth).coerceAtLeast(0), MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+    )
+    setMeasuredDimension(width, height)
+  }
+
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+    input.layout(gutterWidth, 0, width.coerceAtLeast(gutterWidth), height)
+    val layout = input.layout ?: return
+    val position = opening ?: return
+    opening = null
+    val row = (position.line - 1).coerceIn(lineStarts.indices)
+    val y = layout.getLineTop(layout.getLineForOffset(lineStarts[row])) + input.totalPaddingTop
+    val targetY = if (position.reveal) y - (input.height * 0.3).roundToInt() else y + dp(position.offset)
+    val maxY = (layout.height + input.totalPaddingTop + input.totalPaddingBottom - input.height).coerceAtLeast(0)
+    val x = if (wordWrap) 0 else input.scrollX
+    input.scrollTo(x, targetY.coerceIn(0, maxY))
+    invalidate()
+  }
+
+  override fun dispatchDraw(canvas: Canvas) {
+    super.dispatchDraw(canvas)
+    val layout = input.layout ?: return
+    val y = input.scrollY - input.totalPaddingTop
+    val start = layout.getLineForVertical(y)
+    val end = layout.getLineForVertical(y + input.height)
+    var row = rowAt(layout.getLineStart(start))
+    for (line in start..end) {
+      val offset = layout.getLineStart(line)
+      while (row + 1 < lineStarts.size && lineStarts[row + 1] <= offset) row++
+      if (lineStarts[row] != offset) continue
+      numberPaint.color = if (highlightedLine == row + 1) lineHighlight else gutterColor
+      canvas.drawText(
+        (row + 1).toString(),
+        (gutterWidth - dp(10)).toFloat(),
+        (layout.getLineBaseline(line) - y).toFloat(),
+        numberPaint,
+      )
+    }
+  }
+
+  override fun onDetachedFromWindow() {
+    removeCallbacks(reportViewport)
+    super.onDetachedFromWindow()
+  }
+
+  private fun dp(value: Number) = (value.toDouble() * density).roundToInt()
+
+  private class SourceInput(context: Context) : EditText(context) {
+    var onScrolled: (() -> Unit)? = null
+    var onSelection: (() -> Unit)? = null
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+      super.onScrollChanged(l, t, oldl, oldt)
+      onScrolled?.invoke()
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+      super.onInitializeAccessibilityNodeInfo(info)
+      if (keyListener == null) {
+        info.className = "android.widget.TextView"
+        info.isEditable = false
+        info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)
+      }
+    }
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+      super.onSelectionChanged(selStart, selEnd)
+      onSelection?.invoke()
+    }
+  }
+}
