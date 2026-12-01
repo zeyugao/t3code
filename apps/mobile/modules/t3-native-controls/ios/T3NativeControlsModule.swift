@@ -57,6 +57,26 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    Function("supportsSourceEditor") { true }
+    Function("supportsSourceEditorBottomInset") { true }
+
+    View(T3SourceEditorView.self) {
+      ViewName("SourceEditor")
+      Events("onTextChange", "onViewportChange")
+      Prop("document") { (view: T3SourceEditorView, value: SourceEditorDocument) in view.setDocument(value) }
+      Prop("highlights") { (view: T3SourceEditorView, value: SourceEditorHighlights) in view.setHighlights(value) }
+      Prop("editing") { (view: T3SourceEditorView, value: Bool) in view.setEditing(value) }
+      Prop("writable") { (view: T3SourceEditorView, value: Bool) in view.setWritable(value) }
+      Prop("wordWrap") { (view: T3SourceEditorView, value: Bool) in view.setWordWrap(value) }
+      Prop("label") { (view: T3SourceEditorView, value: String) in view.setLabel(value) }
+      Prop("foreground") { (view: T3SourceEditorView, value: UIColor) in view.setForeground(value) }
+      Prop("gutterColor") { (view: T3SourceEditorView, value: UIColor) in view.setGutterColor(value) }
+      Prop("lineHighlight") { (view: T3SourceEditorView, value: UIColor) in view.setLineHighlight(value) }
+      Prop("fontSize") { (view: T3SourceEditorView, value: Double) in view.setFontSize(CGFloat(value)) }
+      AsyncFunction("snapshot") { (view: T3SourceEditorView) in view.snapshot() }
+      AsyncFunction("captureViewport") { (view: T3SourceEditorView) in view.captureViewport() }
+    }
+
     View(T3FileEditorView.self) {
       ViewName("FileEditor")
       Events("onTextChange", "onCaretChange")
