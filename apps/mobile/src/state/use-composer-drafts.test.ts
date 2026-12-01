@@ -177,7 +177,10 @@ vi.mock("../features/sharing/incoming-share-storage", () => ({
 }));
 
 import type { DraftComposerAttachment } from "../lib/composerImages";
-import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import { appAtomRegistry } from "./atom-registry";
 import { moveQuestionAttachmentsToThread } from "./question-attachment-preparation";
 import { threadOutboxManager } from "./thread-outbox";
@@ -213,6 +216,7 @@ import {
   replaceComposerDraftAttachments,
   resetComposerDraftsLoadState,
   restoreCloudComposerDrafts,
+  reserveNewTaskDraftTerminalThread,
   retargetNewTaskDraft,
   setComposerDraftText,
   cutComposerDraftImageIds,
@@ -1429,6 +1433,27 @@ describe("mobile composer drafts", () => {
     expect(getComposerDraftSnapshot(second).text).toBe("second idea");
   });
 
+  it("persists a terminal's thread ID on an otherwise empty draft", async () => {
+    const project = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-1"),
+    };
+    const draftKey = createNewTaskDraft(project);
+    const terminalThreadId = ThreadId.make("draft-terminal-thread");
+    expect(reserveNewTaskDraftTerminalThread(draftKey, project, terminalThreadId)).toBe(true);
+    expect(
+      reserveNewTaskDraftTerminalThread(draftKey, project, ThreadId.make("second-thread")),
+    ).toBe(false);
+
+    await flushComposerDrafts();
+    const reloaded = decodePersistedComposerState(JSON.parse(composerDraftFileMocks.getDocument()));
+    expect(reloaded.drafts[draftKey]).toMatchObject({
+      text: "",
+      attachments: [],
+      project: { ...project, terminalThreadId },
+    });
+  });
+
   it("retargets a new-task draft to another project, keeping only a pull request workspace", () => {
     const from = {
       environmentId: EnvironmentId.make("environment-1"),
@@ -1476,6 +1501,27 @@ describe("mobile composer drafts", () => {
     });
     retargetNewTaskDraft(key, to);
     expect(getComposerDraftSnapshot(key).workspaceSelection).toBeUndefined();
+  });
+
+  it("moves the prompt while keeping an open draft terminal with its original project", () => {
+    const from = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-1"),
+    };
+    const to = { ...from, projectId: ProjectId.make("project-2") };
+    const key = createNewTaskDraft(from);
+    const terminalThreadId = ThreadId.make("draft-terminal-thread");
+    setComposerDraftText(key, "move this prompt");
+    reserveNewTaskDraftTerminalThread(key, from, terminalThreadId);
+
+    retargetNewTaskDraft(key, to);
+
+    expect(getComposerDraftSnapshot(key)).toMatchObject({ text: "move this prompt", project: to });
+    expect(getComposerDraftSnapshot(key).project?.terminalThreadId).toBeUndefined();
+    const drafts = appAtomRegistry.get(composerDraftsAtom);
+    expect(findNewTaskDraftKeys(drafts, from).map((key) => drafts[key])).toMatchObject([
+      { text: "", project: { ...from, terminalThreadId } },
+    ]);
   });
 
   it("keeps a new worktree's base when a new-task draft switches machine", () => {
