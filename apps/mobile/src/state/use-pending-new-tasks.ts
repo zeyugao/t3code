@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import {
+  AuthOrchestrationOperateScope,
+  AuthTerminalReadScope,
+  ThreadId,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react-native";
 import { useMemo } from "react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
@@ -22,6 +27,8 @@ import {
 } from "./use-thread-outbox";
 import { environmentSession, sessionHasScope } from "./session";
 import { workspaceConnections } from "./workspace";
+import { terminalEnvironment } from "./terminal";
+import { scopedThreadKey } from "../lib/scopedEntities";
 
 export type {
   PendingDraftTask,
@@ -48,12 +55,46 @@ const threadOutboxSendGateAtom = Atom.make((get): ThreadOutboxSendGate => {
   };
 }).pipe(Atom.withLabel("mobile:pending-new-tasks:send-gate"));
 
+const liveDraftTerminalKeysAtom = Atom.make((get) => {
+  const drafts = get(newTaskComposerDraftsAtom);
+  const reserved = new Set<string>();
+  const environments = new Set<EnvironmentId>();
+  for (const { project } of Object.values(drafts)) {
+    if (project?.terminalThreadId === undefined) continue;
+    reserved.add(scopedThreadKey(project.environmentId, project.terminalThreadId));
+    environments.add(project.environmentId);
+  }
+  const live = new Set<string>();
+  for (const environmentId of environments) {
+    if (
+      !sessionHasScope(
+        get(environmentSession.sessionStateAtom(environmentId)),
+        AuthTerminalReadScope,
+      )
+    )
+      continue;
+    const result = get(terminalEnvironment.metadata({ environmentId, input: null }));
+    for (const session of AsyncResult.getOrElse(result, () => [])) {
+      if (session.status !== "running" && session.status !== "starting") continue;
+      const key = scopedThreadKey(environmentId, ThreadId.make(session.threadId));
+      if (reserved.has(key)) live.add(key);
+    }
+  }
+  return live;
+}).pipe(
+  Atom.withEquality(
+    (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+      a.size === b.size && [...a].every((key) => b.has(key)),
+  ),
+);
+
 export function usePendingNewTasks(): ReadonlyArray<PendingNewTask> {
   const resolve = useMessages();
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const drafts = useAtomValue(newTaskComposerDraftsAtom);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const sendGate = useAtomValue(threadOutboxSendGateAtom);
+  const liveDraftTerminalKeys = useAtomValue(liveDraftTerminalKeysAtom);
   // A delivered creation can stay queued after its thread is live and hidden.
   const queuedMessages = flattenQueuedThreadMessages(queuedMessagesByThreadKey).filter(
     (message) => !hiddenKeys.has(threadKey(message)),
@@ -63,6 +104,7 @@ export function usePendingNewTasks(): ReadonlyArray<PendingNewTask> {
       queuedMessages,
       drafts,
       sendGate,
+      liveDraftTerminalKeys,
     },
     resolve,
   );
