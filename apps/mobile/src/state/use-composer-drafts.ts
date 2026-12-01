@@ -14,6 +14,7 @@ import {
   ProviderInteractionMode as ProviderInteractionModeSchema,
   ProviderOptionSelection as ProviderOptionSelectionSchema,
   RuntimeMode as RuntimeModeSchema,
+  ThreadId as ThreadIdSchema,
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
@@ -487,6 +488,7 @@ export interface ComposerDraftProject {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly createdAt: string;
+  readonly terminalThreadId?: ThreadId;
 }
 
 export interface ComposerDraftContent {
@@ -539,6 +541,7 @@ const ComposerDraftProjectSchema = Schema.Struct({
   environmentId: EnvironmentIdSchema,
   projectId: ProjectIdSchema,
   createdAt: Schema.String,
+  terminalThreadId: Schema.optional(ThreadIdSchema),
 });
 
 // Recovery can exceed send limits; keep payloads reloadable and let send guards request trimming.
@@ -812,8 +815,12 @@ export function decodePersistedComposerState(value: unknown): {
             now,
           ),
         )
-        // Retain contentless drafts with import receipts to prevent re-importing native shares after restart.
-        .filter(([, draft]) => !isEmptyDraft(draft) || (draft.importedShareIds?.length ?? 0) > 0)
+        .filter(
+          ([, draft]) =>
+            !isEmptyDraft(draft) ||
+            draft.project?.terminalThreadId !== undefined ||
+            (draft.importedShareIds?.length ?? 0) > 0,
+        )
         // Queued-edit sessions are memory-only; persisted drafts would outlive their run association and become unreachable.
         .filter(([key]) => !isQueuedEditDraftKey(key)),
     ),
@@ -883,7 +890,9 @@ async function writePersistedComposerState(
     const file = await getComposerDraftsFile();
     operation = "encode";
     const nonEmptyDrafts = Object.fromEntries(
-      Object.entries(drafts).filter(([, draft]) => !isEmptyDraft(draft)),
+      Object.entries(drafts).filter(
+        ([, draft]) => !isEmptyDraft(draft) || draft.project?.terminalThreadId !== undefined,
+      ),
     );
     const document = {
       schemaVersion: COMPOSER_DRAFTS_SCHEMA_VERSION,
@@ -2137,6 +2146,28 @@ export function createNewTaskDraft(project: {
   return draftKey;
 }
 
+export function reserveNewTaskDraftTerminalThread(
+  draftKey: string,
+  scope: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
+  threadId: ThreadId,
+): boolean {
+  const draft = appAtomRegistry.get(composerDraftsAtom)[draftKey];
+  const project = draft?.project;
+  if (
+    !draft ||
+    project?.environmentId !== scope.environmentId ||
+    project.projectId !== scope.projectId
+  ) {
+    return false;
+  }
+  if (project.terminalThreadId !== undefined) return project.terminalThreadId === threadId;
+  updateComposerDrafts((current) => ({
+    ...current,
+    [draftKey]: { ...draft, project: { ...project, terminalThreadId: threadId } },
+  }));
+  return true;
+}
+
 export function retargetNewTaskDraft(
   draftKey: string,
   project: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
@@ -2167,6 +2198,15 @@ export function retargetNewTaskDraft(
     );
     return {
       ...current,
+      ...(stamp?.terminalThreadId === undefined
+        ? {}
+        : {
+            [newTaskDraftKey(newDraftId())]: {
+              ...EMPTY_DRAFT,
+              project: stamp,
+              ...(workspaceSelection === undefined ? {} : { workspaceSelection }),
+            },
+          }),
       [draftKey]: {
         ...retained,
         ...(keptWorkspaceSelection ? { workspaceSelection: keptWorkspaceSelection } : {}),

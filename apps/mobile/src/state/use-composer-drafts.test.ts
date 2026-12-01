@@ -177,7 +177,10 @@ vi.mock("../features/sharing/incoming-share-storage", () => ({
 }));
 
 import type { DraftComposerAttachment } from "../lib/composerImages";
-import { collectComposerContextReferences, formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import { appAtomRegistry } from "./atom-registry";
 import { moveQuestionAttachmentsToThread } from "./question-attachment-preparation";
 import { threadOutboxManager } from "./thread-outbox";
@@ -212,7 +215,9 @@ import {
   replaceComposerDraftAttachments,
   resetComposerDraftsLoadState,
   restoreCloudComposerDrafts,
+  reserveNewTaskDraftTerminalThread,
   retargetNewTaskDraft,
+  retargetSavedNewTaskDraft,
   setComposerDraftText,
   cutComposerDraftImageIds,
   insertComposerDraftContext,
@@ -1420,6 +1425,27 @@ describe("mobile composer drafts", () => {
     expect(getComposerDraftSnapshot(second).text).toBe("second idea");
   });
 
+  it("persists a terminal's thread ID on an otherwise empty draft", async () => {
+    const project = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-1"),
+    };
+    const draftKey = createNewTaskDraft(project);
+    const terminalThreadId = ThreadId.make("draft-terminal-thread");
+    expect(reserveNewTaskDraftTerminalThread(draftKey, project, terminalThreadId)).toBe(true);
+    expect(
+      reserveNewTaskDraftTerminalThread(draftKey, project, ThreadId.make("second-thread")),
+    ).toBe(false);
+
+    await flushComposerDrafts();
+    const reloaded = decodePersistedComposerState(JSON.parse(composerDraftFileMocks.getDocument()));
+    expect(reloaded.drafts[draftKey]).toMatchObject({
+      text: "",
+      attachments: [],
+      project: { ...project, terminalThreadId },
+    });
+  });
+
   it("retargets a new-task draft to another project, keeping only a pull request workspace", () => {
     const from = {
       environmentId: EnvironmentId.make("environment-1"),
@@ -1467,6 +1493,85 @@ describe("mobile composer drafts", () => {
     });
     retargetNewTaskDraft(key, to);
     expect(getComposerDraftSnapshot(key).workspaceSelection).toBeUndefined();
+  });
+
+  it("moves the prompt while keeping an open draft terminal with its original project", () => {
+    const from = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-1"),
+    };
+    const to = { ...from, projectId: ProjectId.make("project-2") };
+    const key = createNewTaskDraft(from);
+    const terminalThreadId = ThreadId.make("draft-terminal-thread");
+    setComposerDraftText(key, "move this prompt");
+    reserveNewTaskDraftTerminalThread(key, from, terminalThreadId);
+
+    retargetNewTaskDraft(key, to);
+
+    expect(getComposerDraftSnapshot(key)).toMatchObject({ text: "move this prompt", project: to });
+    expect(getComposerDraftSnapshot(key).project?.terminalThreadId).toBeUndefined();
+    const drafts = appAtomRegistry.get(composerDraftsAtom);
+    expect(findNewTaskDraftKeys(drafts, from).map((key) => drafts[key])).toMatchObject([
+      { text: "", project: { ...from, terminalThreadId } },
+    ]);
+  });
+
+  it("retargets a saved new-task draft only after drafts load", async () => {
+    const from = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-1"),
+    };
+    const to = {
+      environmentId: EnvironmentId.make("environment-1"),
+      projectId: ProjectId.make("project-2"),
+    };
+    const key = createNewTaskDraft(from);
+    setComposerDraftText(key, "kept through a cold start");
+    await flushComposerDrafts();
+    appAtomRegistry.set(composerDraftsAtom, {});
+    resetComposerDraftsLoadState();
+
+    composerDraftFileMocks.blockRead();
+    const controller = new AbortController();
+    const cancelled = retargetSavedNewTaskDraft(key, to, controller.signal);
+    controller.abort();
+    composerDraftFileMocks.releaseRead();
+    await expect(cancelled).resolves.toBe(false);
+    expect(getComposerDraftSnapshot(key).project).toMatchObject(from);
+
+    await expect(retargetSavedNewTaskDraft(key, to)).resolves.toBe(true);
+    expect(getComposerDraftSnapshot(key)).toMatchObject({
+      text: "kept through a cold start",
+      project: to,
+    });
+    await expect(retargetSavedNewTaskDraft(`${key}-gone`, to)).resolves.toBe(false);
+    expect(appAtomRegistry.get(composerDraftsAtom)[`${key}-gone`]).toBeUndefined();
+  });
+
+  it("merges persisted option memory without replacing newer choices", async () => {
+    composerDraftFileMocks.setDocument({
+      schemaVersion: 1,
+      drafts: {},
+      modelOptionMemory: {
+        pi: {
+          "xai/grok-4.6": [{ id: "thinking", value: "high" }],
+          "openai/gpt-5.4": [{ id: "thinking", value: "medium" }],
+        },
+      },
+    });
+    appAtomRegistry.set(modelOptionMemoryAtom, {
+      pi: { "xai/grok-4.6": [{ id: "thinking", value: "xhigh" }] },
+    });
+
+    ensureComposerDraftsLoaded();
+    await waitForComposerDraftsLoaded();
+
+    expect(appAtomRegistry.get(modelOptionMemoryAtom)).toEqual({
+      pi: {
+        "xai/grok-4.6": [{ id: "thinking", value: "xhigh" }],
+        "openai/gpt-5.4": [{ id: "thinking", value: "medium" }],
+      },
+    });
   });
 
   it("flush waits for pending hydration instead of clobbering disk", async () => {

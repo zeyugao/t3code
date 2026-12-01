@@ -89,6 +89,37 @@ function queuedCreation(environmentId: string): QueuedThreadMessage {
 }
 
 describe("buildPendingNewTasks", () => {
+  it("keeps a draft with a terminal discoverable before the first message", () => {
+    const untouched = { ...draft(), text: "" };
+    const withTerminal = {
+      ...untouched,
+      project: { ...untouched.project!, terminalThreadId: ThreadId.make("temporary-thread") },
+    };
+
+    const tasks = buildPendingNewTasks({
+      queuedMessages: [],
+      drafts: {
+        "new-task:untouched": untouched,
+        "new-task:terminal": withTerminal,
+        "new-task:exited": {
+          ...untouched,
+          project: { ...untouched.project!, terminalThreadId: ThreadId.make("exited-thread") },
+        },
+      },
+      liveDraftTerminalKeys: new Set(["env-1:temporary-thread"]),
+      sendGate: {
+        connectedEnvironmentIds: new Set(),
+        operableEnvironmentIds: new Set(),
+        shellStatuses: new Map(),
+        retryingMessageIds: {},
+      },
+    });
+
+    expect(tasks).toMatchObject([
+      { kind: "draft", draftKey: "new-task:terminal", draft: withTerminal, hasLiveTerminal: true },
+    ]);
+  });
+
   it("lists only creations the outbox is not sending yet", () => {
     const sending = EnvironmentId.make("sending");
     const syncing = EnvironmentId.make("syncing");

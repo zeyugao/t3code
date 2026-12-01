@@ -1,3 +1,4 @@
+import { clearThreadComposerError } from "./thread-composer-error";
 import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
@@ -116,6 +117,7 @@ vi.mock("./threads", async () => {
   }).pipe(Atom.keepAlive);
   return {
     threadEnvironment: {},
+    environmentThreadShells: { threadShellsAtom: Atom.make([]) },
     environmentThreadDetails: { stateAtom: () => harness.threadState },
   };
 });
@@ -424,6 +426,112 @@ describe("thread outbox recovery rollback", () => {
           `${message.environmentId}:${message.threadId}`
         ],
       ).toEqual({ kind: "failed", message, reason: "rejected by server" });
+    }),
+  );
+
+  it.effect("keeps the draft terminal when a rejected creation is restored", () =>
+    Effect.gen(function* () {
+      for (const bootstrapDeleted of [false, true]) {
+        const message: QueuedThreadMessage = {
+          ...queuedMessage({ messageId: `restore-terminal-${bootstrapDeleted}`, text: "new task" }),
+          creation: {
+            projectId: ProjectId.make("project-1"),
+            hasDraftTerminal: true,
+            workspaceMode: "local",
+            branch: null,
+            worktreePath: null,
+          },
+        };
+        yield* Effect.promise(() => harness.manager.enqueue(message));
+        expect(yield* restoreRejectedQueuedMessage(message, "rejected", bootstrapDeleted)).toBe(
+          "restored",
+        );
+        const restored = composerDrafts.getComposerDraftSnapshot(
+          `new-task:restored-${message.messageId}`,
+        );
+        expect(restored.text).toBe(message.text);
+        expect(restored.project?.terminalThreadId).toBe(
+          bootstrapDeleted ? undefined : message.threadId,
+        );
+      }
+    }),
+  );
+
+  it.effect("keeps the draft unchanged when a standalone goal command is rejected", () =>
+    Effect.gen(function* () {
+      const message: QueuedThreadMessage = {
+        ...queuedMessage({ messageId: "goal-rejected", text: "/goal clear" }),
+        restoreToDraft: false,
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+        runtimeMode: "full-access",
+      };
+      const threadKey = `${message.environmentId}:${message.threadId}`;
+      appAtomRegistry.set(composerDrafts.composerDraftsAtom, {
+        [threadKey]: { text: "Keep my draft", attachments: [], runtimeMode: "approval-required" },
+      });
+      const draft = composerDrafts.getComposerDraftSnapshot(threadKey);
+      yield* Effect.promise(() => harness.manager.enqueue(message));
+      expect(yield* restoreRejectedQueuedMessage(message, "rejected")).toBe("restored");
+      expect(composerDrafts.getComposerDraftSnapshot(threadKey)).toEqual(draft);
+      expect(remainingMessages()).toEqual([]);
+      expect(appAtomRegistry.get(threadComposerErrorsAtom)[threadKey]).toEqual({
+        message: "rejected",
+        messageId: message.messageId,
+      });
+    }),
+  );
+
+  it.effect("does not record a creation outcome for a rejected follow-up message", () =>
+    Effect.gen(function* () {
+      const message = queuedMessage({ messageId: "message-followup-restore", text: "follow up" });
+      yield* Effect.promise(() => harness.manager.enqueue(message));
+
+      expect(yield* restoreRejectedQueuedMessage(message, "rejected")).toBe("restored");
+
+      expect(appAtomRegistry.get(pendingThreadCreationOutcomesAtom)).toEqual({});
+      expect(
+        appAtomRegistry.get(threadComposerErrorsAtom)[
+          `${message.environmentId}:${message.threadId}`
+        ],
+      ).toEqual({ message: "rejected", messageId: message.messageId });
+    }),
+  );
+
+  it.effect("leaves no error when the restored text is resent before recovery finishes", () =>
+    Effect.gen(function* () {
+      const message = queuedMessage({ messageId: "message-resent", text: "resend me" });
+      const threadKey = `${message.environmentId}:${message.threadId}`;
+      yield* Effect.promise(() => harness.manager.enqueue(message));
+      const unsubscribe = appAtomRegistry.subscribe(composerDrafts.composerDraftsAtom, (drafts) => {
+        if (drafts[threadKey]?.text === "resend me") {
+          unsubscribe();
+          clearThreadComposerError(threadKey);
+          void composerDrafts.clearComposerDraftContent(threadKey);
+        }
+      });
+
+      expect(yield* restoreRejectedQueuedMessage(message, "rejected")).toBe("restored");
+
+      expect(appAtomRegistry.get(threadComposerErrorsAtom)).toEqual({});
+    }),
+  );
+
+  it.effect("withdraws the error when an edit makes the recovery back out", () =>
+    Effect.gen(function* () {
+      const message = queuedMessage({ messageId: "message-edited-mid-recovery", text: "edit me" });
+      const threadKey = `${message.environmentId}:${message.threadId}`;
+      yield* Effect.promise(() => harness.manager.enqueue(message));
+      const unsubscribe = appAtomRegistry.subscribe(composerDrafts.composerDraftsAtom, (drafts) => {
+        if (drafts[threadKey]?.text === "edit me") {
+          unsubscribe();
+          appAtomRegistry.set(editingQueuedMessageIdsAtom, { [message.messageId]: true });
+        }
+      });
+
+      expect(yield* restoreRejectedQueuedMessage(message, "rejected")).toBe("deferred");
+
+      expect(appAtomRegistry.get(threadComposerErrorsAtom)).toEqual({});
+      expect(remainingMessages()).toEqual([message]);
     }),
   );
 

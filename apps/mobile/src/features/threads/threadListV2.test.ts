@@ -1,3 +1,6 @@
+import { RuntimeRequestId } from "@t3tools/contracts";
+import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { threadListV2RowAccessibilityLabel, resolveThreadListV2SwipeActions } from "./threadListV2";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import {
   areAllVisibleThreadsSelected,
@@ -747,6 +750,7 @@ describe("buildThreadListV2ListItems", () => {
           title: "unsent",
           createdAt: NOW,
           draftKey: "new-task:unsent",
+          hasLiveTerminal: false,
           draft: {
             text: "unsent",
             attachments: [],
