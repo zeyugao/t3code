@@ -4,6 +4,7 @@ import { defineConfig, normalizePath } from "vite-plus";
 import "vite-plus/test/config";
 
 const reactTests = [
+  "**/thread-file-navigator-pane.test.tsx",
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "src/features/settings/ReadAloudSection.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
@@ -19,6 +20,7 @@ const reactTests = [
   "src/features/files/useFileTreeEntries.test.tsx",
   "src/features/files/source-file-document.test.ts",
   "src/features/files/SourceFileSurface.test.tsx",
+  "src/features/files/FileEditor.test.tsx",
   "src/features/projects/AddProjectScreen.test.ts",
   "src/lib/useMediaVideoPlayback.test.tsx",
   "src/features/pull-requests/usePullRequestEnvironmentFallback.test.tsx",
