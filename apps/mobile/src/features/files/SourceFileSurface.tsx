@@ -294,7 +294,9 @@ function NativeSourceFileSurface(
         contentInsetBottom={props.embedded ? 0 : safeArea.bottom + (hasSelection ? 128 : 8)}
         initialRowIndex={targetIndex ?? -1}
         initialRowAnchor={
-          anchor && { rowIndex: anchor.index, offset: Math.max(0, -anchor.viewOffset) }
+          targetIndex !== null
+            ? { rowIndex: targetIndex, offset: 0 }
+            : anchor && { rowIndex: anchor.index, offset: Math.max(0, -anchor.viewOffset) }
         }
         viewportCaptureId={captureViewport ? captureId : undefined}
         onViewportAnchor={
