@@ -75,20 +75,28 @@ it("moves a LegendList anchor below the inset using measured row sizes and gaps"
   ).toEqual({ index: 0, viewOffset: 2 });
 });
 
-it("does not replay a consumed reveal, but allows another request at the same line", () => {
-  const initial = { path: "foo.ts", line: null, forceSource: false, request: 0 };
-  const reveal = advanceFileOpening(initial, "foo.ts", 42);
-  const consumed = advanceFileOpening(reveal, "foo.ts", null);
-  expect(reveal.request).toBe(1);
-  expect(consumed).toMatchObject({ line: null, request: 1 });
-  expect(advanceFileOpening(consumed, "foo.ts", null)).toBe(consumed);
-  expect(advanceFileOpening(consumed, "foo.ts", 42).request).toBe(2);
-  const firstTap = advanceFileOpening(initial, "foo.ts", 42, "tap-1");
-  const secondTap = advanceFileOpening(firstTap, "foo.ts", 42, "tap-2");
-  expect(secondTap).toMatchObject({ line: 42, request: 2 });
-  expect(advanceFileOpening(secondTap, "foo.ts", 42, "tap-2")).toBe(secondTap);
-  expect(advanceFileOpening(consumed, "bar.md", null)).toMatchObject({
+it("preserves the reveal for a renderer that mounts after the route clears its line", () => {
+  const initial = {
+    path: "notes.md",
     line: null,
+    revealLine: null,
+    visit: 0,
+    forceSource: false,
+    request: 0,
+  };
+  const reveal = advanceFileOpening(initial, "notes.md", 42, undefined, 0);
+  const consumed = advanceFileOpening(reveal, "notes.md", null, undefined, 0);
+  expect(reveal.request).toBe(1);
+  expect(consumed).toMatchObject({ line: null, revealLine: 42, forceSource: true, request: 1 });
+  expect(advanceFileOpening(consumed, "notes.md", null, undefined, 0)).toBe(consumed);
+  expect(advanceFileOpening(consumed, "notes.md", 42, undefined, 0).request).toBe(2);
+  const firstTap = advanceFileOpening(initial, "notes.md", 42, "tap-1", 0);
+  const secondTap = advanceFileOpening(firstTap, "notes.md", 42, "tap-2", 0);
+  expect(secondTap).toMatchObject({ line: 42, request: 2 });
+  expect(advanceFileOpening(secondTap, "notes.md", 42, "tap-2", 0)).toBe(secondTap);
+  expect(advanceFileOpening(consumed, "notes.md", null, undefined, 1).revealLine).toBeNull();
+  expect(advanceFileOpening(consumed, "bar.md", null, undefined, 0)).toMatchObject({
+    revealLine: null,
     forceSource: false,
   });
 });
