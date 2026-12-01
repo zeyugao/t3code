@@ -16,6 +16,7 @@ vi.mock("@react-navigation/native", async () => {
   };
 });
 
+import type { ThreadTerminalRouteParams } from "./terminalRoute";
 import { useTerminalExitNavigation } from "./useTerminalExitNavigation";
 
 const requireNavigation = NodeModule.createRequire(
@@ -31,7 +32,10 @@ const { StackRouter, StackActions, CommonActions } = requireNavigation(
 
 type Action = Parameters<ReturnType<typeof StackRouter>["getStateForAction"]>[1];
 
-function setup(fallbackTerminalId: string | null) {
+function setup(
+  fallbackTerminalId: string | null,
+  draftWorkspace?: ThreadTerminalRouteParams["draftWorkspace"],
+) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const router = StackRouter({});
   const options = {
@@ -45,9 +49,14 @@ function setup(fallbackTerminalId: string | null) {
     if (!next) throw new Error(`Rejected ${action.type}`);
     state = router.getRehydratedState(next, options);
   };
-  const thread = { environmentId: "environment", threadId: "thread" };
-  apply(StackActions.replace("Thread", thread));
-  apply(StackActions.push("ThreadTerminal", { ...thread, terminalId: "second" }));
+  const params = { ...thread, terminalId: "second", ...(draftWorkspace && { draftWorkspace }) };
+  apply(
+    StackActions.replace(
+      "Thread",
+      draftWorkspace ? { draft: { projectId: draftWorkspace.projectId } } : thread,
+    ),
+  );
+  apply(StackActions.push("ThreadTerminal", params));
   const terminalKey = state.routes.at(-1)!.key;
   const focusListeners = new Set<() => void>();
   // A screen's navigation object stamps its route as the source but leaves the
@@ -66,7 +75,7 @@ function setup(fallbackTerminalId: string | null) {
   let exitNavigation!: ReturnType<typeof useTerminalExitNavigation>;
   function Probe() {
     const value = useTerminalExitNavigation({
-      ...thread,
+      params,
       readFallbackTerminalId: () => fallbackTerminalId,
     });
     useLayoutEffect(() => {
@@ -129,5 +138,21 @@ it("stays on a terminal that restarted before the user returned", () => {
   expect(screen.routes()).toEqual([
     ["Thread", thread],
     ["ThreadTerminal", { ...thread, terminalId: "second" }],
+  ]);
+});
+
+it("keeps the draft workspace when a shell exit switches to another terminal", () => {
+  const draftWorkspace = {
+    projectId: "project",
+    worktreePath: "/workspace/branch",
+    composerDraftKey: "new-task:draft",
+  };
+  using screen = setup("first", draftWorkspace);
+
+  screen.exitNavigation.exited();
+
+  expect(screen.routes()).toEqual([
+    ["Thread", { draft: { projectId: "project" } }],
+    ["ThreadTerminal", { ...thread, terminalId: "first", draftWorkspace }],
   ]);
 });

@@ -4127,6 +4127,8 @@
   "4f14e3fc3a216f44": "Isso encerra o processo em execução e apaga o histórico dele.",
   "56e9fabcabc90c46": "Confirmar",
   "54e14d90a8e706d1": "Não foi possível fechar o terminal",
+  "c87f9f9bbe1fd038": "O terminal pode ainda estar em execução.",
+  "2ea9cc0d3f6878d5": "Descartar mesmo assim",
   "24e27086ea1205fb": "Verifique a conexão e tente novamente.",
   "78f08c579ccff394": "Terminal indisponível",
   "84d7607530b6de1a": "Esta thread ainda não tem uma raiz de workspace, então não há onde abrir um shell.",

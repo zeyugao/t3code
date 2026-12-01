@@ -6,10 +6,16 @@ import {
   type TerminalWriteInput,
   DEFAULT_TERMINAL_ID,
   EnvironmentId,
+  ProjectId,
   ThreadId,
   sessionGrantsScope,
 } from "@t3tools/contracts";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { type KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
+import { projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppBar } from "../../components/ui/AppBar";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -49,8 +55,9 @@ import { environmentSession, readEnvironmentScope } from "../../state/session";
 import { useEnvironmentQuery } from "../../state/query";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
-import { useServerConfigs } from "../../state/entities";
+import { useProject, useServerConfigs } from "../../state/entities";
 import { useConnectionsReady } from "../../state/workspace";
 import {
   MAX_TERMINAL_FONT_SIZE,
@@ -64,12 +71,14 @@ import {
   useKnownTerminalSessions,
 } from "../../state/use-terminal-session";
 import { useThreadSelection } from "../../state/use-thread-selection";
-import { useSelectedThreadProjection } from "../../state/use-thread-detail";
+import { useThreadWorktreePath } from "../../state/use-thread-detail";
+import { useSavedRemoteConnection } from "../../state/use-remote-environment-registry";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { TerminalSurface, type TerminalSurfaceHandle } from "./NativeTerminalSurface";
 import { getMobileTerminalTheme } from "./terminalTheme";
 import { useTerminalExitNavigation } from "./useTerminalExitNavigation";
+import { terminalBackAction, type ThreadTerminalRouteParams } from "./terminalRoute";
 import {
   useInitialTerminalLaunchLocation,
   takePendingTerminalLaunch,
@@ -285,13 +294,11 @@ function pickRunningTerminalSessionForBootstrap(
   );
 }
 
-type ThreadTerminalRouteScreenProps = StaticScreenProps<{
-  readonly environmentId: string;
-  readonly threadId: string;
-  readonly terminalId?: string;
-}>;
-
-type ThreadSelection = ReturnType<typeof useThreadSelection>;
+type TerminalWorkspace = {
+  readonly thread: Pick<EnvironmentThreadShell, "environmentId" | "id" | "worktreePath"> | null;
+  readonly project: EnvironmentProject | null;
+  readonly detailWorktreePath: string | null;
+};
 
 function useTerminalAccess(environmentId: EnvironmentId | null) {
   const session = useEnvironmentQuery(
@@ -312,11 +319,66 @@ function useTerminalAccess(environmentId: EnvironmentId | null) {
   };
 }
 
-export function ThreadTerminalRouteScreen(props: ThreadTerminalRouteScreenProps) {
+export function ThreadTerminalRouteScreen({ route }: StaticScreenProps<ThreadTerminalRouteParams>) {
+  const params = route.params;
+  const environmentId = firstRouteParam(params.environmentId);
+  const threadId = firstRouteParam(params.threadId);
+  if (params.draftWorkspace?.projectId && environmentId && threadId) {
+    return (
+      <DraftTerminalRoute
+        params={params}
+        environmentId={EnvironmentId.make(environmentId)}
+        threadId={ThreadId.make(threadId)}
+        draftWorkspace={params.draftWorkspace}
+      />
+    );
+  }
+  return <SavedThreadTerminalRoute params={params} />;
+}
+
+function DraftTerminalRoute(props: {
+  readonly params: ThreadTerminalRouteParams;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly draftWorkspace: NonNullable<ThreadTerminalRouteParams["draftWorkspace"]>;
+}) {
+  const { params, environmentId, threadId, draftWorkspace } = props;
+  const project = useProject({
+    environmentId,
+    projectId: ProjectId.make(draftWorkspace.projectId),
+  });
+  return (
+    <TerminalRoute
+      params={params}
+      project={project}
+      thread={
+        project ? { environmentId, id: threadId, worktreePath: draftWorkspace.worktreePath } : null
+      }
+      detailWorktreePath={null}
+    />
+  );
+}
+
+function SavedThreadTerminalRoute({ params }: { readonly params: ThreadTerminalRouteParams }) {
+  const { selectedThread, selectedThreadDetailRef, selectedThreadProject } = useThreadSelection();
+  const detailWorktreePath = useThreadWorktreePath(selectedThreadDetailRef);
+  return (
+    <TerminalRoute
+      params={params}
+      thread={selectedThread}
+      project={selectedThreadProject}
+      detailWorktreePath={detailWorktreePath}
+    />
+  );
+}
+
+function TerminalRoute({
+  params,
+  thread: selectedThread,
+  project,
+  detailWorktreePath,
+}: TerminalWorkspace & { readonly params: ThreadTerminalRouteParams }) {
   const connectionsReady = useConnectionsReady();
-  const params = props.route.params;
-  const selection = useThreadSelection();
-  const { selectedThread } = selection;
   const routeEnvironmentIdRaw = firstRouteParam(params.environmentId);
   const routeEnvironmentId = routeEnvironmentIdRaw
     ? EnvironmentId.make(routeEnvironmentIdRaw)
@@ -367,7 +429,8 @@ export function ThreadTerminalRouteScreen(props: ThreadTerminalRouteScreenProps)
       key={`${selectedThread.environmentId}:${selectedThread.id}:${terminalId}`}
       params={params}
       routeEnvironmentId={routeEnvironmentId}
-      selection={selection}
+      project={project}
+      detailWorktreePath={detailWorktreePath}
       thread={selectedThread}
       terminalId={terminalId}
       hasExplicitTerminalId={explicitTerminalId !== null}
@@ -397,10 +460,11 @@ function readLiveTerminalSessions(
 }
 
 function ThreadTerminal(props: {
-  readonly params: ThreadTerminalRouteScreenProps["route"]["params"];
+  readonly params: ThreadTerminalRouteParams;
   readonly routeEnvironmentId: EnvironmentId | null;
-  readonly selection: ThreadSelection;
-  readonly thread: NonNullable<ThreadSelection["selectedThread"]>;
+  readonly project: TerminalWorkspace["project"];
+  readonly detailWorktreePath: TerminalWorkspace["detailWorktreePath"];
+  readonly thread: NonNullable<TerminalWorkspace["thread"]>;
   readonly terminalId: string;
   readonly hasExplicitTerminalId: boolean;
   readonly access: ReturnType<typeof useTerminalAccess>;
@@ -409,7 +473,10 @@ function ThreadTerminal(props: {
   const { params, routeEnvironmentId, thread: selectedThread, terminalId } = props;
   const gt = useGT();
   const messages = useMessages();
-  const { selectedThreadProject, selectedEnvironmentConnection } = props.selection;
+  const selectedThreadProject = props.project;
+  const workspaceRoot = selectedThreadProject?.workspaceRoot;
+  const isDraft = params.draftWorkspace !== undefined;
+  const selectedEnvironmentConnection = useSavedRemoteConnection(selectedThread.environmentId);
   const {
     session: terminalSession,
     isAuthenticated,
@@ -429,9 +496,6 @@ function ThreadTerminal(props: {
   const clearTerminal = useAtomCommand(terminalEnvironment.clear, "terminal clear");
   const closeTerminal = useAtomCommand(terminalEnvironment.close, "terminal close");
   const retryEnvironment = useRetryEnvironment();
-  const selectedThreadDetail = useSelectedThreadProjection();
-  const selectedThreadDetailWorktreePath =
-    selectedThreadDetail?.projection.thread.worktreePath ?? null;
   const routeThreadIdRaw = firstRouteParam(params.threadId);
   const routeThreadId = routeThreadIdRaw ? ThreadId.make(routeThreadIdRaw) : null;
   const environment = useEnvironmentPresentation(routeEnvironmentId);
@@ -476,8 +540,7 @@ function ThreadTerminal(props: {
   );
   const [pasteSession] = useState(createTerminalPasteSession);
   const exitNavigation = useTerminalExitNavigation({
-    environmentId: String(selectedThread.environmentId),
-    threadId: String(selectedThread.id),
+    params,
     readFallbackTerminalId: () =>
       previousLiveTerminalId({
         sessions: readLiveTerminalSessions(selectedThread.environmentId, selectedThread.id),
@@ -512,13 +575,13 @@ function ThreadTerminal(props: {
     canRead: canReadTerminal,
     canOperate: canOperateTerminal,
     hasLoadedSessions: knownSessions !== null,
-    location: selectedThreadProject?.workspaceRoot
+    location: workspaceRoot
       ? {
           terminalLocation: activeKnownSession?.state.summary ?? null,
           activeSessionLocation: activeKnownSession?.state.summary ?? null,
-          workspaceRoot: selectedThreadProject.workspaceRoot,
+          workspaceRoot,
           threadShellWorktreePath: selectedThread.worktreePath ?? null,
-          threadDetailWorktreePath: selectedThreadDetailWorktreePath,
+          threadDetailWorktreePath: props.detailWorktreePath,
         }
       : null,
   });
@@ -532,7 +595,14 @@ function ThreadTerminal(props: {
             worktreePath: launchLocation.worktreePath,
             cols: initialAttachGridSize.cols,
             rows: initialAttachGridSize.rows,
-            ...(pendingLaunch?.env ? { env: pendingLaunch.env } : {}),
+            env:
+              pendingLaunch?.env ??
+              (isDraft && workspaceRoot
+                ? projectScriptRuntimeEnv({
+                    project: { cwd: workspaceRoot },
+                    worktreePath: launchLocation.worktreePath,
+                  })
+                : undefined),
             ...(pendingLaunch ? { stopOnSettle: pendingLaunch.stopOnSettle ?? false } : {}),
             ...(pendingLaunch ? { restartIfNotRunning: true } : {}),
           }
@@ -540,11 +610,13 @@ function ThreadTerminal(props: {
     [
       hasResolvedFontPreference,
       initialAttachGridSize,
+      isDraft,
       isEnvironmentReady,
       launchLocation,
       pendingLaunch,
       selectedThread.id,
       terminalId,
+      workspaceRoot,
     ],
   );
   const observingTerminal = !canOperateTerminal && canReadTerminal && hasTerminalTarget;
@@ -730,8 +802,7 @@ function ThreadTerminal(props: {
 
     navigation.dispatch(
       StackActions.replace("ThreadTerminal", {
-        environmentId: String(selectedThread.environmentId),
-        threadId: String(selectedThread.id),
+        ...params,
         terminalId: nextTerminalId,
       }),
     );
@@ -742,12 +813,7 @@ function ThreadTerminal(props: {
       navigation.goBack();
       return;
     }
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        environmentId: params.environmentId,
-        threadId: params.threadId,
-      }),
-    );
+    navigation.dispatch(terminalBackAction(params));
   };
 
   const handleCloseTerminal = () => {
@@ -777,8 +843,7 @@ function ThreadTerminal(props: {
 
     navigation.dispatch(
       StackActions.replace("ThreadTerminal", {
-        environmentId: String(selectedThread.environmentId),
-        threadId: String(selectedThread.id),
+        ...params,
         terminalId: nextOpenTerminalId({
           listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
           activeRouteTerminalId: terminalId,
@@ -877,8 +942,10 @@ function ThreadTerminal(props: {
       {capturedOutput !== null ? (
         <TerminalContextSheet
           text={capturedOutput}
-          environmentId={selectedThread.environmentId}
-          threadId={selectedThread.id}
+          composerDraftKey={
+            params.draftWorkspace?.composerDraftKey ??
+            scopedThreadKey(selectedThread.environmentId, selectedThread.id)
+          }
           terminalId={terminalId}
           terminalLabel={resolveTerminalSessionLabel(terminalId, terminal.summary, messages)}
           onClose={() => setCapturedOutput(null)}

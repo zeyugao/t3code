@@ -170,9 +170,22 @@ export function NewTaskDraftScreen(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [creationMetadata] = useState(makeTurnCommandMetadata);
   const projects = useProjects();
   const flow = useNewTaskFlow();
+  const projectKey = flow.selectedProjectKey;
+  const draftKey = flow.draftKey;
+  const [draftLaunch, setDraftLaunch] = useState(() => ({
+    projectKey,
+    draftKey,
+    metadata: makeTurnCommandMetadata(),
+  }));
+  const sameDraft = draftLaunch.projectKey === projectKey && draftLaunch.draftKey === draftKey;
+  const newThreadMetadata = sameDraft ? draftLaunch.metadata : makeTurnCommandMetadata();
+  if (!sameDraft) setDraftLaunch({ projectKey, draftKey, metadata: newThreadMetadata });
+  const creationMetadata = {
+    ...newThreadMetadata,
+    threadId: flow.draftTerminalThreadId ?? newThreadMetadata.threadId,
+  };
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const goBack = useWorkspaceBackNavigation();
@@ -1089,7 +1102,12 @@ export function NewTaskDraftScreen(props: {
       <ThreadScreenBinding
         environmentId={selectedProject.environmentId}
         header={
-          <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
+          <DraftThreadHeader
+            thread={thread}
+            project={selectedProject}
+            cwd={flow.workspaceCwd}
+            composerDraftKey={flow.draftKey}
+          />
         }
         draftMode={{
           content: heroViewport,

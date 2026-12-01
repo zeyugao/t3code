@@ -1,10 +1,5 @@
 import * as Dialog from "../../components/ui/Dialog";
-import {
-  ComposerContextId,
-  COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { ComposerContextId, COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS } from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { msg, T, useGT } from "gt-react-native";
 import { useState } from "react";
@@ -20,8 +15,7 @@ import { insertComposerDraftContext } from "../../state/use-composer-drafts";
 
 export function TerminalContextSheet(props: {
   text: string;
-  environmentId: EnvironmentId;
-  threadId: ThreadId;
+  composerDraftKey: string;
   terminalId: string;
   terminalLabel: string;
   onClose: () => void;
@@ -50,7 +44,7 @@ export function TerminalContextSheet(props: {
       text: selectedText,
     };
     if (
-      !insertComposerDraftContext(`${props.environmentId}:${props.threadId}`, {
+      !insertComposerDraftContext(props.composerDraftKey, {
         text: formatComposerContextReference(record),
         context: { version: 1, records: [record] },
       })

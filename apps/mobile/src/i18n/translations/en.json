@@ -4134,6 +4134,8 @@
   "4f14e3fc3a216f44": "This stops the running process and clears its history.",
   "56e9fabcabc90c46": "Confirm",
   "54e14d90a8e706d1": "Couldn't close terminal",
+  "c87f9f9bbe1fd038": "The terminal may still be running.",
+  "2ea9cc0d3f6878d5": "Discard anyway",
   "24e27086ea1205fb": "Check the connection and try again.",
   "78f08c579ccff394": "Terminal unavailable",
   "84d7607530b6de1a": "This thread does not have a workspace root yet, so there is nowhere to open a shell.",

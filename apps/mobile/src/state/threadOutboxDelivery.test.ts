@@ -110,6 +110,7 @@ vi.mock("./threads", async () => {
   }).pipe(Atom.keepAlive);
   return {
     threadEnvironment: {},
+    environmentThreadShells: { threadShellsAtom: Atom.make([]) },
     environmentThreadDetails: { stateAtom: () => harness.threadState },
   };
 });
@@ -936,6 +937,34 @@ describe("thread outbox recovery rollback", () => {
           `${message.environmentId}:${message.threadId}`
         ],
       ).toEqual({ kind: "failed", message, reason: "rejected by server" });
+    }),
+  );
+
+  it.effect("keeps the draft terminal when a rejected creation is restored", () =>
+    Effect.gen(function* () {
+      for (const bootstrapDeleted of [false, true]) {
+        const message: QueuedThreadMessage = {
+          ...queuedMessage({ messageId: `restore-terminal-${bootstrapDeleted}`, text: "new task" }),
+          creation: {
+            projectId: ProjectId.make("project-1"),
+            hasDraftTerminal: true,
+            workspaceMode: "local",
+            branch: null,
+            worktreePath: null,
+          },
+        };
+        yield* Effect.promise(() => harness.manager.enqueue(message));
+        expect(yield* restoreRejectedQueuedMessage(message, "rejected", bootstrapDeleted)).toBe(
+          "restored",
+        );
+        const restored = composerDrafts.getComposerDraftSnapshot(
+          `new-task:restored-${message.messageId}`,
+        );
+        expect(restored.text).toBe(message.text);
+        expect(restored.project?.terminalThreadId).toBe(
+          bootstrapDeleted ? undefined : message.threadId,
+        );
+      }
     }),
   );
 
