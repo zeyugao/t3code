@@ -92,7 +92,7 @@ When you switch threads on mobile, returning opens the conversation where you le
 
 On mobile, opening a file in a thread keeps it in a tab. Tap the folder in the chat or file header to choose an open file or browse and search project files. The current file appears first under **Open files**. Each tab keeps its reading position and view mode, even after you return to chat or restart the app.
 
-Use **Select text** in the file actions to copy across source lines without opening the keyboard. For supported workspace text files, tap **Edit file** and **Save** to write your changes to the connected machine. Switching files or returning to the chat keeps unsaved drafts on your device. If the file changed on the machine, review the latest version before deciding whether to replace it.
+Long-press source text to select and copy it. For larger text files, use **Select text** when available. For supported workspace text files, **Edit file** enables typing in the same source view, and **Save** writes your changes to the connected machine. Switching files or returning to the chat keeps unsaved drafts on your device. If the file changed on the machine, review the latest version before deciding whether to replace it.
 
 Tap the × next to an open file to close its tab and forget its reading position. Use **Close other files** in the file actions to keep only the file you're viewing. Drafts kept when closing a tab are available from **File drafts** in the file picker.
 
