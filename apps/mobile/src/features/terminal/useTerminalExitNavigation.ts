@@ -1,5 +1,6 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { terminalBackAction, type ThreadTerminalRouteParams } from "./terminalRoute";
 
 /**
  * Leaves a terminal screen whose shell exited: to another live terminal of the
@@ -8,8 +9,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
  * is focused again.
  */
 export function useTerminalExitNavigation(target: {
-  readonly environmentId: string;
-  readonly threadId: string;
+  readonly params: ThreadTerminalRouteParams;
   readonly readFallbackTerminalId: () => string | null;
 }) {
   const navigation = useNavigation();
@@ -20,8 +20,7 @@ export function useTerminalExitNavigation(target: {
     if (fallbackTerminalId !== null) {
       navigation.dispatch(
         StackActions.replace("ThreadTerminal", {
-          environmentId: target.environmentId,
-          threadId: target.threadId,
+          ...target.params,
           terminalId: fallbackTerminalId,
         }),
       );
@@ -31,12 +30,7 @@ export function useTerminalExitNavigation(target: {
       navigation.goBack();
       return;
     }
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        environmentId: target.environmentId,
-        threadId: target.threadId,
-      }),
-    );
+    navigation.dispatch(terminalBackAction(target.params));
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focus subscription for the screen's lifetime; an exit behind another screen navigates when the user returns

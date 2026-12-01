@@ -47,6 +47,7 @@ const THREAD_OUTBOX_SCHEMA_VERSION = 4;
 
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
+  hasDraftTerminal: Schema.optional(Schema.Boolean),
   projectTitle: Schema.optional(Schema.String),
   projectCwd: Schema.optional(Schema.String),
   workspaceMode: Schema.Literals(["local", "worktree"]),
@@ -83,6 +84,7 @@ const encodeStoredQueuedThreadMessage = Schema.encodeUnknownSync(QueuedThreadMes
 
 export interface QueuedThreadCreation {
   readonly projectId: ProjectIdType;
+  readonly hasDraftTerminal?: boolean;
   readonly projectTitle?: string;
   readonly projectCwd?: string;
   readonly workspaceMode: "local" | "worktree";

@@ -1,10 +1,17 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { AsyncResult } from "effect/reactivity";
+import * as Cause from "effect/Cause";
 import * as Dialog from "../../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
 import { useCallback } from "react";
 
 import { removeThreadOutboxMessage } from "../../state/thread-outbox-removal";
-import { clearComposerDraftContent } from "../../state/use-composer-drafts";
+import {
+  clearComposerDraftContent,
+  getComposerDraftSnapshot,
+} from "../../state/use-composer-drafts";
+import { terminalEnvironment } from "../../state/terminal";
+import { useAtomCommand } from "../../state/use-atom-command";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
@@ -24,6 +31,7 @@ export function usePendingTaskListActions(
   readonly confirmDeletePendingTask: (pendingTask: PendingNewTask) => void;
 } {
   const m = useMessages();
+  const closeTerminal = useAtomCommand(terminalEnvironment.close, { reportFailure: false });
   const openPendingTask = useCallback(
     (pendingTask: PendingNewTask) => {
       selectThreadRoute(
@@ -47,23 +55,62 @@ export function usePendingTaskListActions(
   const confirmDeletePendingTask = useCallback(
     (pendingTask: PendingNewTask) => {
       if (pendingTask.kind === "draft") {
+        const { draftKey, key, title, hasLiveTerminal } = pendingTask;
+        const { project } = pendingTask.draft;
+        const isCurrent = () => getComposerDraftSnapshot(draftKey).project === project;
+        const discardDraft = () => {
+          if (!isCurrent()) return false;
+          clearComposerDraftContent(draftKey, {
+            clearModelSelection: true,
+            clearWorkspaceSelection: true,
+          });
+          return true;
+        };
+        const discardMessage = m(msg`“${{ title }}” will be removed.`);
         Dialog.alert(
           m(msg("Discard draft?")),
-          m(msg`“${{ title: pendingTask.title }}” will be removed.`),
+          hasLiveTerminal
+            ? [
+                discardMessage,
+                m(msg("This stops the running process and clears its history.")),
+              ].join("\n\n")
+            : discardMessage,
           [
             { text: m(msg("Cancel")), style: "cancel" },
             {
               text: m(msg({ context: "verb, discards a draft" })`Discard`),
               style: "destructive",
-              onPress: () => {
-                void withThreadDismissal(
-                  pendingTask.key,
-                  async () =>
-                    clearComposerDraftContent(pendingTask.draftKey, {
-                      clearModelSelection: true,
-                      clearWorkspaceSelection: true,
-                    }),
-                  () => true,
+              onPress: async () => {
+                const result = await withThreadDismissal(
+                  key,
+                  async () => {
+                    if (!isCurrent()) return false;
+                    if (hasLiveTerminal && project?.terminalThreadId !== undefined) {
+                      const closed = await closeTerminal({
+                        environmentId: project.environmentId,
+                        input: { threadId: project.terminalThreadId, deleteHistory: true },
+                      });
+                      if (AsyncResult.isFailure(closed)) return closed;
+                    }
+                    return discardDraft();
+                  },
+                  (discarded) => discarded === true,
+                );
+                if (typeof result === "boolean" || !isCurrent()) return;
+                const error = errorDisplayMessage(Cause.squash(result.cause), m);
+                Dialog.alert(
+                  m(msg("Couldn't close terminal")),
+                  [error, m(msg("The terminal may still be running."))]
+                    .filter(Boolean)
+                    .join("\n\n"),
+                  [
+                    { text: m(msg("Cancel")), style: "cancel" },
+                    {
+                      text: m(msg("Discard anyway")),
+                      style: "destructive",
+                      onPress: () => withThreadDismissal(key, async () => discardDraft(), Boolean),
+                    },
+                  ],
                 );
               },
             },
@@ -115,7 +162,7 @@ export function usePendingTaskListActions(
         },
       });
     },
-    [m],
+    [m, closeTerminal],
   );
 
   return { openPendingTask, confirmDeletePendingTask };
