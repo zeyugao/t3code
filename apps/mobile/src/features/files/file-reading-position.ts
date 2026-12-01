@@ -78,6 +78,8 @@ export interface FileOpening {
   readonly path: string | null;
   readonly line: number | null;
   readonly lineRequest?: string | undefined;
+  readonly revealLine: number | null;
+  readonly visit: number;
   readonly forceSource: boolean;
   readonly request: number;
 }
@@ -86,15 +88,20 @@ export function advanceFileOpening(
   current: FileOpening,
   path: string | null,
   line: number | null,
-  lineRequest?: string,
+  lineRequest: string | undefined,
+  visit: number,
 ): FileOpening {
-  if (path === current.path && line === current.line && lineRequest === current.lineRequest)
+  const samePath = path === current.path;
+  const sameVisit = visit === current.visit;
+  if (samePath && sameVisit && line === current.line && lineRequest === current.lineRequest)
     return current;
   return {
     path,
     line,
     lineRequest,
-    forceSource: line !== null || (current.path === path && current.forceSource),
+    revealLine: line ?? (samePath && sameVisit ? current.revealLine : null),
+    visit,
+    forceSource: line !== null || (samePath && current.forceSource),
     request: line === null ? current.request : current.request + 1,
   };
 }
