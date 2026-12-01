@@ -788,6 +788,7 @@ describe("buildThreadListRowItems", () => {
           title: "unsent",
           createdAt: NOW,
           draftKey: "new-task:unsent",
+          hasLiveTerminal: false,
           draft: {
             text: "unsent",
             attachments: [],

@@ -15,17 +15,30 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
+import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu";
 import { ThreadHeader } from "./ThreadHeader";
 
 export function DraftThreadHeader(props: {
   readonly thread: EnvironmentThreadShell;
   readonly project: EnvironmentProject;
   readonly cwd: string | null;
+  readonly composerDraftKey: string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const navigation = useNavigation();
   const environmentId = props.thread.environmentId;
+  const terminalMenu = useThreadTerminalMenu({
+    thread: props.composerDraftKey ? props.thread : null,
+    project: props.project,
+    draftWorkspace: props.composerDraftKey
+      ? {
+          projectId: props.project.id,
+          worktreePath: props.thread.worktreePath ?? null,
+          composerDraftKey: props.composerDraftKey,
+        }
+      : undefined,
+  });
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const canWriteGit = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const status = useEnvironmentQuery(
@@ -64,18 +77,10 @@ export function DraftThreadHeader(props: {
         currentBranch: props.thread.branch,
         gitStatus: status.data,
         gitOperationLabel: vcsActionLabelText(progress, messages),
-        canOpenTerminal: false,
-        canOperateTerminal: false,
+        ...terminalMenu,
         canOpenFiles: canReadFiles && props.cwd !== null,
-        projectScripts: [],
-        terminalSessions: [],
         onOpenFilesInspector: openFiles,
         onOpenGitInspector: requiresThread,
-        onOpenTerminal: requiresThread,
-        onOpenNewTerminal: requiresThread,
-        onRunProjectScript: async () => {
-          requiresThread();
-        },
         onPull: async () => {
           if (!canWriteGit || !props.cwd) return;
           const result = await pull({ environmentId, input: { cwd: props.cwd } });

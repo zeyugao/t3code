@@ -1,7 +1,7 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { trimMessageText } from "@t3tools/shared/model";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import { isBackgroundWorkRefusal } from "@t3tools/client-runtime/state/thread-execution";
 import * as Dialog from "../components/ui/Dialog";
 import {
@@ -473,7 +473,12 @@ export const recoverEditedCreationAfterDelivery = Effect.fn("ThreadOutbox.recove
  * cannot take it yet (attachment cap); "deferred" means an editor or newer write owns it.
  */
 export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejectedMessage")(
-  function* (queuedMessage: QueuedThreadMessage, message: string, blockedByBackgroundWork = false) {
+  function* (
+    queuedMessage: QueuedThreadMessage,
+    message: string,
+    blockedByBackgroundWork = false,
+    bootstrapThreadDeleted = false,
+  ) {
     const draftKey = recoveryDraftKey(queuedMessage);
     const threadKey = scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId);
     const editing = () => isEditingQueuedMessage(queuedMessage.messageId);
@@ -536,7 +541,7 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
           blockedByBackgroundWork,
         );
       }
-      stampRecoveryDraftProject(queuedMessage, draftKey);
+      stampRecoveryDraftProject(queuedMessage, draftKey, bootstrapThreadDeleted);
       // The merge publishes even when persisting it fails, so the rollback is captured either way.
       yield* storage("restore-to-draft", queuedMessage.messageId, () =>
         mergeComposerDraftContent(draftKey, {
@@ -636,15 +641,25 @@ function recoveryDraftKey(queuedMessage: QueuedThreadMessage): string {
     : scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId);
 }
 
-function stampRecoveryDraftProject(queuedMessage: QueuedThreadMessage, draftKey: string): void {
+function stampRecoveryDraftProject(
+  queuedMessage: QueuedThreadMessage,
+  draftKey: string,
+  bootstrapThreadDeleted: boolean,
+): void {
   if (!queuedMessage.creation) {
     return;
   }
+  const keepTerminal =
+    queuedMessage.creation.hasDraftTerminal === true &&
+    !bootstrapThreadDeleted &&
+    findThread(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), queuedMessage) ===
+      undefined;
   updateComposerDraftSettings(draftKey, {
     project: {
       environmentId: queuedMessage.environmentId,
       projectId: queuedMessage.creation.projectId,
       createdAt: queuedMessage.createdAt,
+      ...(keepTerminal ? { terminalThreadId: queuedMessage.threadId } : {}),
     },
     ...(queuedMessage.creation.group ? { group: queuedMessage.creation.group } : {}),
   });
@@ -859,11 +874,13 @@ export function createThreadOutboxDelivery(): {
     queuedMessage: QueuedThreadMessage,
     message: string,
     blockedByBackgroundWork = false,
+    bootstrapThreadDeleted = false,
   ) {
     const result = yield* restoreRejectedQueuedMessage(
       queuedMessage,
       message,
       blockedByBackgroundWork,
+      bootstrapThreadDeleted,
     );
     if (result === "retry") return yield* retryDelivery;
     if (result !== "blocked" || disposed || blockedRecoveries.has(queuedMessage.messageId)) {
@@ -1311,7 +1328,13 @@ export function createThreadOutboxDelivery(): {
       return yield* retryDelivery;
     }
     if (failure?.action === "restore") {
-      return yield* restoreQueuedMessage(persistedMessage, failure.message);
+      return yield* restoreQueuedMessage(
+        persistedMessage,
+        failure.message,
+        false,
+        AsyncResult.isFailure(deliveryResult) &&
+          wasBootstrapThreadDeleted(Cause.squash(deliveryResult.cause)),
+      );
     }
     recordPendingThreadCreationOutcome({ kind: "delivered", message: persistedMessage });
     const outcome = yield* completeQueuedMessageDelivery(

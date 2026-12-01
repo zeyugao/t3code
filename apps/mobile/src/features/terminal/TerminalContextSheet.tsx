@@ -1,5 +1,4 @@
 import * as Dialog from "../../components/ui/Dialog";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ComposerContextId,
   COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
@@ -18,8 +17,7 @@ import { insertComposerDraftContext } from "../../state/use-composer-drafts";
 
 export function TerminalContextSheet(props: {
   text: string;
-  environmentId: EnvironmentId;
-  threadId: ThreadId;
+  composerDraftKey: string;
   terminalId: string;
   terminalLabel: string;
   onClose: () => void;
@@ -49,7 +47,7 @@ export function TerminalContextSheet(props: {
       text: selectedText,
     };
     if (
-      !insertComposerDraftContext(`${props.environmentId}:${props.threadId}`, {
+      !insertComposerDraftContext(props.composerDraftKey, {
         text: formatComposerContextReference(record),
         context: { version: 1, records: [record] },
       })
