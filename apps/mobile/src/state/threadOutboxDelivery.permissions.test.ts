@@ -127,6 +127,9 @@ vi.mock("./git", async () => ({
   },
 }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
+vi.mock("./terminal", async () => ({
+  terminalEnvironment: { close: state.command(await import("effect/Effect"), vi.fn()) },
+}));
 vi.mock("../lib/modelOptions", () => ({ isModelSelectionUnavailable: state.modelUnavailable }));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../lib/attachmentUpload", () => ({ prepareTurnAttachments: state.prepare }));

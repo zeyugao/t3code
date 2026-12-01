@@ -11,6 +11,7 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 import { isNewTaskDraftKey } from "./new-task-draft-key";
+import { scopedThreadKey } from "../lib/scopedEntities";
 import type { ComposerDraft } from "./use-composer-drafts";
 import { resolveNewTaskDraftWorkspace } from "../features/threads/new-task-context-presentation";
 
@@ -41,6 +42,7 @@ export interface PendingDraftTask {
   readonly createdAt: string;
   readonly draftKey: string;
   readonly draft: ComposerDraft;
+  readonly hasLiveTerminal: boolean;
 }
 
 function composerDraftHasUserContent(draft: ComposerDraft): boolean {
@@ -119,6 +121,7 @@ export function buildPendingNewTasks(
     readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
     readonly drafts: Readonly<Record<string, ComposerDraft>>;
     readonly sendGate: ThreadOutboxSendGate;
+    readonly liveDraftTerminalKeys?: ReadonlySet<string>;
   },
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<PendingNewTask> {
@@ -143,9 +146,12 @@ export function buildPendingNewTasks(
     });
   }
   for (const [draftKey, draft] of Object.entries(input.drafts)) {
-    if (!isNewTaskDraftKey(draftKey) || !draft.project || !composerDraftHasUserContent(draft)) {
-      continue;
-    }
+    if (!isNewTaskDraftKey(draftKey) || !draft.project) continue;
+    const { environmentId, terminalThreadId } = draft.project;
+    const hasLiveTerminal =
+      terminalThreadId !== undefined &&
+      (input.liveDraftTerminalKeys?.has(scopedThreadKey(environmentId, terminalThreadId)) ?? false);
+    if (!hasLiveTerminal && !composerDraftHasUserContent(draft)) continue;
     tasks.push({
       kind: "draft",
       key: `draft-task:${draftKey}`,
@@ -157,6 +163,7 @@ export function buildPendingNewTasks(
       createdAt: draft.project.createdAt,
       draftKey,
       draft,
+      hasLiveTerminal,
     });
   }
   tasks.sort((left, right) => {
