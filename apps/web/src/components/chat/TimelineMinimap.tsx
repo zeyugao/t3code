@@ -1,7 +1,14 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
-import { useRef, useState, type MouseEvent } from "react";
-import { T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { useRef, useState, type MouseEvent, type Ref } from "react";
+import { T, useGT, useMessages } from "gt-react";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ChevronsUpIcon,
+  LoaderCircleIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHeightStyle,
@@ -12,6 +19,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
+import type { MessagesTimelineHistoryControls } from "./MessagesTimeline";
 
 // A release outside the window can skip `mouseup`, so the next button-free
 // `mousemove` also counts.
@@ -36,21 +44,42 @@ export function TimelineMinimap({
   currentIndex,
   atEnd,
   items,
+  historyControls,
   stripMap,
   onWheel,
   onSelect,
+  onRestoreFocus,
 }: {
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
   currentIndex: number | null;
   atEnd: boolean;
   items: ReadonlyArray<TimelineMinimapItem>;
+  historyControls?: MessagesTimelineHistoryControls | undefined;
   stripMap: Map<string, HTMLSpanElement>;
   onWheel: (event: WheelEvent) => void;
   onSelect: (item: TimelineMinimapItem) => void;
+  onRestoreFocus: () => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const previousButtonRef = useRef<HTMLButtonElement>(null);
+  const railButtonRef = useRef<HTMLButtonElement>(null);
+  const attachHistoryButton = (node: HTMLButtonElement | null) => {
+    if (!node) return;
+    return () => {
+      if (document.activeElement !== node || !node.matches(":focus-visible")) return;
+      queueMicrotask(() => {
+        if (node.isConnected || document.activeElement !== document.body) return;
+        const previous = previousButtonRef.current;
+        const rail = railButtonRef.current;
+        if (previous && !previous.disabled) previous.focus({ preventScroll: true });
+        else if (rail && !rail.hidden) rail.focus({ preventScroll: true });
+        else onRestoreFocus();
+      });
+    };
+  };
   const wheelTargetRef = (node: HTMLDivElement | null) => {
     if (!node) return;
     node.addEventListener("wheel", onWheel, { passive: false });
@@ -100,9 +129,21 @@ export function TimelineMinimap({
     });
   };
 
-  if (items.length < TIMELINE_MINIMAP_MIN_ITEMS) {
+  const canLoadEarlier = historyControls?.hasMoreHistory === true;
+  const historyLoading = canLoadEarlier && historyControls.loading;
+  const historyError =
+    canLoadEarlier && historyControls.error !== null
+      ? threadErrorText(historyControls.error, messages)
+      : null;
+  if (items.length < TIMELINE_MINIMAP_MIN_ITEMS && !canLoadEarlier) {
     return null;
   }
+  const navigationClass = cn(
+    "absolute left-1 z-10 flex -translate-x-1/2 flex-col items-center gap-1 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
+    navigationInteractive
+      ? "pointer-events-auto group-hover/minimap:opacity-100 group-focus-within/minimap:opacity-100"
+      : "pointer-events-none",
+  );
 
   return (
     <div
@@ -140,15 +181,40 @@ export function TimelineMinimap({
             width: hitStripWidth,
           }}
         >
-          <TimelineMinimapNavigationButton
-            direction="previous"
-            disabled={previousItem === null}
-            interactive={navigationInteractive}
-            onClick={() => {
-              if (previousItem) onSelect(previousItem);
-            }}
-          />
+          <div className={cn(navigationClass, "bottom-[calc(100%+6px)]")}>
+            {canLoadEarlier ? (
+              <TimelineMinimapButton
+                label={gt("Load earlier turns")}
+                icon={historyLoading ? LoaderCircleIcon : ChevronsUpIcon}
+                buttonRef={attachHistoryButton}
+                loading={historyLoading}
+                tooltip={
+                  historyLoading ? gt("Loading earlier turns…") : historyError ? null : undefined
+                }
+                onClick={() => historyControls.onLoadEarlier()}
+              />
+            ) : null}
+            {historyError !== null && !historyLoading ? (
+              <p
+                aria-hidden="true"
+                className="pointer-events-none absolute left-full top-0 ml-1 w-max max-w-64 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
+              >
+                {historyError}
+              </p>
+            ) : null}
+            <TimelineMinimapButton
+              label={gt("Previous turn")}
+              icon={ChevronUpIcon}
+              buttonRef={previousButtonRef}
+              disabled={previousItem === null}
+              onClick={() => {
+                if (previousItem) onSelect(previousItem);
+              }}
+            />
+          </div>
           <button
+            ref={railButtonRef}
+            hidden={items.length === 0}
             aria-label={gt("Jump to message: {text}", {
               text: activeItem?.userText ?? gt("User message"),
             })}
@@ -253,61 +319,62 @@ export function TimelineMinimap({
               </span>
             ) : null}
           </button>
-          <TimelineMinimapNavigationButton
-            direction="next"
-            disabled={nextItem === null}
-            interactive={navigationInteractive}
-            onClick={() => {
-              if (nextItem) onSelect(nextItem);
-            }}
-          />
+          <div className={cn(navigationClass, "top-[calc(100%+6px)]")}>
+            <TimelineMinimapButton
+              label={gt("Next turn")}
+              icon={ChevronDownIcon}
+              tooltipSide="bottom"
+              disabled={nextItem === null}
+              onClick={() => {
+                if (nextItem) onSelect(nextItem);
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function TimelineMinimapNavigationButton({
-  direction,
+function TimelineMinimapButton({
+  label,
+  icon: Icon,
+  tooltip,
+  tooltipSide = "right",
+  loading = false,
   disabled,
-  interactive,
+  buttonRef,
   onClick,
 }: {
-  direction: "previous" | "next";
-  disabled: boolean;
-  interactive: boolean;
+  label: string;
+  icon: LucideIcon;
+  tooltip?: string | null | undefined;
+  tooltipSide?: "right" | "bottom";
+  loading?: boolean;
+  disabled?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
-  const gt = useGT();
-  const previous = direction === "previous";
-  const label = previous ? gt("Previous turn") : gt("Next turn");
-  const Icon = previous ? ChevronUpIcon : ChevronDownIcon;
-
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className={cn(
-              "absolute left-1 z-10 inline-flex -translate-x-1/2 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
-              interactive ? "pointer-events-auto" : "pointer-events-none",
-              previous ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
-            )}
-          />
-        }
-      >
+      <TooltipTrigger render={<span className="inline-flex" />}>
         <Button
           aria-label={label}
+          aria-busy={loading || undefined}
+          aria-disabled={loading || undefined}
           disabled={disabled}
-          onClick={onClick}
+          ref={buttonRef}
+          onClick={loading ? undefined : onClick}
           size="icon-micro"
           type="button"
           variant="ghost-muted"
         >
-          <Icon className="size-4 text-foreground/90" />
+          <Icon
+            className={cn("size-4 text-foreground/90", loading && "motion-safe:animate-spin")}
+          />
         </Button>
       </TooltipTrigger>
-      <TooltipPopup side={previous ? "top" : "bottom"}>{label}</TooltipPopup>
+      {tooltip === null ? null : <TooltipPopup side={tooltipSide}>{tooltip ?? label}</TooltipPopup>}
     </Tooltip>
   );
 }
