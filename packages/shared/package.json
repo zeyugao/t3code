@@ -575,6 +575,10 @@
       "types": "./src/codexMarkdownDirectives.ts",
       "import": "./src/codexMarkdownDirectives.ts"
     },
+    "./conversationTurns": {
+      "types": "./src/conversationTurns.ts",
+      "import": "./src/conversationTurns.ts"
+    },
     "./markdownGithubAlerts": {
       "types": "./src/markdownGithubAlerts.ts",
       "import": "./src/markdownGithubAlerts.ts"

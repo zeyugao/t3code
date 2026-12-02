@@ -1231,6 +1231,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
       !citationPositioning &&
       !restoringThreadPosition,
   );
+  const keepEndAfterHeaderResize = useStableCallback((list: LegendListRef, data: unknown) => {
+    if (
+      data !== rows ||
+      !liveFollowEnabled ||
+      anchoredEndSpace ||
+      citationPositioning ||
+      restoringThreadPosition ||
+      fullscreenAppRowId !== null ||
+      !list.getState().isFollowingEnd
+    )
+      return;
+    const node = list.getScrollableNode();
+    if (node && node.scrollHeight - node.clientHeight - node.scrollTop > 1) {
+      void list.scrollToEnd({ animated: false });
+    }
+  });
   // Stable so the list attaches once per mount, not on every render.
   const setTimelineList = useStableCallback((list: LegendListRef | null) => {
     listRef.current = list;
@@ -1254,6 +1270,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     let contentSizeFrame: number | null = null;
     // LegendList lays rows out from layout effects; the next frame sees them settled.
     let scheduledData: unknown = null;
+    let headerResized = false;
     const scheduleContentSizeChanged = () => {
       if (!list) return;
       const laidOutData = list.getState().data;
@@ -1264,15 +1281,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
       scheduledData = laidOutData;
       contentSizeFrame = requestAnimationFrame(() => {
         contentSizeFrame = null;
+        if (headerResized) {
+          headerResized = false;
+          keepEndAfterHeaderResize(list, laidOutData);
+        }
         handleContentSizeChanged(laidOutData);
       });
     };
     const stopListeningToContentSize = list
       ?.getState()
       .listen("totalSize", () => scheduleContentSizeChanged());
+    // The last history page removes the list header control. Its size correction
+    // can run after the prepend's end-follow correction.
+    const stopListeningToHeaderSize = list?.getState().listen("headerSize", () => {
+      headerResized = true;
+      scheduleContentSizeChanged();
+    });
     scheduleContentSizeChanged();
     return () => {
       stopListeningToContentSize?.();
+      stopListeningToHeaderSize?.();
       stopPreservingReadingPosition?.();
       stopRememberingRelease?.();
       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
@@ -1504,12 +1532,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
             <TimelineMinimap
               items={minimapItems}
+              historyControls={historyControls}
               hasPersistentGutter={minimapHasPersistentGutter}
               hitStrip={minimapHitStrip}
               currentIndex={minimapCurrentIndex}
               atEnd={minimapAtEnd}
               stripMap={minimapStripMap}
               onWheel={forwardMinimapWheel}
+              onRestoreFocus={() =>
+                listRef.current?.getScrollableNode()?.focus({ preventScroll: true })
+              }
               onSelect={(item) => {
                 navigateTimeline();
                 void listRef.current?.scrollToIndex({

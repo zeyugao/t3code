@@ -14,6 +14,7 @@ import {
   useRoute,
   type StaticScreenProps,
 } from "@react-navigation/native";
+import { Keyboard } from "react-native";
 import {
   createContext,
   use,
@@ -29,6 +30,7 @@ import * as Option from "effect/Option";
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
+  isCompactionCommandMessage,
   isProviderNativeSubagentThread,
   MessageId,
   type RunId,
@@ -90,7 +92,6 @@ import { resolveProjectDisplayTitle } from "@t3tools/client-runtime/state/projec
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment } from "../../state/threads";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { useProjects } from "../../state/entities";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
@@ -117,6 +118,7 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { useThreadHistoryControls } from "./ThreadHistoryControls";
 import { ThreadOverviewPane } from "./ThreadOverviewPane";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
@@ -655,48 +657,18 @@ function ThreadRouteContent(
     label: "set thread interaction mode",
     reportFailure: false,
   });
-  const loadEarlierHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
-    label: "load earlier thread history",
-    reportFailure: false,
-  });
-  const historyControls = (() => {
-    const history = selectedThreadDetailState.history;
-    if (!selectedThread) {
-      return undefined;
-    }
-    const gaps = history.gaps ?? [];
-    if (!history.hasMoreHistory && history.error === null && gaps.length === 0) {
-      return undefined;
-    }
-    const load = async (throughEntryId?: string) => {
-      const result = await loadEarlierHistory({
-        environmentId: selectedThread.environmentId,
-        input: {
-          threadId: selectedThread.id,
-          ...(throughEntryId === undefined ? {} : { throughEntryId, detach: true }),
-        },
-      });
-      return (
-        result._tag === "Success" &&
-        (result.value._tag === "loaded" || result.value._tag === "busy")
-      );
-    };
-    return {
-      cursor: history.historyCursor,
-      hasMoreHistory: history.hasMoreHistory,
-      loading: history.loading,
-      error: history.error === null ? null : threadErrorText(history.error, m),
-      gaps,
-      onLoadGap: (gapSeamItemId: string) =>
-        loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, gapSeamItemId },
-        }),
-      onLoadEarlier: () => load(),
-      onLoadThrough: load,
-    };
-  })();
+  const historyControls = useThreadHistoryControls(
+    selectedThreadDetailRef,
+    selectedThreadDetailState.history,
+  );
+  const readCurrentPrompt = useRef<(() => MessageId | null) | null>(null);
   const navigation = useNavigation();
+  const openTurns = () => {
+    if (!selectedThreadDetailRef) return;
+    const currentPromptId = readCurrentPrompt.current?.() ?? null;
+    Keyboard.dismiss();
+    navigation.navigate("ThreadTurns", { ...selectedThreadDetailRef, currentPromptId });
+  };
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -1241,6 +1213,19 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
+              onOpenTurns={
+                selectedThreadDetailRef &&
+                (historyControls?.hasMoreHistory ||
+                  composer.selectedThreadFeed.some(
+                    (entry) =>
+                      entry.type === "message" &&
+                      entry.message.role === "user" &&
+                      entry.message.projectedItem !== undefined &&
+                      !isCompactionCommandMessage(entry.message),
+                  ))
+                  ? openTurns
+                  : undefined
+              }
               onReturnToThread={props.onReturnToThread}
             />
           )
@@ -1292,6 +1277,7 @@ function ThreadRouteContent(
         respondingUserInputId={requests.respondingUserInputId}
         connectionStateLabel={routeConnectionState}
         historyControls={historyControls}
+        currentPromptReaderRef={readCurrentPrompt}
         activeThreadBusy={composer.activeThreadBusy}
         canStopThread={stopTarget !== null}
         backgroundStopBlocked={awaitingBootstrapTurn || composer.backgroundStopBlocked}

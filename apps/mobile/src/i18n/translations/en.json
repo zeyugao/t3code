@@ -23359,8 +23359,12 @@
   "11fc20f20336b19a": "Reply to this response",
   "113f94797ab87dd9": "Close thread details",
   "3ed9c97f8d57c3ee": "Thread details",
+  "6c6b7cecfed0e54c": "Turns",
+  "54667f9a590bed16": "Load earlier turns",
+  "95e434270986b514": "Loading earlier turns…",
   "795989502de991f3": "Servers",
   "f70dcd91536eb023": "Context window",
   "dadb6af552f6aecb": "No thread details available.",
+  "1c68be4c9de9626d": "No turns in the loaded conversation",
   "edb38fdc9f7c97fa": "Unsent draft"
 }
