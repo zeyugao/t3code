@@ -1,12 +1,9 @@
 import {
-  assistantCitationsToPlainText,
-  splitsSurrogatePair,
-} from "@t3tools/shared/assistantCitations";
+  conversationTurnPreviewText,
+  deriveConversationTurns,
+} from "@t3tools/shared/conversationTurns";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import {
-  isAttachmentOnlyBootstrapPrompt,
-  replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import type { Nodes } from "hast";
 
 import { markdownTree } from "~/markdown/wordsHast";
@@ -23,41 +20,14 @@ export interface TimelineMinimapItem {
 export function deriveTimelineMinimapItems(
   rows: ReadonlyArray<MessagesTimelineRow>,
 ): TimelineMinimapItem[] {
-  const items: TimelineMinimapItem[] = [];
-  for (let index = 0; index < rows.length; index += 1) {
-    const row = rows[index];
-    if (row?.kind !== "message" || row.message.role !== "user") {
-      continue;
-    }
-
-    items.push({
-      id: row.id,
-      rowIndex: index,
-      userText: isAttachmentOnlyBootstrapPrompt(row.message.text) ? "" : row.message.text,
-      assistantText: resolveFinalAssistantTextForTurn(rows, index),
-    });
-  }
-  return items;
-}
-
-function resolveFinalAssistantTextForTurn(
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  userRowIndex: number,
-) {
-  let finalAssistantText: string | null = null;
-  for (let index = userRowIndex + 1; index < rows.length; index += 1) {
-    const row = rows[index];
-    if (row?.kind !== "message") {
-      continue;
-    }
-    if (row.message.role === "user") {
-      break;
-    }
-    if (row.message.role === "assistant") {
-      finalAssistantText = row.message.text ?? null;
-    }
-  }
-  return finalAssistantText;
+  return deriveConversationTurns(rows, (row) =>
+    row.kind === "message" ? row.message : undefined,
+  ).map(({ rowIndex, user, assistant }) => ({
+    id: rows[rowIndex]!.id,
+    rowIndex,
+    userText: isAttachmentOnlyBootstrapPrompt(user.text) ? "" : user.text,
+    assistantText: assistant?.text ?? null,
+  }));
 }
 
 // Elements whose children run together; every other element is separated by a space.
@@ -101,15 +71,6 @@ export function markdownPlainText(markdown: string): string {
   return markdownNodeText(markdownTree(markdown)).replace(/\s+/g, " ").trim();
 }
 
-// The tooltip shows a few lines; bound parsing work for long messages and streaming responses.
-function markdownMinimapPreview(markdown: string | null) {
-  if (markdown === null) return null;
-  const compact = markdownPlainText(
-    markdown.slice(0, splitsSurrogatePair(markdown, 1_500) ? 1_499 : 1_500),
-  );
-  return compact.length > 0 ? compact : null;
-}
-
 export function resolveTimelineMinimapPreview(
   item: TimelineMinimapItem | null,
 ): TimelineMinimapItem | null {
@@ -117,14 +78,7 @@ export function resolveTimelineMinimapPreview(
     ? null
     : {
         ...item,
-        // Before markdown parsing, which would reduce a citation link to "Assistant quote".
-        userText: markdownMinimapPreview(
-          item.userText === null
-            ? null
-            : assistantCitationsToPlainText(
-                replaceComposerContextReferences(item.userText, (reference) => reference.label),
-              ),
-        ),
-        assistantText: markdownMinimapPreview(item.assistantText),
+        userText: conversationTurnPreviewText(item.userText, markdownPlainText, true),
+        assistantText: conversationTurnPreviewText(item.assistantText, markdownPlainText),
       };
 }

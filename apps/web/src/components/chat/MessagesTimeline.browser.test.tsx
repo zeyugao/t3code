@@ -796,6 +796,76 @@ describe("MessagesTimeline messages", () => {
     });
   });
 
+  it("loads an earlier page from above Previous turn without leaving the bottom", async () => {
+    setup();
+    const props = baseProps();
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `user-${index}`),
+      message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
+    ]).flat();
+    const onLoadEarlier = vi.fn();
+    const historyControls = { hasMoreHistory: true, loading: false, error: null, onLoadEarlier };
+    await using screen = await renderTimeline(entries, { ...props, historyControls });
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    const minimap = page.getByTestId("timeline-minimap");
+    const load = minimap.getByRole("button", { name: "Load earlier turns" });
+    const previous = minimap.getByRole("button", { name: "Previous turn" });
+    const distanceFromBottom = () =>
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+    await vi.waitFor(() => {
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(distanceFromBottom()).toBeLessThan(2);
+    });
+    expect(load.element().getBoundingClientRect().bottom).toBeLessThan(
+      previous.element().getBoundingClientRect().top,
+    );
+    await minimap.getByRole("button", { name: /Jump to message/ }).hover();
+    await vi.waitFor(() =>
+      expect(getComputedStyle(load.element().closest("div")!).opacity).toBe("1"),
+    );
+    (load.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledOnce();
+    expect(distanceFromBottom()).toBeLessThan(2);
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={entries}
+        historyControls={{ ...historyControls, loading: true }}
+      />,
+    );
+    expect(document.activeElement).toBe(load.element());
+    expect(load.element()).toHaveAttribute("aria-busy", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledOnce();
+
+    const error = "Could not fetch the history page.";
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={entries}
+        historyControls={{ ...historyControls, error }}
+      />,
+    );
+    expect(document.activeElement).toBe(load.element());
+    await expect.element(minimap.getByText(error, { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledTimes(2);
+
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[message("Earlier prompt", {}, "earlier"), ...entries]}
+        historyControls={{ ...historyControls, hasMoreHistory: false }}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(load.query()).toBeNull();
+      expect(distanceFromBottom()).toBeLessThan(2);
+      expect(document.activeElement).toBe(previous.element());
+    });
+  });
+
   it("keeps the minimap off the copy button when the chat lane is shifted left", async () => {
     setup();
     const pageSize = { width: window.innerWidth, height: window.innerHeight };

@@ -5762,5 +5762,7 @@
   "5ec573ed5422281c": "Historique des logs",
   "609e894ab85c16c0": "Sortie précédente",
   "bc4d6c019a8f62e7": "Fermer l’historique des logs",
-  "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}"
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}",
+  "c6e1f9e70af359df": "Tours",
+  "e8e41eb289560cd0": "Aucun tour dans la conversation chargée"
 }
