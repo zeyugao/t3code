@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   captureThreadFeedReadingPosition,
   createThreadFeedReadingPositions,
+  promptAtThreadFeedPosition,
   resolveThreadFeedOpening,
   resolveThreadFeedSubmissionAnchor,
   resolveThreadWorkGroupInitialScroll,
@@ -30,10 +31,10 @@ describe("tool-group scroll restoration", () => {
 });
 
 describe("thread reading positions", () => {
-  const message = (n: number, role: "user" | "assistant" = "user") => ({
+  const message = (n: number, role: "user" | "assistant" = "user", text = "") => ({
     type: "message" as const,
     id: `item-${n}`,
-    message: { id: MessageId.make(`message-${n}`), role },
+    message: { id: MessageId.make(`message-${n}`), role, text, attachments: [] },
   });
   const rows = [message(11), message(12), message(13)];
   const input = {
@@ -47,6 +48,32 @@ describe("thread reading positions", () => {
     workHistoryFailed: false,
     messageJumpPending: false,
   };
+
+  it("opens the prompt list at the prompt above the current reply or work row", () => {
+    const feed = [
+      message(10, "assistant"),
+      message(11),
+      { id: "tool-output", type: "activity-group" as const },
+      message(12, "assistant"),
+      message(13),
+    ];
+    expect(promptAtThreadFeedPosition(feed, 2, 3)).toBe("message-11");
+    expect(promptAtThreadFeedPosition(feed, 0, 3)).toBe("message-11");
+    expect(promptAtThreadFeedPosition(feed, 3, 4)).toBe("message-13");
+    expect(promptAtThreadFeedPosition(feed, 0, 0)).toBeNull();
+  });
+
+  it("ignores a compaction prompt and a later prompt covered by the composer", () => {
+    const feed = [
+      message(11),
+      message(12, "user", "/compact"),
+      message(13, "assistant"),
+      message(14),
+    ];
+    const viewport = { top: 200, bottom: 300, positionAtIndex: (index: number) => index * 100 };
+    expect(promptAtThreadFeedPosition(feed, 1, 3, viewport)).toBe("message-11");
+    expect(promptAtThreadFeedPosition(feed, 1, 3, { ...viewport, bottom: 301 })).toBe("message-14");
+  });
 
   it("restores the saved position independently for each thread and follows the end when left there", () => {
     const memory = createThreadFeedReadingPositions();

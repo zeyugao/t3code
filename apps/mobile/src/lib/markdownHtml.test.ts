@@ -3,6 +3,7 @@ import {
   markdownForNativeParsing,
   markdownForNativeRendering,
   markdownHtmlContent,
+  markdownPlainText,
   markdownWithHtml,
   markdownWithFileEmbeds,
   parseMarkdownDocument,
@@ -14,6 +15,14 @@ import { resolveMarkdownLinkPresentation } from "./markdownLinks";
 import { ENRICHED_INLINE_FILE_LINK_REGEX } from "./enrichedLinkPresentation";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { parseMarkdown } from "react-native-enriched-markdown/src/web/parseMarkdown";
+
+it("flattens reply previews while retaining inline labels and block spacing", () => {
+  expect(
+    markdownPlainText(
+      "## Built\n\n- **Passed**: run `vp test`.\n- Open [the log](https://example.com) or <t3-thread://v2/env-1/thread-1>.",
+    ),
+  ).toBe("Built Passed: run vp test. Open the log or a thread.");
+});
 
 describe("HTML in native Markdown", () => {
   it("preserves screenshot URLs and captions from GitHub HTML image embeds", () => {
