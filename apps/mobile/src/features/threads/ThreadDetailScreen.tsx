@@ -268,7 +268,8 @@ import {
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ThreadFeed } from "./ThreadFeed";
+import type { ThreadHistoryControls } from "./ThreadHistoryControls";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -341,7 +342,8 @@ export interface ThreadDetailScreenProps {
   readonly activePendingUserInputAnswers: Record<string, string | ReadonlyArray<string>> | null;
   readonly respondingUserInputId: RuntimeRequestId | null;
   readonly connectionStateLabel: EnvironmentConnectionPhase;
-  readonly historyControls?: ThreadFeedHistoryControls;
+  readonly historyControls?: ThreadHistoryControls;
+  readonly currentPromptReaderRef?: React.Ref<() => MessageId | null>;
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
   readonly backgroundStopBlocked: boolean;
@@ -1624,43 +1626,37 @@ function ThreadDetailBody(
       if (scope.aborted) return;
       if (AsyncResult.isFailure(result)) {
         Dialog.alert(
-          gt("Could not rewind conversation"),
-          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt("Please try again."),
+          gt`Could not rewind conversation`,
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Please try again.`,
         );
         return;
       }
       if (result.value === null) return;
       if (result.value.length > 0) {
         Dialog.alert(
-          gt("Some repositories were not rewound"),
-          gt("No earlier snapshot was available for: {repositories}", {
-            repositories: result.value.join(", "),
-          }),
+          gt`Some repositories were not rewound`,
+          gt`No earlier snapshot was available for: ${{ repositories: result.value.join(", ") }}`,
         );
       } else {
         composerEditorRef.current?.focus();
       }
     };
     Dialog.alert(
-      gt("Edit from here?"),
+      gt`Edit from here?`,
       fileRestore === null
-        ? gt(
-            "This removes this message and everything after it. Your prompt and attachments return to the composer.",
-          )
-        : gt(
-            "This removes this message and everything after it. Your prompt and attachments return to the composer. Restoring files also undoes your own edits.",
-          ),
+        ? gt`This removes this message and everything after it. Your prompt and attachments return to the composer.`
+        : gt`This removes this message and everything after it. Your prompt and attachments return to the composer. Restoring files also undoes your own edits.`,
       [
-        { text: gt("Cancel"), style: "cancel" },
-        { text: gt("Revert and keep changes"), onPress: () => void rewind(false) },
+        { text: gt`Cancel`, style: "cancel" },
+        { text: gt`Revert and keep changes`, onPress: () => void rewind(false) },
         ...(fileRestore === null
           ? []
           : [
               {
                 text:
                   fileRestore === "repositories"
-                    ? gt("Revert repositories too")
-                    : gt("Revert files too"),
+                    ? gt`Revert repositories too`
+                    : gt`Revert files too`,
                 style: "destructive" as const,
                 onPress: () => void rewind(true),
               },
@@ -1870,8 +1866,8 @@ function ThreadDetailBody(
       );
       if (!inserted) {
         Dialog.alert(
-          gt("Could not reply to this response"),
-          gt("Remove some context items from the draft and try again."),
+          gt`Could not reply to this response`,
+          gt`Remove some context items from the draft and try again.`,
         );
         return;
       }
@@ -1967,6 +1963,7 @@ function ThreadDetailBody(
   };
 
   const feedProps = {
+    currentPromptReaderRef: props.currentPromptReaderRef,
     messageJumpPending: jumpMessageId !== null,
     toolCallVisibility,
     windowsHost: props.serverConfig?.environment.platform.os === "windows",
