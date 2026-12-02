@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
-import type { MessageId } from "@t3tools/contracts";
+import { isCompactionCommandMessage, type MessageId } from "@t3tools/contracts";
+import type { ThreadFeedMessage } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { ThreadFeedRow } from "./pending-thread-feed";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 
@@ -36,6 +37,46 @@ type ReadingRow = { readonly id: string } & (
     }
   | { readonly type: Exclude<ThreadFeedRow["type"], "message" | "run-fold"> }
 );
+
+type PromptRow =
+  | {
+      readonly type: "message";
+      readonly message: Pick<ThreadFeedMessage, "id" | "role" | "text" | "attachments">;
+    }
+  | { readonly type: Exclude<ThreadFeedRow["type"], "message"> };
+
+function navigablePromptId(row: PromptRow): MessageId | null {
+  return row.type === "message" &&
+    row.message.role === "user" &&
+    !isCompactionCommandMessage(row.message)
+    ? row.message.id
+    : null;
+}
+
+export function promptAtThreadFeedPosition(
+  rows: ReadonlyArray<PromptRow>,
+  start: number,
+  end: number,
+  viewport?: {
+    readonly top: number;
+    readonly bottom: number;
+    readonly positionAtIndex: (index: number) => number;
+  },
+): MessageId | null {
+  if (viewport) {
+    while (start < end && viewport.positionAtIndex(start + 1) <= viewport.top) start++;
+  }
+  for (let i = Math.max(0, start); i <= Math.min(end, rows.length - 1); i++) {
+    if (viewport && viewport.positionAtIndex(i) >= viewport.bottom) break;
+    const id = navigablePromptId(rows[i]!);
+    if (id !== null) return id;
+  }
+  for (let i = Math.min(start - 1, rows.length - 1); i >= 0; i--) {
+    const id = navigablePromptId(rows[i]!);
+    if (id !== null) return id;
+  }
+  return null;
+}
 
 export function captureThreadFeedReadingPosition(
   rows: ReadonlyArray<ReadingRow>,
