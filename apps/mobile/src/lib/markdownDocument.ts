@@ -15,6 +15,7 @@ import {
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { mathKind, mayContainMath, parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import { hasRightToLeftLetter, textDirection } from "@t3tools/shared/textDirection";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkKeepWindowsProsePaths);
 export type MarkdownNode = Root | RootContent;
@@ -671,6 +672,27 @@ export function markdownForNativeParsing(markdown: string): string {
 
 export function parseMarkdownDocument(markdown: string): Root {
   return parser.parse(normalizedMarkdown(markdown));
+}
+
+/** One line of visible Markdown for use in previews. */
+export function markdownPlainText(markdown: string): string {
+  const walk = (node: MarkdownNode): string => {
+    if (node.type === "html" || node.type === "definition") return "";
+    if (node.type === "image" || node.type === "imageReference") return node.alt ?? "";
+    if (node.type === "break") return " ";
+    if ("value" in node) return node.value;
+    if (!("children" in node)) return "";
+    const separatesBlocks =
+      node.type === "root" ||
+      node.type === "list" ||
+      node.type === "listItem" ||
+      node.type === "blockquote" ||
+      node.type === "table" ||
+      node.type === "tableRow";
+    const text = node.children.map(walk).join(separatesBlocks ? " " : "");
+    return node.type === "link" && parseThreadLinkHref(text) !== null ? "a thread" : text;
+  };
+  return walk(parseMarkdownDocument(markdown)).replace(/\s+/g, " ").trim();
 }
 
 export function markdownForNativeRendering(markdown: string, fileLink: RegExp): string {

@@ -4,10 +4,11 @@ import {
   splitsSurrogatePair,
 } from "@t3tools/shared/assistantCitations";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
+import { deriveConversationTurns } from "@t3tools/shared/conversationTurns";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import {
-  isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
+  isAttachmentOnlyBootstrapPrompt,
 } from "@t3tools/shared/composerContextReferences";
 import type { Nodes } from "hast";
 
@@ -26,41 +27,14 @@ export interface TimelineMinimapItem {
 export function deriveTimelineMinimapItems(
   rows: ReadonlyArray<MessagesTimelineRow>,
 ): TimelineMinimapItem[] {
-  const items: TimelineMinimapItem[] = [];
-  for (let index = 0; index < rows.length; index += 1) {
-    const row = rows[index];
-    if (row?.kind !== "message" || row.message.role !== "user") {
-      continue;
-    }
-
-    items.push({
-      id: row.id,
-      rowIndex: index,
-      userText: isAttachmentOnlyBootstrapPrompt(row.message.text) ? "" : row.message.text,
-      assistantText: resolveFinalAssistantTextForTurn(rows, index),
-    });
-  }
-  return items;
-}
-
-function resolveFinalAssistantTextForTurn(
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  userRowIndex: number,
-) {
-  let finalAssistantText: string | null = null;
-  for (let index = userRowIndex + 1; index < rows.length; index += 1) {
-    const row = rows[index];
-    if (row?.kind !== "message") {
-      continue;
-    }
-    if (row.message.role === "user") {
-      break;
-    }
-    if (row.message.role === "assistant" && /\S/.test(row.message.text)) {
-      finalAssistantText = row.message.text;
-    }
-  }
-  return finalAssistantText;
+  return deriveConversationTurns(rows, (row) =>
+    row.kind === "message" ? row.message : undefined,
+  ).map(({ rowIndex, user, assistant }) => ({
+    id: rows[rowIndex]!.id,
+    rowIndex,
+    userText: isAttachmentOnlyBootstrapPrompt(user.text) ? "" : user.text,
+    assistantText: assistant?.text ?? null,
+  }));
 }
 
 // Elements whose children run together; every other element is separated by a space.
