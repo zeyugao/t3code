@@ -232,7 +232,8 @@ import {
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ThreadFeed } from "./ThreadFeed";
+import type { ThreadHistoryControls } from "./ThreadHistoryControls";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadAgentRelationships } from "./use-thread-agent-relationships";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -296,7 +297,8 @@ export interface ThreadDetailScreenProps {
   readonly activePendingUserInputAnswers: Record<string, string | ReadonlyArray<string>> | null;
   readonly respondingUserInputId: RuntimeRequestId | null;
   readonly connectionStateLabel: EnvironmentConnectionPhase;
-  readonly historyControls?: ThreadFeedHistoryControls;
+  readonly historyControls?: ThreadHistoryControls;
+  readonly currentPromptReaderRef?: React.Ref<() => MessageId | null>;
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
   readonly backgroundStopBlocked: boolean;
@@ -1765,8 +1767,10 @@ function ThreadDetailBody(
                   jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
                   messageJumpPending={jumpMessageId !== null}
                   onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
+                  currentPromptReaderRef={props.currentPromptReaderRef}
                   contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                   keyboardOffset={composerKeyboardOffset}
+                  keyboardHeight={liveKeyboardHeight}
                   sendingWithKeyboard={sendingWithKeyboard}
                   fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
                   contentBottomInset={
