@@ -1132,6 +1132,75 @@ describe("MessagesTimeline messages", () => {
     expect(maxNestedCommits).toBeLessThan(20);
   });
 
+  it("loads an earlier page from above Previous turn without leaving the bottom", async () => {
+    setup();
+    const props = baseProps();
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `user-${index}`),
+      message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
+    ]).flat();
+    const onLoadEarlier = vi.fn();
+    const historyControls = { hasMoreHistory: true, loading: false, error: null, onLoadEarlier };
+    await using screen = await renderTimeline(entries, { ...props, historyControls });
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    const minimap = page.getByTestId("timeline-minimap");
+    const load = minimap.getByRole("button", { name: "Load earlier turns" });
+    const previous = minimap.getByRole("button", { name: "Previous turn" });
+    const distanceFromBottom = () =>
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+    await vi.waitFor(() => {
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(distanceFromBottom()).toBeLessThan(2);
+    });
+    expect(load.element().getBoundingClientRect().bottom).toBeLessThan(
+      previous.element().getBoundingClientRect().top,
+    );
+    await minimap.getByRole("button", { name: /Jump to message/ }).hover();
+    const painted = screen.container.querySelector("[data-minimap-navigation-icon]")!;
+    await vi.waitFor(() => expect(getComputedStyle(painted.parentElement!).opacity).toBe("1"));
+    (load.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledOnce();
+    expect(distanceFromBottom()).toBeLessThan(2);
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={entries}
+        historyControls={{ ...historyControls, loading: true }}
+      />,
+    );
+    expect(document.activeElement).toBe(load.element());
+    expect(load.element()).toHaveAttribute("aria-busy", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledOnce();
+
+    const error = "Could not fetch the history page.";
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={entries}
+        historyControls={{ ...historyControls, error }}
+      />,
+    );
+    expect(document.activeElement).toBe(load.element());
+    await vi.waitFor(() => expect(painted.parentElement).toHaveTextContent(error));
+    await userEvent.keyboard("{Enter}");
+    expect(onLoadEarlier).toHaveBeenCalledTimes(2);
+
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[message("Earlier prompt", {}, "earlier"), ...entries]}
+        historyControls={{ ...historyControls, hasMoreHistory: false }}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(load.query()).toBeNull();
+      expect(distanceFromBottom()).toBeLessThan(2);
+      expect(document.activeElement).toBe(previous.element());
+    });
+  });
+
   it("keeps rows in item order after a reload or thread switch, before any timer runs", async () => {
     setup();
     // NVDA's browse mode keeps the first DOM order it reads, so a timer that sorts rows later is too late.
@@ -3024,6 +3093,7 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
     <div style={{ position: "relative", height: "240px", width: "200px" }}>
       <TimelineMinimap
         ref={ref}
+        onRestoreFocus={() => {}}
         hasPersistentGutter
         hitStrip={{ left: 0, width: 24 }}
         items={items}
@@ -3069,6 +3139,7 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
           <div style={{ position: "relative", height: "240px", width: "200px" }}>
             <TimelineMinimap
               ref={createRef()}
+              onRestoreFocus={vi.fn()}
               hasPersistentGutter
               hitStrip={{ left: 0, width: 24 }}
               items={items}

@@ -58,6 +58,7 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
   readonly onOpenDetails?: () => void;
+  readonly onOpenTurns?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -177,6 +178,14 @@ export function ThreadHeader(props: {
     const label = detailsVisible ? gt`Close thread details` : gt`Thread details`;
     const onPress = detailsVisible ? toggleAuxiliaryPane : props.onOpenDetails;
     if (layout.usesSplitView || (nativeColumns && isDuoDevice(deviceType))) {
+      if (props.onOpenTurns) {
+        actions.push({
+          accessibilityLabel: gt({ context: "conversation turn navigation" })`Turns`,
+          icon: "text.bubble",
+          separateBackground: false,
+          onPress: props.onOpenTurns,
+        });
+      }
       actions.push({
         accessibilityLabel: label,
         icon: "info.circle",
@@ -191,6 +200,16 @@ export function ThreadHeader(props: {
           icon: "ellipsis",
           separateBackground: false,
           items: [
+            ...(props.onOpenTurns
+              ? [
+                  {
+                    id: "thread-turns",
+                    title: gt({ context: "conversation turn navigation" })`Turns`,
+                    icon: "text.bubble" as const,
+                    onPress: props.onOpenTurns,
+                  },
+                ]
+              : []),
             { id: "thread-details", title: label, icon: "info.circle", onPress },
             ...menus.map((menu) => ({
               id: menu.title,

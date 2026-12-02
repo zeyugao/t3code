@@ -23,6 +23,7 @@ import {
   useRoute,
   type StaticScreenProps,
 } from "@react-navigation/native";
+import { Keyboard } from "react-native";
 import {
   createContext,
   use,
@@ -40,7 +41,10 @@ import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, MessageId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
-import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
+import {
+  isProviderNativeSubagentThread,
+  isCompactionCommandMessage,
+} from "@t3tools/contracts/orchestrationV2";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useConnectionsReady, workspaceConnections } from "../../state/workspace";
 import { useEnvironmentShellReadiness, useShellRemovedThread } from "../../state/shell";
@@ -142,6 +146,7 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { useThreadHistoryControls } from "./ThreadHistoryControls";
 import { ThreadOverviewPane } from "./ThreadOverviewPane";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
@@ -161,6 +166,12 @@ import {
 
 const selectHasDeferredTurnWork = (rows: ReadonlyArray<ThreadStructureVisibleTurnItem>) =>
   rows.some((row) => row.item.deferredWork?.deferredTurn === true);
+
+const selectHasConversationTurn = (rows: ReadonlyArray<ThreadStructureVisibleTurnItem>) =>
+  rows.some(
+    ({ item }) =>
+      item.type === "user_message" && !isCompactionCommandMessage({ ...item, role: "user" }),
+  );
 
 const selectRetryablePreparation = (structure: ThreadStructure | null) =>
   structure !== null &&
@@ -792,58 +803,23 @@ function ThreadRouteContent(
     label: "set thread interaction mode",
     reportFailure: false,
   });
-  const loadEarlierHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
-    label: "load earlier thread history",
-    reportFailure: false,
-  });
-  const hasDeferredTurnWork = useQuietVisibleTurnItemsValue(
+  const historyControls = useThreadHistoryControls(
     selectedThreadDetailRef,
-    selectHasDeferredTurnWork,
+    detailHistory,
+    useQuietVisibleTurnItemsValue(selectedThreadDetailRef, selectHasDeferredTurnWork),
   );
-  const historyControls = (() => {
-    const history = detailHistory;
-    if (!selectedThread) {
-      return undefined;
-    }
-    const gaps = history.gaps ?? [];
-    if (
-      !history.hasMoreHistory &&
-      history.error === null &&
-      gaps.length === 0 &&
-      !hasDeferredTurnWork
-    ) {
-      return undefined;
-    }
-    const load = async (throughEntryId?: string) => {
-      const result = await loadEarlierHistory({
-        environmentId: selectedThread.environmentId,
-        input: {
-          threadId: selectedThread.id,
-          ...(throughEntryId === undefined ? {} : { throughEntryId, detach: true }),
-        },
-      });
-      return (
-        result._tag === "Success" &&
-        (result.value._tag === "loaded" || result.value._tag === "busy")
-      );
-    };
-    return {
-      cursor: history.historyCursor,
-      hasMoreHistory: history.hasMoreHistory,
-      loading: history.loading,
-      error: history.error === null ? null : threadErrorText(history.error, m),
-      gaps,
-      hasDeferredTurnWork,
-      onLoadGap: (gapSeamItemId: string) =>
-        loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, gapSeamItemId },
-        }),
-      onLoadEarlier: () => load(),
-      onLoadThrough: load,
-    };
-  })();
+  const hasConversationTurn = useQuietVisibleTurnItemsValue(
+    selectedThreadDetailRef,
+    selectHasConversationTurn,
+  );
+  const readCurrentPrompt = useRef<(() => MessageId | null) | null>(null);
   const navigation = useNavigation();
+  const openTurns = () => {
+    if (!selectedThreadDetailRef) return;
+    const currentPromptId = readCurrentPrompt.current?.() ?? null;
+    Keyboard.dismiss();
+    navigation.navigate("ThreadTurns", { ...selectedThreadDetailRef, currentPromptId });
+  };
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -1555,6 +1531,11 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
+              onOpenTurns={
+                selectedThreadDetailRef && (historyControls?.hasMoreHistory || hasConversationTurn)
+                  ? openTurns
+                  : undefined
+              }
               onReturnToThread={props.onReturnToThread}
             />
           )
@@ -1612,6 +1593,7 @@ function ThreadRouteContent(
         respondingUserInputId={requests.respondingUserInputId}
         connectionStateLabel={routeConnectionState}
         historyControls={historyControls}
+        currentPromptReaderRef={readCurrentPrompt}
         activeThreadBusy={composer.activeThreadBusy}
         canStopThread={stopTarget !== null}
         backgroundStopBlocked={awaitingBootstrapTurn || composer.backgroundStopBlocked}

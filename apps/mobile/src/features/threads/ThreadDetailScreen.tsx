@@ -276,7 +276,8 @@ import {
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ThreadFeed } from "./ThreadFeed";
+import type { ThreadHistoryControls } from "./ThreadHistoryControls";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -349,7 +350,8 @@ export interface ThreadDetailScreenProps {
   readonly activePendingUserInputAnswers: Record<string, string | ReadonlyArray<string>> | null;
   readonly respondingUserInputId: RuntimeRequestId | null;
   readonly connectionStateLabel: EnvironmentConnectionPhase;
-  readonly historyControls?: ThreadFeedHistoryControls;
+  readonly historyControls?: ThreadHistoryControls;
+  readonly currentPromptReaderRef?: React.Ref<() => MessageId | null>;
   readonly activeThreadBusy: boolean;
   readonly canStopThread: boolean;
   readonly backgroundStopBlocked: boolean;
@@ -2016,6 +2018,7 @@ function ThreadDetailBody(
   };
 
   const feedProps = {
+    currentPromptReaderRef: props.currentPromptReaderRef,
     messageJumpPending: jumpMessageId !== null,
     toolCallVisibility,
     foldBackgroundUpdates,
