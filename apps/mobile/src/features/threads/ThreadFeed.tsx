@@ -148,6 +148,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -156,6 +157,7 @@ import {
   useId,
   type ComponentPropsWithRef,
   type Dispatch,
+  type Ref,
   type ReactNode,
   type RefObject,
   type SetStateAction,
@@ -293,7 +295,6 @@ import {
   type ThreadHistoryAutoLoadGap,
   type ThreadHistoryAutoLoadState,
   type ThreadHistoryAutoLoadViewport,
-  type ThreadHistoryGapSeam,
 } from "@t3tools/client-runtime/state/threads";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
@@ -301,6 +302,7 @@ import {
   resolveThreadWorkGroupInitialScroll,
   type ThreadFeedReflowAnchor,
   captureThreadFeedReadingPosition,
+  promptAtThreadFeedPosition,
   createThreadFeedReadingPositions,
   resolveThreadFeedOpening,
   type ThreadFeedReadingPosition,
@@ -397,6 +399,7 @@ import {
   THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
 } from "./threadFeedEndFollow";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
+import { ThreadHistoryLoadControl, type ThreadHistoryControls } from "./ThreadHistoryControls";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
 
 // iOS interactive dismissal starts only once the finger reaches the keyboard, below the floating
@@ -430,20 +433,6 @@ function isFreshTimestamp(input: string): boolean {
 
 function nowTimestampMs(): number {
   return performance.now();
-}
-
-export interface ThreadFeedHistoryControls {
-  readonly cursor: string | null;
-  readonly hasMoreHistory: boolean;
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly onLoadEarlier: () => Promise<boolean>;
-  /** Loads the entry, or the page around it when it is far back. */
-  readonly onLoadThrough: (entryId: string) => Promise<boolean>;
-  readonly gaps: ReadonlyArray<ThreadHistoryGapSeam>;
-  readonly onLoadGap: (seamItemId: string) => Promise<unknown>;
-  /** A visible turn item holds a deferred turn fold, which can hide a jump target. */
-  readonly hasDeferredTurnWork: boolean;
 }
 
 export interface ThreadFeedProps {
@@ -482,12 +471,14 @@ export interface ThreadFeedProps {
   readonly onJumpedToMessage?: () => void;
   /** Opens the feed at this row instead of its end, when the first render holds the row. */
   readonly resumePosition?: ThreadWorkGroupScrollPosition;
+  readonly currentPromptReaderRef?: Ref<() => MessageId | null>;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
+  readonly keyboardHeight?: number;
   readonly sendingWithKeyboard?: boolean;
   readonly fitShortFeedToViewport?: boolean;
   readonly contentBottomInset?: number;
-  readonly historyControls?: ThreadFeedHistoryControls;
+  readonly historyControls?: ThreadHistoryControls;
   readonly contentMaxWidth?: number;
   readonly contentSideInsets?: { readonly left: number; readonly right: number };
   readonly layoutVariant?: LayoutVariant;
@@ -4253,6 +4244,40 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             />
           ))
       : null;
+  const { contentInsetEndAdjustment, keyboardHeight = 0, keyboardOffset } = props;
+  useImperativeHandle(
+    props.currentPromptReaderRef,
+    () => () => {
+      const list = listRef.current;
+      const state = list?.getState();
+      if (!list || state?.dataKey !== feedThreadKey || state.data !== groupedFeed) return null;
+      if (state.isFollowingEnd || state.distanceFromEnd <= 2) {
+        const last = groupedFeed.length - 1;
+        return promptAtThreadFeedPosition(groupedFeed, last, last);
+      }
+      const anchor = list.anchorVisibleContent({ hold: false });
+      const anchorIndex = anchor ? state.indexByKey(anchor.key) : undefined;
+      if (!anchor || anchorIndex === undefined) return null;
+      // The list's bounds also include rows under the toolbar and composer.
+      const top = state.positionAtIndex(anchorIndex) + anchor.offset;
+      const coveredBottom =
+        contentInsetEndAdjustment.get() + Math.max(0, keyboardHeight - keyboardOffset);
+      return promptAtThreadFeedPosition(groupedFeed, anchorIndex, state.end, {
+        top: top + anchorTopInset,
+        bottom: top + state.scrollLength - coveredBottom,
+        positionAtIndex: state.positionAtIndex,
+      });
+    },
+    [
+      anchorTopInset,
+      contentInsetEndAdjustment,
+      feedThreadKey,
+      groupedFeed,
+      keyboardHeight,
+      keyboardOffset,
+      listRef,
+    ],
+  );
   const history = props.historyControls;
   const historyCursor = history?.cursor ?? null;
   const [readingHistoryFailed, setReadingHistoryFailed] = useState(false);
@@ -4328,14 +4353,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       cancelled = true;
     };
   }, [readingWorkFoldId]);
-  const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
     listRef.current = list;
     const bottom = contentInsetEndAdjustment.get();
     if (list && bottom > 0) list.reportContentInset({ bottom });
   };
   const jumpIndex = jumpReady
-    ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
+    ? groupedFeed.findIndex(
+        (entry) => entry.type === "message" && threadFeedEntryMatchesSource(entry, jumpToMessageId),
+      )
     : null;
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
@@ -5110,7 +5136,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     return (
       <View style={{ flex: 1, marginLeft: contentLeftInset, marginRight: contentRightInset }}>
         <ThreadFeedPlaceholder
-          title={gt("Loading messages…")}
+          title={gt`Loading messages…`}
           detail=""
           topInset={topContentInset}
           bottomInset={bottomContentInset}
@@ -5267,7 +5293,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   <WorktreePreparingHeader />
                 ) : null}
                 {props.historyControls ? (
-                  <ThreadFeedLoadEarlierControl {...props.historyControls} />
+                  <ThreadHistoryLoadControl {...props.historyControls} />
                 ) : null}
               </>
             }
@@ -5369,37 +5395,6 @@ function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<
         icon="ellipsis"
         loading={loading}
       />
-    </View>
-  );
-}
-
-function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
-  const gt = useGT();
-  const theme = useUniwindTheme();
-  const mutedColor = theme["--color-icon-subtle"];
-  if (!props.hasMoreHistory && props.error === null) {
-    return null;
-  }
-  return (
-    <View className="mb-3 items-center gap-1.5 px-2">
-      {props.hasMoreHistory ? (
-        <View className="self-center">
-          <Button
-            label={props.loading ? gt`Loading earlier activity…` : gt`Load earlier activity`}
-            tone="secondary"
-            accessibilityLabel={gt`Load earlier activity`}
-            disabled={props.loading}
-            onPress={() => void props.onLoadEarlier()}
-            icon="chevron.up"
-            loading={props.loading}
-          />
-        </View>
-      ) : null}
-      {props.error !== null ? (
-        <Text className="text-center text-xs" style={{ color: mutedColor }}>
-          {props.error}
-        </Text>
-      ) : null}
     </View>
   );
 }
