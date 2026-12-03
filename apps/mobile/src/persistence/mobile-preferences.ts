@@ -159,6 +159,9 @@ export interface Preferences {
   readonly codeFontSize?: number | null;
   readonly codeWordBreak?: boolean;
   readonly usageLimitsShowUsed?: boolean;
+  readonly markdownFileViewMode?: "preview" | "source";
+  readonly htmlFileViewMode?: "preview" | "source";
+  readonly tableFileViewMode?: "preview" | "source";
   readonly mathRenderingEnabled?: boolean;
   /** Unset means on: crash reports are sent unless the user turns them off. */
   readonly crashReportsEnabled?: boolean;
@@ -287,6 +290,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     codeFontSize?: number | null;
     codeWordBreak?: boolean;
     usageLimitsShowUsed?: boolean;
+    markdownFileViewMode?: "preview" | "source";
+    htmlFileViewMode?: "preview" | "source";
+    tableFileViewMode?: "preview" | "source";
     mathRenderingEnabled?: boolean;
     crashReportsEnabled?: boolean;
     connectionTracesEnabled?: boolean;
@@ -416,6 +422,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.codeWordBreak === "boolean") preferences.codeWordBreak = parsed.codeWordBreak;
   if (typeof parsed.usageLimitsShowUsed === "boolean")
     preferences.usageLimitsShowUsed = parsed.usageLimitsShowUsed;
+  for (const key of ["markdownFileViewMode", "htmlFileViewMode", "tableFileViewMode"] as const) {
+    const mode = parsed[key];
+    if (mode === "preview" || mode === "source") preferences[key] = mode;
+  }
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
   if (typeof parsed.crashReportsEnabled === "boolean") {
