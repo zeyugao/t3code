@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
-import { getDiffLineStat, getRenderablePatch, resolveFileDiffPath } from "./diffRendering";
-import { toolCallDiff } from "./toolCallDiff";
+import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import type { FileDiffMetadata } from "@pierre/diffs/types";
+import { toolCallDiff } from "./toolCallDiff.ts";
+
+function getRenderablePatch(patch: string | undefined) {
+  if (!patch) return null;
+  const files = parsePatchFiles(patch).flatMap((value) => value.files);
+  return files.length > 0 ? { kind: "files", files } : null;
+}
+const resolveFileDiffPath = (file: FileDiffMetadata) => file.name ?? file.prevName ?? "";
+const getDiffLineStat = (files: readonly FileDiffMetadata[]) => {
+  const hunks = files.flatMap((file) => file.hunks);
+  return {
+    additions: hunks.reduce((sum, hunk) => sum + hunk.additionLines, 0),
+    deletions: hunks.reduce((sum, hunk) => sum + hunk.deletionLines, 0),
+  };
+};
 
 describe("toolCallDiff", () => {
   it("builds a diff from the before and after snippets of a completed edit", () => {
