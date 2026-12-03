@@ -1,16 +1,20 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
-import { type M, mSource, msg } from "gt-react";
-
-import type { MessageResolver } from "../i18n/messages";
-import { getRenderablePatch, resolveFileDiffPath } from "./diffRendering";
+import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 type FileChange = Extract<OrchestrationV2TurnItem, { type: "file_change" }>;
 
-function toolCallPatch(
-  item: Pick<FileChange, "diffStr" | "fileName" | "changes" | "operation">,
-  m: M,
-) {
+function parseToolPatchFiles(patch: string) {
+  try {
+    return parsePatchFiles(patch).flatMap((parsed) => parsed.files);
+  } catch {
+    return [];
+  }
+}
+
+function toolCallPatch(item: Pick<FileChange, "diffStr" | "fileName" | "changes" | "operation">) {
   let patch = item.diffStr;
   if (!patch) return patch;
   const change = item.changes?.[0];
@@ -33,8 +37,8 @@ function toolCallPatch(
     const side = header[added ? 2 : 1]!.split("\t")[0]!.trim();
     const isNull = ["/dev/null", '"/dev/null"', "'/dev/null'"].includes(side);
     if (isNull || /^(?:Binary files .+ differ|GIT binary patch)\r?$/m.test(body)) return patch;
-    const parsed = getRenderablePatch(patch, "tool-call-format", undefined, m);
-    const file = parsed?.kind === "files" && parsed.files.length === 1 ? parsed.files[0] : null;
+    const files = parseToolPatchFiles(patch);
+    const file = files.length === 1 ? files[0] : null;
     const oppositeLines = added ? file?.deletionLines.length : file?.additionLines.length;
     if (file?.type !== "change" || oppositeLines) return patch;
     const eol = header[3] || "\n";
@@ -43,12 +47,11 @@ function toolCallPatch(
   }
   if (patch.startsWith("diff --git ") || patch.startsWith("--- ")) {
     if (!rawFileOperation) return patch;
-    const parsed = getRenderablePatch(patch, "tool-call-format", undefined, m);
+    const files = parseToolPatchFiles(patch);
     if (
-      parsed?.kind === "files" &&
-      parsed.files.every((file) => {
-        const path = resolveFileDiffPath(file).replaceAll("\\", "/");
-        // A multi-file patch gives an empty added or deleted file a header and no hunk.
+      files.length > 0 &&
+      files.every((file) => {
+        const path = (file.name ?? file.prevName ?? "").replaceAll("\\", "/");
         return (
           (file.hunks.length > 0 || (item.changes?.length ?? 0) > 1) &&
           item.changes?.some((recorded) => {
@@ -157,16 +160,12 @@ const toolCallDiffs = new WeakMap<
   ToolCallDiffItem,
   {
     readonly workspaceRoot: string | undefined;
-    readonly resolve: MessageResolver;
+    readonly resolve: M;
     readonly diff: ReturnType<typeof buildToolCallDiff>;
   }
 >();
 
-export function toolCallDiff(
-  item: ToolCallDiffItem,
-  workspaceRoot?: string,
-  resolve: MessageResolver = mSource,
-) {
+export function toolCallDiff(item: ToolCallDiffItem, workspaceRoot?: string, resolve: M = mSource) {
   const known = toolCallDiffs.get(item);
   if (known && known.workspaceRoot === workspaceRoot && known.resolve === resolve) {
     return known.diff;
@@ -176,11 +175,7 @@ export function toolCallDiff(
   return diff;
 }
 
-function buildToolCallDiff(
-  item: ToolCallDiffItem,
-  workspaceRoot: string | undefined,
-  resolve: MessageResolver,
-) {
+function buildToolCallDiff(item: ToolCallDiffItem, workspaceRoot: string | undefined, resolve: M) {
   const diff = recordedText(item.diffStr);
   const operation = item.changes?.[0]?.operation;
   const emptyContent = diff.text === "" ? "" : undefined;
@@ -219,10 +214,7 @@ function buildToolCallDiff(
   const patch =
     recordedPatch && recordedPatch.hunks.length > 0
       ? formatPatch(recordedPatch, FILE_HEADERS_ONLY)
-      : toolCallPatch(
-          { ...item, ...(diffText === undefined ? {} : { diffStr: diffText }) },
-          resolve,
-        );
+      : toolCallPatch({ ...item, ...(diffText === undefined ? {} : { diffStr: diffText }) });
   return {
     patch: relativeHeaderPaths(patch, workspaceRoot),
     content: patch?.trim()

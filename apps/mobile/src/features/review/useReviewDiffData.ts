@@ -197,7 +197,8 @@ export function useReviewDiffData(input: {
     useEnvironmentServerConfig(environmentId ?? null)?.environment.capabilities.reviewFileGroups ===
     true;
   const hideTestFilesPreference = useHideTestFilesPreference();
-  const { hideTestFiles } = hideTestFilesPreference;
+  const hideTestFiles =
+    selectedSection?.kind !== "tool-call" && hideTestFilesPreference.hideTestFiles;
   const lazyFiles = lazySource?.files;
   const seedIndices = useMemo(
     () => shownPatchIndices(lazyFiles ?? [], hideTestFiles, null),

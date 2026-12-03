@@ -992,6 +992,14 @@ export function formatItemFullDetail(
       .join("\n\n");
   }
   if (item.type === "system_notice") return systemNoticeLabel(item.message, resolve);
+  if (item.type === "file_change") {
+    const files = item.changes?.length
+      ? item.changes.map(({ path, oldPath }) => (oldPath ? `${oldPath} → ${path}` : path))
+      : [item.fileName];
+    return [...files, item.status === "failed" ? item.diffStr : undefined]
+      .filter(Boolean)
+      .join("\n");
+  }
   return JSON.stringify(
     {
       visibility: row.visibility,

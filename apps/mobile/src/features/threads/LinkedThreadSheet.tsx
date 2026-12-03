@@ -49,6 +49,7 @@ import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { CommandOutputNotice } from "./thread-command-output";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { FileChangeWorkLogDetail } from "./FileChangeWorkLogDetail";
 
 function ActivityRow(props: {
   readonly activity: ThreadFeedActivity;
@@ -128,7 +129,7 @@ function ActivityRow(props: {
           {activity.summary}
         </Text>
       </Pressable>
-      {body ? (
+      {body && shownItem.type !== "file_change" ? (
         <View className="mt-1 rounded-lg bg-subtle p-2">
           <Text selectable className="font-mono text-xs text-foreground-muted">
             {body}
@@ -149,6 +150,13 @@ function ActivityRow(props: {
         <View className="mt-1.5 self-start">
           <Button size="compact" tone="secondary" label={gt`Try again`} onPress={fetched.refresh} />
         </View>
+      ) : null}
+      {open && shownItem.type === "file_change" ? (
+        <FileChangeWorkLogDetail
+          row={row}
+          environmentId={target.environmentId}
+          viaEnvironmentId={target.viaEnvironmentId}
+        />
       ) : null}
     </View>
   );
