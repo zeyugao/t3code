@@ -7,8 +7,10 @@ import {
 } from "@t3tools/shared/fileLinks";
 import {
   isWorkspaceAudioPreviewPath,
+  isWorkspaceBrowserPreviewPath,
   isWorkspaceVideoPreviewPath,
 } from "@t3tools/shared/filePreview";
+import { isPdfFile } from "../../lib/filePreview";
 
 function isWindowsAbsolutePath(value: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
@@ -124,6 +126,13 @@ export function isSvgImagePreviewFile(path: string): boolean {
 
 export function isMarkdownPreviewFile(path: string): boolean {
   return /\.(?:md|mdx|markdown|mdown|mkd)$/i.test(path);
+}
+
+export function fileViewPreferenceKey(path: string) {
+  if (isMarkdownPreviewFile(path)) return "markdownFileViewMode";
+  if (filePreviewDelimiter({ name: path }) !== null) return "tableFileViewMode";
+  if (isWorkspaceBrowserPreviewPath(path) && !isPdfFile({ name: path })) return "htmlFileViewMode";
+  return null;
 }
 
 export function needsWorkspaceFileContents(input: {
