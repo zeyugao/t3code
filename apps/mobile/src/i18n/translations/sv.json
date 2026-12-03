@@ -5771,6 +5771,12 @@
   "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}",
   "c6e1f9e70af359df": "Samtalsturer",
   "e8e41eb289560cd0": "Inga samtalsturer i den inlästa konversationen",
+  "ef4bae5c5f3684f4": "Inspelat innehåll före",
+  "5e4a0e56a0788d86": "Inspelat innehåll efter",
+  "1a388d795a2ec1c3": "Tomt innehåll.",
+  "7e9cb3ca9f5470ae": "Ingen patch tillgänglig för den här markeringen.",
+  "f68da2cfff4a6d7c": "Det gick inte att redigera filen",
+  "afaf1bc8535e0adf": "Öppna diff",
   "8dc9cb559533afef": "Läs in tidigare omgångar",
   "b7a2793bd723a6b5": "Läser in tidigare omgångar…"
 }
