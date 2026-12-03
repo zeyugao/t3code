@@ -25,6 +25,18 @@ const viewerCases = [
   { viewer: "NewTaskFile", parent: "NewTaskFiles", threadId: null },
 ];
 
+it("uses the remembered mode for new tabs while existing tabs keep their mode", () => {
+  const first = focusFileTab(emptyOpenFiles, "README.md", false, "preview")!;
+  const second = focusFileTab(first, "notes.markdown", false, "source")!;
+  expect(focusFileTab(second, "README.md", true, "source")?.tabs).toEqual([
+    { path: "README.md", mode: "preview" },
+    { path: "notes.markdown", mode: "source" },
+  ]);
+  expect(
+    focusFileTab(closeFile(second, "README.md"), "README.md", false, "source")?.tabs.at(-1),
+  ).toEqual({ path: "README.md", mode: "source" });
+});
+
 function viewerStack({ viewer, parent, threadId }: (typeof viewerCases)[number]) {
   const router = StackRouter({ initialRouteName: parent });
   const config = { routeNames: [parent, viewer], routeParamList: {}, routeGetIdList: {} };
