@@ -652,6 +652,10 @@
       "types": "./src/work-log/entryIcon.ts",
       "default": "./src/work-log/entryIcon.ts"
     },
+    "./work-log/tool-call-diff": {
+      "types": "./src/work-log/toolCallDiff.ts",
+      "default": "./src/work-log/toolCallDiff.ts"
+    },
     "./work-log/presentation": {
       "types": "./src/work-log/presentation.ts",
       "default": "./src/work-log/presentation.ts"
@@ -942,6 +946,7 @@
     "@tiptap/extension-task-list": "^3.31.3",
     "@tiptap/pm": "^3.31.3",
     "@zip.js/zip.js": "2.25.0",
+    "diff": "9.0.0",
     "effect": "catalog:",
     "emoji-regex": "10.6.0",
     "emojibase-data": "18.0.0",
