@@ -700,6 +700,9 @@ describe("buildThreadFeed", () => {
     expect(activities[0]?.detail).toBe("vp check");
     expect(activities[1]?.getFullDetail()).toContain("keep input");
     expect(activities[2]?.detail).toBe("src/example.ts");
+    expect(activities[2]?.getFullDetail()).toBe("src/example.ts");
+    expect(activities[2]?.getCopyText()).not.toContain("sourceItemId");
+    expect(activities[2]?.fetchesDetail).toBe(false);
     expect(items[0]).toMatchObject({ output: rawOutput });
   });
 
@@ -719,6 +722,7 @@ describe("buildThreadFeed", () => {
     )[0]!;
     expect(workEntryRowLabel(activity.workEntry)).toBe("src/a.ts +2 more");
     expect(summarizeToolGroup([activity.workEntry]).summary).toBe("Changed 3 files");
+    expect(activity.getFullDetail()).toBe("src/a.ts\nsrc/b.ts\nsrc/original.ts → src/renamed.ts");
   });
 
   it("labels a running command without command text by its status", () => {

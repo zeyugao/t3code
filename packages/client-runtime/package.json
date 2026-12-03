@@ -591,6 +591,10 @@
       "types": "./src/work-log/threadFeed.ts",
       "default": "./src/work-log/threadFeed.ts"
     },
+    "./work-log/tool-call-diff": {
+      "types": "./src/work-log/toolCallDiff.ts",
+      "default": "./src/work-log/toolCallDiff.ts"
+    },
     "./work-log/presentation": {
       "types": "./src/work-log/presentation.ts",
       "default": "./src/work-log/presentation.ts"
@@ -801,6 +805,7 @@
     "@t3tools/source-control-core": "workspace:*",
     "@t3tools/source-control-definitions": "workspace:*",
     "@zip.js/zip.js": "2.25.0",
+    "diff": "9.0.0",
     "effect": "catalog:",
     "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",

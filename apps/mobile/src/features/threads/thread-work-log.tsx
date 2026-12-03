@@ -1,4 +1,5 @@
 import { CommandTaskActions } from "./CommandTaskActions";
+import { FileChangeWorkLogDetail } from "./FileChangeWorkLogDetail";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
@@ -512,6 +513,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
       copied={props.copiedRowId === row.id}
       expanded={props.expandedRows[row.id] ?? false}
       environmentId={props.environmentId}
+      workspaceRoot={props.workspaceRoot}
       iconSubtleColor={props.iconSubtleColor}
       onCopyRow={props.onCopyRow}
       onToggleRow={props.onToggleRow}
@@ -1126,6 +1128,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const fetchedItem = fetchedDetail.data?.item ?? null;
   const isRead = toolGroupAction(row.workEntry) === "read";
   const shownItem = fetchedItem ?? row.projectedItem.item;
+  const isFileChange = shownItem.type === "file_change";
   const call =
     expanded && !isRead && shownItem.type === "command_execution"
       ? toolCallLines({ command: shownItem.input })
@@ -1142,6 +1145,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       : null;
   const fullDetail =
     expanded &&
+    !isFileChange &&
     !reasoning &&
     !call &&
     !row.workEntry.questionAnswer &&
@@ -1381,6 +1385,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
 
       {expanded &&
       (reasoning ||
+        isFileChange ||
         fullDetail ||
         call ||
         fetchedOutput ||
@@ -1423,104 +1428,119 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               </View>
             ))}
           </FilePreviewGallery>
-          <ScrollView
-            nestedScrollEnabled
-            directionalLockEnabled
-            showsVerticalScrollIndicator
-            className="max-h-60"
-            contentContainerStyle={{ paddingRight: 8 }}
-          >
-            {reasoning ? (
-              props.renderReasoning(reasoning.text)
-            ) : call ? (
-              [
-                call.command ? (
-                  <CommandCodeText
-                    key="command"
-                    command={call.command}
-                    theme={props.themeAppearance}
-                  />
-                ) : null,
-                ...(call.args ?? []).map((argument) => {
-                  const { key, text, inlineJson } = argument;
-                  const language = toolArgumentLanguage(
-                    argument,
-                    shownItem.type === "dynamic_tool" ? shownItem : undefined,
-                  );
-                  const value = language ? (
-                    <ToolCodeText code={text} language={language} theme={props.themeAppearance} />
-                  ) : (
-                    text
-                  );
-                  return language && !inlineJson ? (
-                    <View key={key}>
-                      <Text className="font-mono text-2xs leading-normal text-foreground-muted">
-                        {key}
-                      </Text>
-                      {value}
-                    </View>
-                  ) : (
-                    <Text
-                      key={key}
-                      selectable
-                      className="font-mono text-2xs leading-normal text-foreground"
-                    >
-                      {key} {value}
-                    </Text>
-                  );
-                }),
-                call.argsText,
-              ]
-                .filter((line) => Boolean(line))
-                .map(
-                  (line, index) =>
-                    /* oxlint-disable react/no-array-index-key -- Log lines are stateless positions within this output. */ typeof line ===
-                    "string" ? (
+          {isFileChange ? (
+            <FileChangeWorkLogDetail
+              row={row.projectedItem}
+              environmentId={props.environmentId}
+              workspaceRoot={props.workspaceRoot ?? null}
+            />
+          ) : (
+            <ScrollView
+              nestedScrollEnabled
+              directionalLockEnabled
+              showsVerticalScrollIndicator
+              className="max-h-60"
+              contentContainerStyle={{ paddingRight: 8 }}
+            >
+              {reasoning ? (
+                props.renderReasoning(reasoning.text)
+              ) : call ? (
+                [
+                  call.command ? (
+                    <CommandCodeText
+                      key="command"
+                      command={call.command}
+                      theme={props.themeAppearance}
+                    />
+                  ) : null,
+                  ...(call.args ?? []).map((argument) => {
+                    const { key, text, inlineJson } = argument;
+                    const language = toolArgumentLanguage(
+                      argument,
+                      shownItem.type === "dynamic_tool" ? shownItem : undefined,
+                    );
+                    const value = language ? (
+                      <ToolCodeText code={text} language={language} theme={props.themeAppearance} />
+                    ) : (
+                      text
+                    );
+                    return language && !inlineJson ? (
+                      <View key={key}>
+                        <Text className="font-mono text-2xs leading-normal text-foreground-muted">
+                          {key}
+                        </Text>
+                        {value}
+                      </View>
+                    ) : (
                       <Text
-                        key={`${index}:${line}`}
+                        key={key}
                         selectable
                         className="font-mono text-2xs leading-normal text-foreground"
                       >
-                        {isJsonToolText(line) ? (
-                          <ToolCodeText code={line} language="json" theme={props.themeAppearance} />
-                        ) : (
-                          line
-                        )}
+                        {key} {value}
                       </Text>
-                    ) : (
-                      line
-                    ) /* oxlint-enable react/no-array-index-key */,
-                )
-            ) : fullDetail ? (
-              <Text selectable className="font-mono text-2xs leading-normal text-foreground-muted">
-                {isJsonToolText(fullDetail) ? (
-                  <ToolCodeText code={fullDetail} language="json" theme={props.themeAppearance} />
-                ) : (
-                  fullDetail
-                )}
-              </Text>
-            ) : null}
-            {fetchedOutput ? (
-              <Text
-                selectable
-                className={cn(
-                  "font-mono text-2xs leading-normal text-foreground-muted",
-                  (!call || call.command || call.args || call.argsText) && "mt-1.5",
-                )}
-              >
-                {isJsonToolText(fetchedOutput) ? (
-                  <ToolCodeText
-                    code={fetchedOutput}
-                    language="json"
-                    theme={props.themeAppearance}
-                  />
-                ) : (
-                  fetchedOutput
-                )}
-              </Text>
-            ) : null}
-            {streamsOutput ? null : exitLine}
-          </ScrollView>
+                    );
+                  }),
+                  call.argsText,
+                ]
+                  .filter((line) => Boolean(line))
+                  .map(
+                    (line, index) =>
+                      /* oxlint-disable react/no-array-index-key -- Log lines are stateless positions within this output. */ typeof line ===
+                      "string" ? (
+                        <Text
+                          key={`${index}:${line}`}
+                          selectable
+                          className="font-mono text-2xs leading-normal text-foreground"
+                        >
+                          {isJsonToolText(line) ? (
+                            <ToolCodeText
+                              code={line}
+                              language="json"
+                              theme={props.themeAppearance}
+                            />
+                          ) : (
+                            line
+                          )}
+                        </Text>
+                      ) : (
+                        line
+                      ) /* oxlint-enable react/no-array-index-key */,
+                  )
+              ) : fullDetail ? (
+                <Text
+                  selectable
+                  className="font-mono text-2xs leading-normal text-foreground-muted"
+                >
+                  {isJsonToolText(fullDetail) ? (
+                    <ToolCodeText code={fullDetail} language="json" theme={props.themeAppearance} />
+                  ) : (
+                    fullDetail
+                  )}
+                </Text>
+              ) : null}
+              {fetchedOutput ? (
+                <Text
+                  selectable
+                  className={cn(
+                    "font-mono text-2xs leading-normal text-foreground-muted",
+                    (!call || call.command || call.args || call.argsText) && "mt-1.5",
+                  )}
+                >
+                  {isJsonToolText(fetchedOutput) ? (
+                    <ToolCodeText
+                      code={fetchedOutput}
+                      language="json"
+                      theme={props.themeAppearance}
+                    />
+                  ) : (
+                    fetchedOutput
+                  )}
+                </Text>
+              ) : null}
+              {streamsOutput ? null : exitLine}
+            </ScrollView>
+          )}
           {streamsOutput ? (
             <>
               <ThreadCommandOutput

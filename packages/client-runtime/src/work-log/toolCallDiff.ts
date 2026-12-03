@@ -1,11 +1,18 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
-import { msg } from "gt-react";
-
-import { m, type MessageResolver } from "../i18n/messages";
-import { getRenderablePatch, resolveFileDiffPath } from "./diffRendering";
+import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import { mFallback, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 type FileChange = Extract<OrchestrationV2TurnItem, { type: "file_change" }>;
+
+function parseToolPatchFiles(patch: string) {
+  try {
+    return parsePatchFiles(patch).flatMap((parsed) => parsed.files);
+  } catch {
+    return [];
+  }
+}
 
 function toolCallPatch(item: Pick<FileChange, "diffStr" | "fileName" | "changes">) {
   let patch = item.diffStr;
@@ -19,12 +26,11 @@ function toolCallPatch(item: Pick<FileChange, "diffStr" | "fileName" | "changes"
     !multiFilePatch && (change?.operation === "add" || change?.operation === "delete");
   if (patch.startsWith("diff --git ") || patch.startsWith("--- ")) {
     if (!rawFileOperation) return patch;
-    const parsed = getRenderablePatch(patch, "tool-call-format");
+    const files = parseToolPatchFiles(patch);
     if (
-      parsed?.kind === "files" &&
-      parsed.files.every((file) => {
-        const path = resolveFileDiffPath(file).replaceAll("\\", "/");
-        // A multi-file patch gives an empty added or deleted file a header and no hunk.
+      files.length > 0 &&
+      files.every((file) => {
+        const path = (file.name ?? file.prevName ?? "").replaceAll("\\", "/");
         return (
           (file.hunks.length > 0 || (item.changes?.length ?? 0) > 1) &&
           item.changes?.some((recorded) => {
@@ -111,7 +117,7 @@ export function toolCallDiff(
   item: Pick<FileChange, "diffStr" | "fileName" | "changes" | "oldStr" | "newStr"> &
     Partial<Pick<FileChange, "status">>,
   workspaceRoot?: string,
-  resolve: MessageResolver = m,
+  resolve: M = mFallback,
 ) {
   const diff = recordedText(item.diffStr);
   const operation = item.changes?.[0]?.operation;

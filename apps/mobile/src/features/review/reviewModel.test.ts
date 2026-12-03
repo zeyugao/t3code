@@ -1,3 +1,5 @@
+import { ProviderDriverKind } from "@t3tools/contracts";
+import { m } from "../../i18n/messages";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -9,6 +11,39 @@ import {
   type ReviewRenderableFile,
   type ReviewSectionItem,
 } from "./reviewModel";
+import { reviewToolCallDiff } from "./reviewToolCallDiff";
+
+it.each([
+  ["codex", "@@ -2 +2 @@\n-before\n+after\n"],
+  ["pi", "--- edit.ts\n+++ edit.ts\n@@ -2 +2 @@\n-before\n+after\n"],
+  [
+    "claudeAgent",
+    JSON.stringify({
+      filePath: "/work/edit.ts",
+      structuredPatch: [
+        { oldStart: 2, oldLines: 1, newStart: 2, newLines: 1, lines: ["-before", "+after"] },
+      ],
+    }),
+  ],
+] as const)("renders the recorded %s edit in the mobile diff surface", (provider, diffStr) => {
+  const { patch } = reviewToolCallDiff(
+    {
+      nativeItemRef: {
+        driver: ProviderDriverKind.make(provider),
+        nativeId: "edit",
+        strength: "strong",
+      },
+      fileName: "/work/edit.ts",
+      diffStr,
+    },
+    "/work",
+    m,
+  );
+  expect(buildReviewParsedDiff(patch, "tool-call")).toMatchObject({
+    kind: "files",
+    files: [{ path: "edit.ts", additions: 1, deletions: 1 }],
+  });
+});
 
 function makeSection(id: string): ReviewSectionItem {
   return {

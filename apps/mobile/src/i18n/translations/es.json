@@ -23327,6 +23327,8 @@
       }
     ]
   ],
+  "4bb4b32106c1f2a9": "Contenido registrado antes",
+  "3c508acf751e65ff": "Contenido registrado después",
   "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
   "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
   "197540259e659e3f": "Se eliminarán los borradores de archivos sin guardar de esta conexión.",
@@ -23366,10 +23368,14 @@
   "d4d03d551a405047": "Borradores de archivos",
   "860c41b2506a095d": "Es posible que el terminal siga en ejecución.",
   "a6f4892252bb0fc9": "Descartar de todos modos",
+  "89a9b0978998f956": "Contenido vacío.",
+  "0c034466ee848dbd": "No hay ningún parche disponible para esta selección.",
+  "c2f4bd407c5724e2": "No se pudo editar el archivo",
   "3e36a2d818bd32b9": "Ejecutar en segundo plano",
   "2eb40841ed8d1712": "Historial de salida",
   "b229208950c48df2": "Salida anterior",
   "a59cdd55c791dba5": "Cerrar historial de salida",
+  "0a669d9783403000": "Abrir diff",
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "8e87a705b94895b2": "En ejecución",
   "df8851caf9987a0c": "No se pudo retroceder en la conversación",

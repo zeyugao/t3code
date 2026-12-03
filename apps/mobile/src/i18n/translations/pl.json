@@ -28448,6 +28448,8 @@
       }
     ]
   ],
+  "4bb4b32106c1f2a9": "Zapisana zawartość przed zmianą",
+  "3c508acf751e65ff": "Zapisana zawartość po zmianie",
   "980cff31e6185c9d": "Zwolnij miejsce na załączniki tej wiadomości w edytorze przed cofnięciem.",
   "c7b7ceb884664b8e": "Ta wiadomość zawiera załącznik, którego nie można przywrócić.",
   "197540259e659e3f": "Wszystkie niezapisane wersje robocze plików dla tego połączenia zostaną usunięte.",
@@ -28487,10 +28489,14 @@
   "d4d03d551a405047": "Wersje robocze plików",
   "860c41b2506a095d": "Terminal może wciąż działać.",
   "a6f4892252bb0fc9": "Mimo to odrzuć",
+  "89a9b0978998f956": "Brak zawartości.",
+  "0c034466ee848dbd": "Brak dostępnej poprawki dla tego wyboru.",
+  "c2f4bd407c5724e2": "Edycja pliku nie powiodła się",
   "3e36a2d818bd32b9": "Przenieś do tła",
   "2eb40841ed8d1712": "Historia logów",
   "b229208950c48df2": "Wcześniejsze dane wyjściowe",
   "a59cdd55c791dba5": "Zamknij historię logów",
+  "0a669d9783403000": "Otwórz porównanie",
   "2f1833ad03b2c8e2": "Poprzedni agenci",
   "8e87a705b94895b2": "W toku",
   "df8851caf9987a0c": "Nie udało się cofnąć rozmowy",

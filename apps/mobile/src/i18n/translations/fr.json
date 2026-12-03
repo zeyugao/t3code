@@ -23195,6 +23195,8 @@
       }
     ]
   ],
+  "4bb4b32106c1f2a9": "Contenu enregistré avant",
+  "3c508acf751e65ff": "Contenu enregistré après",
   "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
   "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
   "197540259e659e3f": "Les brouillons de fichiers non enregistrés de cette connexion seront supprimés.",
@@ -23234,10 +23236,14 @@
   "d4d03d551a405047": "Brouillons de fichiers",
   "860c41b2506a095d": "Le terminal est peut-être toujours en cours d’exécution.",
   "a6f4892252bb0fc9": "Ignorer et supprimer",
+  "89a9b0978998f956": "Contenu vide.",
+  "0c034466ee848dbd": "Aucun patch disponible pour cette sélection.",
+  "c2f4bd407c5724e2": "Échec de la modification du fichier",
   "3e36a2d818bd32b9": "Exécuter en arrière-plan",
   "2eb40841ed8d1712": "Historique des logs",
   "b229208950c48df2": "Sortie précédente",
   "a59cdd55c791dba5": "Fermer l’historique des logs",
+  "0a669d9783403000": "Ouvrir le diff",
   "2f1833ad03b2c8e2": "Agents précédents",
   "8e87a705b94895b2": "En cours",
   "df8851caf9987a0c": "Impossible de revenir en arrière dans la conversation",

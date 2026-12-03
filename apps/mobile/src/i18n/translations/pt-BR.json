@@ -23312,6 +23312,8 @@
       }
     ]
   ],
+  "4bb4b32106c1f2a9": "Conteúdo gravado antes",
+  "3c508acf751e65ff": "Conteúdo gravado depois",
   "980cff31e6185c9d": "Abra espaço para os anexos desta mensagem no editor de mensagens antes de voltar.",
   "c7b7ceb884664b8e": "Esta mensagem tem um anexo que não pode ser restaurado.",
   "197540259e659e3f": "Os rascunhos de arquivos não salvos desta conexão serão excluídos.",
@@ -23351,10 +23353,14 @@
   "d4d03d551a405047": "Rascunhos de arquivos",
   "860c41b2506a095d": "O terminal pode ainda estar em execução.",
   "a6f4892252bb0fc9": "Descartar mesmo assim",
+  "89a9b0978998f956": "Conteúdo vazio.",
+  "0c034466ee848dbd": "Nenhum patch disponível para esta seleção.",
+  "c2f4bd407c5724e2": "Falha ao editar o arquivo",
   "3e36a2d818bd32b9": "Mover para segundo plano",
   "2eb40841ed8d1712": "Histórico de saída",
   "b229208950c48df2": "Saída anterior",
   "a59cdd55c791dba5": "Fechar histórico de saída",
+  "0a669d9783403000": "Abrir diff",
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "8e87a705b94895b2": "Em execução",
   "df8851caf9987a0c": "Não foi possível voltar na conversa",

@@ -23238,6 +23238,8 @@
       }
     ]
   ],
+  "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
+  "3c508acf751e65ff": "Aufgezeichneter Inhalt nachher",
   "980cff31e6185c9d": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
   "c7b7ceb884664b8e": "Diese Nachricht hat einen Anhang, der nicht wiederhergestellt werden kann.",
   "197540259e659e3f": "Ungespeicherte Dateientwürfe dieser Verbindung werden gelöscht.",
@@ -23277,10 +23279,14 @@
   "d4d03d551a405047": "Dateientwürfe",
   "860c41b2506a095d": "Das Terminal läuft möglicherweise noch.",
   "a6f4892252bb0fc9": "Trotzdem verwerfen",
+  "89a9b0978998f956": "Leerer Inhalt.",
+  "0c034466ee848dbd": "Für diese Auswahl ist kein Patch verfügbar.",
+  "c2f4bd407c5724e2": "Dateibearbeitung fehlgeschlagen",
   "3e36a2d818bd32b9": "In den Hintergrund verschieben",
   "2eb40841ed8d1712": "Protokollverlauf",
   "b229208950c48df2": "Frühere Ausgabe",
   "a59cdd55c791dba5": "Protokollverlauf schließen",
+  "0a669d9783403000": "Diff öffnen",
   "2f1833ad03b2c8e2": "Frühere Agenten",
   "8e87a705b94895b2": "Läuft",
   "df8851caf9987a0c": "Unterhaltung konnte nicht zurückgesetzt werden",
