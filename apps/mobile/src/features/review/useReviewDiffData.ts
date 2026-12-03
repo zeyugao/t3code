@@ -186,7 +186,8 @@ export function useReviewDiffData(input: {
   const { environmentId, cwd } = input;
   const scope = JSON.stringify([environmentId, cwd, lazySource?.kind, source?.baseRef]);
   const hideTestFilesPreference = useHideTestFilesPreference();
-  const { hideTestFiles } = hideTestFilesPreference;
+  const hideTestFiles =
+    selectedSection?.kind !== "tool-call" && hideTestFilesPreference.hideTestFiles;
   const lazyFiles = lazySource?.files;
   const seedIndices = useMemo(
     () => shownPatchIndices(lazyFiles ?? [], hideTestFiles, null),

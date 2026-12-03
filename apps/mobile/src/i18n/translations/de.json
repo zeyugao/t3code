@@ -5771,6 +5771,12 @@
   "6b2c1ffa65525987": "{count, plural, one {{count} Agent läuft} other {{count} Agenten laufen}}",
   "c6e1f9e70af359df": "Dialogrunden",
   "e8e41eb289560cd0": "Keine Dialogrunden im geladenen Gespräch",
+  "ef4bae5c5f3684f4": "Aufgezeichneter Inhalt vorher",
+  "5e4a0e56a0788d86": "Aufgezeichneter Inhalt nachher",
+  "1a388d795a2ec1c3": "Leerer Inhalt.",
+  "7e9cb3ca9f5470ae": "Für diese Auswahl ist kein Patch verfügbar.",
+  "f68da2cfff4a6d7c": "Dateibearbeitung fehlgeschlagen",
+  "afaf1bc8535e0adf": "Diff öffnen",
   "8dc9cb559533afef": "Frühere Runden laden",
   "b7a2793bd723a6b5": "Frühere Runden werden geladen…"
 }
