@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import { getRenderablePatch, resolveFileDiffPath } from "./diffRendering";
-import { toolCallDiff } from "./toolCallDiff";
+import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import type { FileDiffMetadata } from "@pierre/diffs/types";
+import { toolCallDiff } from "./toolCallDiff.ts";
+
+function getRenderablePatch(patch: string | undefined) {
+  if (!patch) return null;
+  const files = parsePatchFiles(patch).flatMap((value) => value.files);
+  return files.length > 0 ? { kind: "files", files } : null;
+}
+const resolveFileDiffPath = (file: FileDiffMetadata) => file.name ?? file.prevName ?? "";
 
 describe("toolCallDiff", () => {
   it("renders recorded hunks without reading a repository, including renamed paths", () => {

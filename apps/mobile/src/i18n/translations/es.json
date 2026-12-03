@@ -5765,6 +5765,12 @@
   "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}",
   "c6e1f9e70af359df": "Turnos",
   "e8e41eb289560cd0": "No hay turnos en la conversación cargada",
+  "ef4bae5c5f3684f4": "Contenido registrado antes",
+  "5e4a0e56a0788d86": "Contenido registrado después",
+  "1a388d795a2ec1c3": "Contenido vacío.",
+  "7e9cb3ca9f5470ae": "No hay ningún parche disponible para esta selección.",
+  "f68da2cfff4a6d7c": "No se pudo editar el archivo",
+  "afaf1bc8535e0adf": "Abrir diff",
   "8dc9cb559533afef": "Cargar turnos anteriores",
   "b7a2793bd723a6b5": "Cargando turnos anteriores…"
 }

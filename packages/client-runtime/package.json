@@ -503,6 +503,10 @@
       "types": "./src/work-log/itemDetail.ts",
       "default": "./src/work-log/itemDetail.ts"
     },
+    "./work-log/tool-call-diff": {
+      "types": "./src/work-log/toolCallDiff.ts",
+      "default": "./src/work-log/toolCallDiff.ts"
+    },
     "./work-log/presentation": {
       "types": "./src/work-log/presentation.ts",
       "default": "./src/work-log/presentation.ts"
