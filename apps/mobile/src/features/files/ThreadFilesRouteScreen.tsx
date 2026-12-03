@@ -75,6 +75,8 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { useMediaActions } from "../../state/mediaActions";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
@@ -143,6 +145,7 @@ import {
   basename,
   fileHeaderSubtitle,
   fileRoutePathSegments,
+  fileViewPreferenceKey,
   resolveFileLinkPath,
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
@@ -913,12 +916,26 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       isAudioFile ||
       isEpubFile ||
       filePreviewDelimiter({ name: relativePath }) !== null);
-  const activeMode = opening.forceSource ? "source" : (tab?.mode ?? defaultViewMode(relativePath));
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const preferenceKey = relativePath === null ? null : fileViewPreferenceKey(relativePath);
+  const preferencesReady = preferenceKey === null || !AsyncResult.isInitial(preferences);
+  const preferredMode =
+    preferenceKey !== null && AsyncResult.isSuccess(preferences)
+      ? preferences.value[preferenceKey]
+      : undefined;
+  const initialMode = preferredMode ?? defaultViewMode(relativePath);
+  const activeMode = opening.forceSource ? "source" : (tab?.mode ?? initialMode);
   const setMode = (mode: FileViewMode) => {
     if (relativePath === null) return;
+    const rememberMode = () => {
+      if (preferenceKey !== null && preferredMode !== mode) {
+        void savePreferences({ [preferenceKey]: mode });
+      }
+    };
     const markdownPreview = mode === "preview" && isMarkdownPreviewFile(relativePath);
     const changesMode = mode !== activeMode || opening.forceSource;
-    if (!changesMode && !markdownPreview) return;
+    if (!changesMode && !markdownPreview) return rememberMode();
     captureBeforeAction(() => {
       if (markdownPreview && fileContents !== null && !waitingForPosition) {
         const request = {
@@ -929,6 +946,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       } else {
         setPreviewRequest(undefined);
       }
+      rememberMode();
       if (!changesMode) return;
       setOpening((current) => ({ ...current, forceSource: false, revealLine: null }));
       if (mode !== activeMode) setTextSelection(null);
@@ -1065,13 +1083,20 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   useLayoutEffect(() => {
     if (
       !ready ||
+      !preferencesReady ||
       !focused ||
       !navigation.isFocused() ||
       viewerScope === null ||
       relativePath === null
     )
       return;
-    const next = focusFileTab(fileViewerStore.tabs(viewerScope), relativePath, historical);
+    const current = fileViewerStore.tabs(viewerScope);
+    const next = focusFileTab(
+      current,
+      relativePath,
+      historical,
+      preferenceKey === null ? undefined : initialMode,
+    );
     if (next === null) {
       skipHistoricalViewer();
     } else if (!metadataPending) {
@@ -1090,6 +1115,9 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     }
   }, [
     ready,
+    preferencesReady,
+    preferenceKey,
+    initialMode,
     focused,
     metadataPending,
     directoryPath,
@@ -1103,6 +1131,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   useLayoutEffect(() => {
     if (
       !ready ||
+      !preferencesReady ||
       !focused ||
       !hasTab ||
       closedHistoricalTab ||
@@ -1123,6 +1152,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     navigation.setParams({ line: undefined, lineRequest: undefined });
   }, [
     ready,
+    preferencesReady,
     focused,
     hasTab,
     closedHistoricalTab,
@@ -1735,6 +1765,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   if (
     !ready ||
+    !preferencesReady ||
     metadataPending ||
     closedHistoricalTab ||
     (directoryPath !== null && documentLinkOrigin)
