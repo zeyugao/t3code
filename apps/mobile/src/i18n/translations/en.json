@@ -13767,5 +13767,11 @@
   "6c6b7cecfed0e54c": "Turns",
   "54667f9a590bed16": "Load earlier turns",
   "95e434270986b514": "Loading earlier turns…",
-  "1c68be4c9de9626d": "No turns in the loaded conversation"
+  "1c68be4c9de9626d": "No turns in the loaded conversation",
+  "4bb4b32106c1f2a9": "Recorded content before",
+  "3c508acf751e65ff": "Recorded content after",
+  "89a9b0978998f956": "Empty content.",
+  "0c034466ee848dbd": "No patch available for this selection.",
+  "c2f4bd407c5724e2": "File edit failed",
+  "0a669d9783403000": "Open diff"
 }

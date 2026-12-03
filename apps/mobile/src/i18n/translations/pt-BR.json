@@ -13970,5 +13970,11 @@
   "6c6b7cecfed0e54c": "Turnos",
   "54667f9a590bed16": "Carregar turnos anteriores",
   "95e434270986b514": "Carregando turnos anteriores…",
-  "1c68be4c9de9626d": "Não há turnos na conversa carregada"
+  "1c68be4c9de9626d": "Não há turnos na conversa carregada",
+  "4bb4b32106c1f2a9": "Conteúdo gravado antes",
+  "3c508acf751e65ff": "Conteúdo gravado depois",
+  "89a9b0978998f956": "Conteúdo vazio.",
+  "0c034466ee848dbd": "Nenhum patch disponível para esta seleção.",
+  "c2f4bd407c5724e2": "Falha ao editar o arquivo",
+  "0a669d9783403000": "Abrir diff"
 }

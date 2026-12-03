@@ -52,6 +52,7 @@ import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
 import { useReviewSections } from "./useReviewSections";
+import { useReviewToolCall, type ToolCallReviewTarget } from "./useReviewToolCall";
 import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { resolveReviewAvailability } from "./reviewAvailability";
@@ -403,6 +404,7 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
 type ReviewSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly toolCall?: ToolCallReviewTarget;
 }>;
 
 export function ReviewSheet(props: ReviewSheetProps) {
@@ -410,11 +412,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const reduceMotion = useReduceMotionEnabled();
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
   const { panes } = useWorkspacePaneState();
+  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const insets = useSafeAreaInsets();
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
-  const { environmentId, threadId } = props.route.params;
+  const { environmentId, threadId, toolCall } = props.route.params;
   const environment = useEnvironmentPresentation(environmentId);
   const retryEnvironment = useRetryEnvironment();
   const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
@@ -424,19 +427,20 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const topContentInset = useContentTopInset();
   const bottomContentInset = useSheetContentBottomInset();
 
-  const {
-    error,
-    reviewSections,
-    selectedSection,
-    refreshSelectedSection,
-    selectSection,
-    isSelectedSectionPending,
-  } = useReviewSections({
-    enabled: isEnvironmentReady,
+  const review = useReviewSections({
+    enabled: isEnvironmentReady && toolCall === undefined,
     environmentId,
     threadId,
     reviewCache,
   });
+  const recorded = useReviewToolCall(environmentId, threadId, toolCall, isEnvironmentReady);
+  const selectedSection = toolCall === undefined ? review.selectedSection : recorded.section;
+  const reviewSections = toolCall === undefined ? review.reviewSections : [];
+  const error = toolCall === undefined ? review.error : recorded.error;
+  const refreshSelectedSection =
+    toolCall === undefined ? review.refreshSelectedSection : recorded.refresh;
+  const isSelectedSectionPending =
+    toolCall === undefined ? review.isSelectedSectionPending : recorded.isLoading;
   useReviewDiffPrewarming({
     threadKey: reviewCache.threadKey,
     sections: reviewSections,
@@ -466,8 +470,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
     environmentId,
     cwd: selectedThreadCwd,
     selectedSection,
-    draftMessage,
-    draftContext,
+    draftMessage: toolCall === undefined ? draftMessage : "",
+    draftContext: toolCall === undefined ? draftContext : undefined,
     repositoryFilter:
       selectedRepository === null || repositoryGroups === undefined
         ? null
@@ -517,7 +521,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const commentSelection = useReviewCommentSelectionController({
     environmentId,
     threadId,
-    selectedSection,
+    selectedSection: toolCall === undefined ? selectedSection : null,
     nativeReviewDiffData,
   });
   const reviewContentKey = selectedSection
@@ -723,24 +727,62 @@ export function ReviewSheet(props: ReviewSheetProps) {
           content={{ active: "changes", panes: [{ key: "changes", render: renderInspector }] }}
         />
       ) : null}
-      <ReviewHeader
-        environmentId={environmentId}
-        threadId={threadId}
-        title={headerTitleText}
-        subtitle={headerSubtitle}
-        androidSubtitle={androidHeaderSubtitle}
-        selectedThreadCwd={selectedThreadCwd}
-        sectionMenu={sectionMenu}
-        selectedSection={selectedSection}
-        showSectionToolbar={showSectionToolbar}
-        showChangedFilesToggle={showChangedFilesToggle}
-        selectedRepositoryKey={selectedRepository?.key ?? null}
-        onSelectRepository={handleSelectRepository}
-        fileFilter={fileFilter}
-        onRefresh={handlePullToRefresh}
-        onSelectSection={selectSection}
-        onReturnToThread={handleReturnToThread}
-      />
+      {toolCall !== undefined ? (
+        <AppBar
+          title={headerTitleText}
+          subtitle={headerSubtitle}
+          onBack={handleReturnToThread}
+          backInSplitView={{ accessibilityLabel: gt("Back to chat"), icon: "chevron.left" }}
+          actions={
+            showChangedFilesToggle
+              ? [
+                  {
+                    accessibilityLabel: panes.auxiliaryPaneVisible
+                      ? gt("Hide changed files")
+                      : gt("Show changed files"),
+                    icon: "sidebar.right",
+                    selected: panes.auxiliaryPaneVisible,
+                    onPress: toggleAuxiliaryPane,
+                  },
+                ]
+              : undefined
+          }
+          menus={
+            showChangedFilesPane && !showChangedFilesToggle && reviewFiles.length > 1
+              ? [
+                  {
+                    title: gt("Changed files"),
+                    icon: "doc.on.doc",
+                    items: reviewFiles.map((file) => ({
+                      id: file.id,
+                      title: file.path,
+                      onPress: () => void handleSelectFile(file.id),
+                    })),
+                  },
+                ]
+              : undefined
+          }
+        />
+      ) : (
+        <ReviewHeader
+          environmentId={environmentId}
+          threadId={threadId}
+          title={headerTitleText}
+          subtitle={headerSubtitle}
+          androidSubtitle={androidHeaderSubtitle}
+          selectedThreadCwd={selectedThreadCwd}
+          sectionMenu={sectionMenu}
+          selectedSection={selectedSection}
+          showSectionToolbar={showSectionToolbar}
+          showChangedFilesToggle={showChangedFilesToggle}
+          selectedRepositoryKey={selectedRepository?.key ?? null}
+          onSelectRepository={handleSelectRepository}
+          fileFilter={fileFilter}
+          onRefresh={handlePullToRefresh}
+          onSelectSection={review.selectSection}
+          onReturnToThread={handleReturnToThread}
+        />
+      )}
 
       <ScreenContent>
         <View className="flex-1 bg-sheet">
@@ -809,7 +851,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
                     tokensResetKey={nativeBridge.tokensResetKey}
                     viewedFileIdsJson={nativeBridge.viewedFileIdsJson}
                     onDebug={handleNativeDebug}
-                    onPressLine={commentSelection.onPressLine}
+                    onPressLine={toolCall === undefined ? commentSelection.onPressLine : undefined}
                     onVisibleFileChange={handleVisibleFileChange}
                     onToggleComment={nativeBridge.onToggleComment}
                     onToggleFile={handleNativeToggleFile}
@@ -850,12 +892,31 @@ export function ReviewSheet(props: ReviewSheetProps) {
                     detail={gt`This thread has no ready turn diffs and the worktree diff is empty.`}
                   />
                 )
-              ) : error && selectedSection.diff === null ? null : isFallbackLoadingStatus ? (
-                <ContentStatus loading detail={gt`Loading diff…`} />
+              ) : error && selectedSection.diff === null ? (
+                toolCall === undefined || !recorded.canRetry ? null : (
+                  <ContentBand>
+                    <Button label={gt("Try again")} onPress={() => void recorded.refresh()} />
+                  </ContentBand>
+                )
+              ) : isFallbackLoadingStatus ? (
+                <ContentStatus loading detail={gt("Loading diff…")} />
+              ) : parsedDiff.kind === "empty" && recorded.content.length > 0 ? (
+                recorded.content.map(({ label, text }) => (
+                  <ContentBand key={label} spacing="roomy">
+                    <Text className="text-xs font-t3-medium text-foreground-muted">{label}</Text>
+                    <Text selectable className="font-mono text-xs text-foreground">
+                      {text === "" ? gt("Empty content.") : text}
+                    </Text>
+                  </ContentBand>
+                ))
               ) : parsedDiff.kind === "empty" ? (
                 <ContentStatus
-                  title={gt`No changes`}
-                  detail={selectedSection.subtitle ?? gt`This diff is empty.`}
+                  title={toolCall === undefined ? gt("No changes") : undefined}
+                  detail={
+                    toolCall === undefined
+                      ? (selectedSection.subtitle ?? gt("This diff is empty."))
+                      : gt("No patch available for this selection.")
+                  }
                 />
               ) : parsedDiff.kind === "raw" ? (
                 <ContentBand spacing="roomy">
