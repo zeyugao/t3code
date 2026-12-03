@@ -1,10 +1,20 @@
 import { CommonActions, StackActions, type NavigationState } from "@react-navigation/native";
 
 import { fileRoutePathSegments } from "./filePath";
-import { openFile, type OpenFiles } from "./file-viewer-state";
+import { openFile, type FileViewMode, type OpenFiles } from "./file-viewer-state";
 
-export function focusFileTab(files: OpenFiles, path: string, historical: boolean) {
-  return historical && !files.tabs.some((tab) => tab.path === path) ? null : openFile(files, path);
+export function focusFileTab(
+  files: OpenFiles,
+  path: string,
+  historical: boolean,
+  mode?: FileViewMode,
+) {
+  const exists = files.tabs.some((tab) => tab.path === path);
+  if (historical && !exists) return null;
+  const focused = openFile(files, path);
+  return exists || mode === undefined
+    ? focused
+    : { ...focused, tabs: focused.tabs.map((tab) => (tab.path === path ? { ...tab, mode } : tab)) };
 }
 
 export function documentLinkDrillsIn(path: string, knownKind: string | undefined) {
