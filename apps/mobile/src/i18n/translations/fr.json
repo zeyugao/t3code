@@ -14033,5 +14033,7 @@
   "89a9b0978998f956": "Contenu vide.",
   "0c034466ee848dbd": "Aucun patch disponible pour cette sélection.",
   "c2f4bd407c5724e2": "Échec de la modification du fichier",
-  "0a669d9783403000": "Ouvrir le diff"
+  "0a669d9783403000": "Ouvrir le diff",
+  "acbdfc4e4334926f": "Afficher les fichiers en liste",
+  "d7f97b6265b7dc0d": "Afficher les fichiers en arborescence"
 }

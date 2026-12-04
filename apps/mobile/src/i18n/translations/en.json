@@ -13773,5 +13773,7 @@
   "89a9b0978998f956": "Empty content.",
   "0c034466ee848dbd": "No patch available for this selection.",
   "c2f4bd407c5724e2": "File edit failed",
-  "0a669d9783403000": "Open diff"
+  "0a669d9783403000": "Open diff",
+  "acbdfc4e4334926f": "Show files as a list",
+  "d7f97b6265b7dc0d": "Show files as a tree"
 }
