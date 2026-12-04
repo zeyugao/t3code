@@ -1,6 +1,7 @@
 import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.ts";
 import {
+  RuntimeRequestId,
   isListedThreadLineage,
   ThreadId,
   type EnvironmentId,
@@ -13,10 +14,11 @@ import {
   RelayAuthInvalidError,
   type RelayAgentActivityPublishProofPayload,
   type RelayAgentActivityState,
+  type RelayAgentNotificationEvent,
 } from "@t3tools/contracts/relay";
 import {
   type SubagentRequestAwareness,
-  hasCompletedAgentAwareness,
+  hasEndedAgentAwarenessRun,
   projectThreadAwarenessV2,
   subagentUserWait,
   turnItemCanChangeUserWait,
@@ -350,6 +352,7 @@ interface SubagentRequest {
 }
 
 interface SubagentAlert {
+  readonly createdAt: string;
   readonly requestId: string;
   readonly updatedAt: string;
 }
@@ -402,15 +405,40 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
     input.pendingSubagentRequest !== null &&
     state?.phase !== projectThreadAwarenessV2(awarenessInput)?.phase;
   const ownRequest = input.thread.value.pendingRuntimeRequest;
-  const subagentWait = childDrivesWait ? input.pendingSubagentRequest : null;
+  const thread = input.thread.value;
+  const childWait = childDrivesWait ? input.pendingSubagentRequest : null;
+  let notificationEvent: RelayAgentNotificationEvent | undefined;
+  if ((state?.phase === "completed" || state?.phase === "failed") && thread.latestRunCompletedAt) {
+    notificationEvent = {
+      kind: "run-ended",
+      completedAt: DateTime.formatIso(thread.latestRunCompletedAt),
+    };
+  } else if (state?.phase === "waiting_for_approval" || state?.phase === "waiting_for_input") {
+    const requestId = childWait?.requestId ?? thread.pendingRuntimeRequest?.id;
+    const userOnly = childWait ? childWait.userOnly : thread.pendingRuntimeRequest?.userOnly;
+    const userCard = childWait ? childWait.userCard : thread.pendingRuntimeRequest?.userCard;
+    const createdAt = childWait ? childWait.createdAt : thread.pendingRuntimeRequest?.createdAt;
+    if (requestId && createdAt) {
+      notificationEvent = {
+        kind: "request",
+        threadId: childWait?.threadId ?? thread.id,
+        requestId: RuntimeRequestId.make(requestId),
+        createdAt: DateTime.formatIso(createdAt),
+        ...(userOnly ? { userOnly: true } : {}),
+        ...(userCard ? { userCard } : {}),
+      };
+    }
+  }
   return {
-    projectId: input.thread.value.projectId,
-    state: snoozedCompletion(input.thread.value, state)
+    projectId: thread.projectId,
+    state: snoozedCompletion(thread, state)
       ? null
-      : sanitizeRelayAgentActivityState(state),
-    subagentWait,
+      : sanitizeRelayAgentActivityState(
+          state && notificationEvent ? { ...state, notificationEvent } : state,
+        ),
+    subagentWait: childWait,
     waitRequestId:
-      subagentWait?.requestId ??
+      childWait?.requestId ??
       (ownRequest !== null && ownRequest.kind !== "auth_refresh" ? ownRequest.id : null),
     reason: "snapshot",
   };
@@ -850,8 +878,24 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     const stateForPublish: RelayAgentActivityState | null = settledDelivery?.mobileCompletionAlert
       ? { ...settledDelivery, hiddenFromActivity: true }
       : completionState;
+    const childRequestId = snapshot.subagentWait?.requestId;
+    const childAlert = childAlertByThread.get(threadId);
+    const sameChildRequest =
+      childRequestId !== undefined && childAlert?.requestId === childRequestId;
+    // Older background tasks use the shell update time until they report an explicit wait time.
+    const stableState =
+      sameChildRequest && stateForPublish?.notificationEvent?.kind === "request"
+        ? {
+            ...stateForPublish,
+            updatedAt: childAlert.updatedAt,
+            notificationEvent: {
+              ...stateForPublish.notificationEvent,
+              createdAt: childAlert.createdAt,
+            },
+          }
+        : stateForPublish;
     const publishIdentity = agentAwarenessPublishIdentity(
-      stateForPublish,
+      stableState,
       snapshot.waitRequestId,
       threadShell?.latestRunId,
     );
@@ -968,19 +1012,14 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       });
     }
 
-    const childRequestId = snapshot.subagentWait?.requestId;
-    const childAlert = childAlertByThread.get(threadId);
     const publishedWait = publishedWaitByThread.get(threadId);
-    const projectedState =
-      stateForPublish !== null &&
-      childRequestId !== undefined &&
-      childAlert?.requestId === childRequestId
-        ? { ...stateForPublish, updatedAt: childAlert.updatedAt }
-        : stateForPublish !== null &&
-            publishedWait !== undefined &&
-            publishedWait.identity === waitIdentity(stateForPublish, snapshot.waitRequestId)
-          ? { ...stateForPublish, updatedAt: publishedWait.updatedAt }
-          : stateForPublish;
+    const projectedState = sameChildRequest
+      ? stableState
+      : stateForPublish !== null &&
+          publishedWait !== undefined &&
+          publishedWait.identity === waitIdentity(stateForPublish, snapshot.waitRequestId)
+        ? { ...stateForPublish, updatedAt: publishedWait.updatedAt }
+        : stateForPublish;
     // A fresh time makes the relay push again, which renews the activity's stale date.
     const state =
       heartbeatDue && projectedState !== null
@@ -993,7 +1032,14 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     }).pipe(withRelayClientTracing);
     if (state?.phase !== "completed") completionDecisions.delete(threadId);
     if (state !== null && childRequestId !== undefined) {
-      childAlertByThread.set(threadId, { requestId: childRequestId, updatedAt: state.updatedAt });
+      childAlertByThread.set(threadId, {
+        requestId: childRequestId,
+        updatedAt: state.updatedAt,
+        createdAt:
+          state.notificationEvent?.kind === "request"
+            ? state.notificationEvent.createdAt
+            : state.updatedAt,
+      });
     }
     publishConfirmDeadlines.delete(threadId);
     heldCompletions.delete(threadId);
@@ -1076,6 +1122,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       if (pending === null || DateTime.isGreaterThan(child.updatedAt, pending.updatedAt)) {
         pending = {
           requestId: wait.id,
+          threadId: childId,
+          userOnly: child.pendingRuntimeRequest?.userOnly === true,
+          ...(child.pendingRuntimeRequest?.userCard
+            ? { userCard: child.pendingRuntimeRequest.userCard }
+            : {}),
+          createdAt: child.pendingRuntimeRequest?.createdAt ?? child.updatedAt,
           updatedAt: child.updatedAt,
           waitsForInput: wait.waitsForInput,
         };
@@ -1383,8 +1435,6 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       const decision = completionDecisions.get(threadId);
       const matchesDecision =
         decision?.userId === userId && decision.completedAt === DateTime.formatIso(watermark);
-      if (matchesDecision && (decision.seen || (!decision.deliverAfter && decision.publication)))
-        return;
       const previous = completionVisits.get(threadId);
       if (previous?.userId === userId && previous.visitedAt >= watermark.epochMilliseconds) return;
       if (!matchesDecision) {
@@ -1395,7 +1445,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           shell.latestRunCompletedAt?.epochMilliseconds !== watermark.epochMilliseconds ||
           now.epochMilliseconds - shell.updatedAt.epochMilliseconds > 120_000 ||
           !isListedThreadLineage(shell.lineage) ||
-          !hasCompletedAgentAwareness(shell)
+          !hasEndedAgentAwarenessRun(shell)
         )
           return;
       }
@@ -1412,7 +1462,6 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           if (yield* backgroundPolicy.hasAttendedDesktopFor(userId)) {
             decision.desktopAttendedAtVisit = true;
           }
-          return;
         }
       }
       // Do not wait behind card publishes: unrelated timeouts can outlast the alert delay.

@@ -77,6 +77,83 @@ abstract class AgentNotificationsFixture {
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 26, 33, 36], manifest = Config.NONE)
+class AgentNotificationReconciliationTest : AgentNotificationsFixture() {
+  private fun member(threadId: String) = """
+    {"environmentId":"environment","threadId":"$threadId","phase":"completed",
+    "title":"Result $threadId","body":"Done: Project",
+    "event":{"kind":"run-ended","completedAt":"2026-12-04T12:00:00.000Z"}}
+  """.trimIndent()
+
+  @Test
+  fun reconciliationKeepsUnreadMembersAtTheSameNotificationId() {
+    val items = "[${member("a")},${member("b")}]"
+    AgentNotifications.receive(context, update("combined", false) + ("alert_items" to items))
+    val original = manager.activeNotifications.single()
+    val readA = AlertReconciliation("combined", items, listOf(0))
+    AgentNotifications.reconcileAlerts(context, "another-account", listOf(readA))
+    assertEquals(items, AgentNotifications.getAlerts(context, "user").single()["items"])
+
+    AgentNotifications.reconcileAlerts(context, "user", listOf(readA))
+    val unread = manager.activeNotifications.single()
+    assertEquals(original.tag to original.id, unread.tag to unread.id)
+    assertEquals("Result b", unread.notification.extras.getCharSequence(Notification.EXTRA_TITLE))
+    assertTrue(unread.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    // Even a stale reconciliation of the same row cannot remove the remaining member.
+    AgentNotifications.reconcileAlerts(context, "user", listOf(readA))
+    assertEquals(1, manager.activeNotifications.size)
+
+    // Redelivery in a different wrapper cannot notify for a member twice.
+    AgentNotifications.receive(context, update("recombined", false) + ("alert_items" to items))
+    assertEquals(1, manager.activeNotifications.size)
+  }
+
+  @Test
+  fun reconciliationKeepsTheSystemSummaryWhileAnyUnreadChildSurvives() {
+    val items = "[${member("a")}]"
+    AgentNotifications.receive(
+      context,
+      update("read-child", false) - "alert_group" + ("alert_items" to items)
+    )
+    AgentNotifications.receive(context, update("legacy-child", false) - "alert_group")
+    assertEquals(3, manager.activeNotifications.size)
+
+    AgentNotifications.reconcileAlerts(
+      context,
+      "user",
+      listOf(AlertReconciliation("read-child", items, listOf(0)))
+    )
+    assertEquals(2, manager.activeNotifications.size)
+    assertTrue(manager.activeNotifications.any { it.id == "legacy-child".hashCode() })
+  }
+
+  @Test
+  fun reconciliationRemovesAnEmptyGroupWhenTheSameSyncClearsBothChildren() {
+    val first = "[${member("a")}]"
+    val second = "[${member("b")}]"
+    AgentNotifications.receive(
+      context,
+      update("first", false) - "alert_group" + ("alert_items" to first)
+    )
+    AgentNotifications.receive(
+      context,
+      update("second", false) - "alert_group" + ("alert_items" to second)
+    )
+    assertEquals(3, manager.activeNotifications.size)
+
+    AgentNotifications.reconcileAlerts(
+      context,
+      "user",
+      listOf(
+        AlertReconciliation("first", first, listOf(0)),
+        AlertReconciliation("second", second, listOf(0)),
+      )
+    )
+    assertTrue(manager.activeNotifications.isEmpty())
+  }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 26, 33, 36], manifest = Config.NONE)
 class AgentNotificationsTest : AgentNotificationsFixture() {
   @Test
   fun alertHistoryEvictsOnlyTheOldestEntryAfterCapacity() {
@@ -118,7 +195,8 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     lifecycle.currentState = Lifecycle.State.RESUMED
     activity.windowFocused = false
     AgentNotifications.receive(context, update("under-shade", false))
-    assertEquals("under-shade".hashCode(), manager.activeNotifications.single().id)
+    val alert = manager.activeNotifications.single()
+    assertEquals("Done: Test project", alert.notification.extras.getString(Notification.EXTRA_TEXT))
   }
 
   @Test
