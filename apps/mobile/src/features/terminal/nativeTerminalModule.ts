@@ -12,8 +12,9 @@ interface ExpoGlobalWithViewConfig {
   };
 }
 
-interface TerminalInputEvent {
+export interface TerminalInputEvent {
   readonly data: string;
+  readonly isResponse?: boolean;
 }
 
 interface TerminalPasteEvent {
@@ -54,6 +55,7 @@ export interface NativeTerminalSurfaceHandle {
   readonly writeOutput: (data: string, reset: boolean) => Promise<void>;
   /** Absent on native builds that predate it. */
   readonly resetInput?: () => Promise<void>;
+  readonly scrollToBottom?: () => Promise<void>;
 }
 
 let cachedNativeTerminalSurfaceView: ComponentType<NativeTerminalSurfaceProps> | undefined;

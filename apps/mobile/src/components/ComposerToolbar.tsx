@@ -350,6 +350,8 @@ export function ComposerToolbarButton(props: {
   readonly iconNode?: ReactNode;
   readonly label?: string;
   readonly accessibilityLabel?: string;
+  readonly accessibilityActions?: PressableProps["accessibilityActions"];
+  readonly onAccessibilityAction?: PressableProps["onAccessibilityAction"];
   readonly active?: boolean;
   readonly disabled?: boolean;
   readonly maxWidth?: number;
@@ -374,10 +376,12 @@ export function ComposerToolbarButton(props: {
 
   return (
     <Pressable
+      accessibilityActions={props.accessibilityActions}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityRole="button"
       accessibilityState={props.active === undefined ? undefined : { selected: props.active }}
       disabled={props.disabled}
+      onAccessibilityAction={props.onAccessibilityAction}
       onPress={props.onPress}
       className={cn(
         "h-[44px] max-w-[172px] flex-row items-center justify-center rounded-full border active:opacity-70 android:h-[48px]",

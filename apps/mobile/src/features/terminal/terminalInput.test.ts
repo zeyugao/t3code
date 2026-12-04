@@ -17,32 +17,82 @@ describe("resolveModifiedTerminalInput", () => {
     ).toEqual({ kind: "write", data: `${ESC}[1;5${arrow}` });
   });
 
-  it.each(["A"])("encodes meta+arrow %s with the cursor modifier", (arrow) => {
+  it.each(["A", "B", "C", "D"])("encodes Alt+arrow %s with the cursor modifier", (arrow) => {
     expect(
       resolveModifiedTerminalInput({
         data: `${ESC}[${arrow}`,
-        modifier: "meta",
+        modifier: "alt",
         hostPlatform: "linux",
       }),
     ).toEqual({ kind: "write", data: `${ESC}[1;3${arrow}` });
   });
 
-  it.each(["a"])("preserves non-arrow modifier handling for %j", (data) => {
-    expect(resolveModifiedTerminalInput({ data, modifier: "meta", hostPlatform: "linux" })).toEqual(
-      {
+  it.each(["a", "", ESC, `${ESC}[H`, `${ESC}[1;5D`, `${ESC}[D\n`])(
+    "preserves non-arrow modifier handling for %j",
+    (data) => {
+      expect(
+        resolveModifiedTerminalInput({ data, modifier: "alt", hostPlatform: "linux" }),
+      ).toEqual({ kind: "write", data: `${ESC}${data}` });
+    },
+  );
+
+  it.each(["mac", "linux", "windows", "unknown"] as const)(
+    "pastes from the device on Command+V on a %s host",
+    (hostPlatform) => {
+      expect(
+        resolveModifiedTerminalInput({ data: "v", modifier: "command", hostPlatform }),
+      ).toEqual({
+        kind: "paste",
+      });
+    },
+  );
+
+  it.each([
+    ["mac", byte(0x01), byte(0x05)],
+    ["linux", byte(0x01), byte(0x05)],
+    ["unknown", `${ESC}[H`, `${ESC}[F`],
+    ["windows", `${ESC}[H`, `${ESC}[F`],
+  ] as const)(
+    "sends Command+Left/Right as line movement on a %s host",
+    (hostPlatform, home, end) => {
+      expect(
+        resolveModifiedTerminalInput({ data: `${ESC}[D`, modifier: "command", hostPlatform }),
+      ).toEqual({ kind: "write", data: home });
+      expect(
+        resolveModifiedTerminalInput({ data: `${ESC}[C`, modifier: "command", hostPlatform }),
+      ).toEqual({ kind: "write", data: end });
+    },
+  );
+
+  it.each([`${ESC}[A`, "k"])("passes unmapped Command input %j through unchanged", (data) => {
+    for (const hostPlatform of ["mac", "linux", "windows", "unknown"] as const) {
+      expect(resolveModifiedTerminalInput({ data, modifier: "command", hostPlatform })).toEqual({
         kind: "write",
-        data: `${ESC}${data}`,
-      },
-    );
+        data,
+      });
+    }
   });
 
-  it("pastes on cmd+v and forwards raw ctrl+v on mac hosts", () => {
-    expect(
-      resolveModifiedTerminalInput({ data: "v", modifier: "meta", hostPlatform: "mac" }),
-    ).toEqual({ kind: "paste" });
+  it("forwards raw Ctrl+V on mac hosts", () => {
     expect(
       resolveModifiedTerminalInput({ data: "v", modifier: "ctrl", hostPlatform: "mac" }),
     ).toEqual({ kind: "write", data: CTRL_V });
+  });
+
+  it.each(["mac", "linux", "windows", "unknown"] as const)(
+    "sends Alt+V to the terminal on a %s host",
+    (hostPlatform) => {
+      expect(resolveModifiedTerminalInput({ data: "v", modifier: "alt", hostPlatform })).toEqual({
+        kind: "write",
+        data: `${ESC}v`,
+      });
+    },
+  );
+
+  it("encodes Alt+Left as a modified cursor key on mac hosts", () => {
+    expect(
+      resolveModifiedTerminalInput({ data: `${ESC}[D`, modifier: "alt", hostPlatform: "mac" }),
+    ).toEqual({ kind: "write", data: `${ESC}[1;3D` });
   });
 });
 
