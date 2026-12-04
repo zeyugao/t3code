@@ -11,6 +11,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import {
   DpopFailureReason,
   EnvironmentId,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -124,6 +125,32 @@ const MobileCompletionAlert = Schema.Struct({
   holdWhileDesktopActive: Schema.optionalKey(Schema.Literal(true)),
 });
 
+export const RelayAgentNotificationEvent = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("run-ended"),
+    completedAt: TrimmedNonEmptyString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("request"),
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+    createdAt: TrimmedNonEmptyString,
+    userOnly: Schema.optionalKey(Schema.Literal(true)),
+    userCard: Schema.optionalKey(Schema.Literals(["secret_request", "link_request"])),
+  }),
+]);
+export type RelayAgentNotificationEvent = typeof RelayAgentNotificationEvent.Type;
+
+export const RelayAgentNotificationItem = Schema.Struct({
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  phase: RelayAgentAwarenessPhase,
+  event: Schema.optionalKey(RelayAgentNotificationEvent),
+  title: Schema.String,
+  body: Schema.String,
+});
+export type RelayAgentNotificationItem = typeof RelayAgentNotificationItem.Type;
+
 export const RelayAgentActivityState = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
@@ -133,6 +160,7 @@ export const RelayAgentActivityState = Schema.Struct({
   headline: TrimmedNonEmptyString,
   detail: Schema.optional(TrimmedNonEmptyString),
   mobileCompletionAlert: Schema.optionalKey(MobileCompletionAlert),
+  notificationEvent: Schema.optionalKey(RelayAgentNotificationEvent),
   hiddenFromActivity: Schema.optionalKey(Schema.Literal(true)),
   modelTitle: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
@@ -148,6 +176,7 @@ export const RelayAgentActivityAggregateRow = Schema.Struct({
   modelTitle: TrimmedNonEmptyString,
   phase: RelayAgentAwarenessPhase,
   completionAlertHandledSeparately: Schema.optionalKey(Schema.Literal(true)),
+  notificationEvent: Schema.optionalKey(RelayAgentNotificationEvent),
   status: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,

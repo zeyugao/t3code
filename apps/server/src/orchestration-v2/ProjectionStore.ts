@@ -1901,6 +1901,7 @@ function secretRequestAsPendingInput(
     createdAt: item.startedAt ?? item.updatedAt,
     blocking: true,
     userOnly: true,
+    userCard: item.type,
   };
 }
 

@@ -43,6 +43,7 @@ function aggregateRowForState(state: RelayAgentActivityState, userId?: string) {
     ...(userId && completionAlertForUser(state, userId)
       ? { completionAlertHandledSeparately: true as const }
       : {}),
+    ...(state.notificationEvent ? { notificationEvent: state.notificationEvent } : {}),
     status: statusForPhase(state.phase),
     updatedAt: state.updatedAt,
     deepLink: state.deepLink,

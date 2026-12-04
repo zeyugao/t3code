@@ -25,6 +25,10 @@ export type AgentAwarenessPhase =
 
 export interface SubagentRequestAwareness {
   readonly requestId: RuntimeRequestId;
+  readonly threadId?: ThreadId;
+  readonly userOnly?: boolean;
+  readonly userCard?: "secret_request" | "link_request";
+  readonly createdAt?: DateTime.Utc;
   /** The child's own update time, which moves whenever its request changes. */
   readonly updatedAt: DateTime.Utc;
   /** A card only the user can answer, rather than an approval. */
@@ -166,11 +170,9 @@ type CompletionPhaseInput = Pick<
   | "status"
 >;
 
-export function hasCompletedAgentAwareness(thread: CompletionPhaseInput): boolean {
-  return (
-    thread.latestRunStopRequested !== true &&
-    resolveThreadAwarenessPhaseV2(thread, null) === "completed"
-  );
+export function hasEndedAgentAwarenessRun(thread: CompletionPhaseInput): boolean {
+  const phase = resolveThreadAwarenessPhaseV2(thread, null);
+  return phase === "failed" || (phase === "completed" && thread.latestRunStopRequested !== true);
 }
 
 function resolveThreadAwarenessPhaseV2(

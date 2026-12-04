@@ -226,6 +226,22 @@ describe("completion delivery state", () => {
         expect(yield* read("owner")).toBeNull();
         expect(yield* read("another-recipient")).toEqual(state);
         expect(yield* read("owner", "2026-11-01T00:01:00.000Z")).toEqual(state);
+        const failure = {
+          ...state,
+          phase: "failed" as const,
+          notificationEvent: { kind: "run-ended" as const, completedAt: completion },
+        };
+        yield* rows.upsert({ environmentPublicKey: "key", state: failure });
+        expect(
+          yield* rows.getForUserThread({ ...identity, userId: "owner", requireUnreadResult: true }),
+        ).toBeNull();
+        expect(
+          yield* rows.getForUserThread({
+            ...identity,
+            userId: "another-recipient",
+            requireUnreadResult: true,
+          }),
+        ).toEqual(failure);
       }).pipe(Effect.provide(AgentActivityRows.layer.pipe(Layer.provide(layerDb)))),
   );
 });
