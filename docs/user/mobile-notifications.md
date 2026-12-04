@@ -18,6 +18,8 @@ Get push alerts, Live Activities, and home-screen widgets on iOS and Android whe
 
 In the desktop app, turn on **Settings → General → Skip phone alerts while using desktop**. If T3 records desktop activity at any point while an ordinary completion alert is pending, the relay skips that alert. This applies across environments linked to the same T3 Connect account, even if the desktop activity has ended by the time the alert is ready to send. Approval and input requests, failures, and live updates continue as usual.
 
+When T3 on your phone syncs a thread you read on another device, it clears alerts for the results you already saw, including from grouped notifications. Approvals and input requests clear once the specific request is resolved. Open T3 on your phone to sync these changes if it was in the background.
+
 ## Notes
 
 - Ordinary alerts are muted while the mobile app is in the foreground.
