@@ -7,9 +7,10 @@ import type {
   ContextMenuOpenContext as TreeContextMenuOpenContext,
 } from "@pierre/trees";
 import type { ContextMenuSource, EnvironmentId, ProjectEntry } from "@t3tools/contracts";
-import { FileTree, useFileTree, useFileTreeSearch, useFileTreeSelector } from "@pierre/trees/react";
+import { FileTree, useFileTree, useFileTreeSelector } from "@pierre/trees/react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { prepareFilePathSearch } from "@t3tools/shared/searchRanking";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
@@ -140,17 +141,20 @@ function FileSearchField({
 function buildTreeEntries(
   directoryEntries: readonly ProjectEntry[],
   searchEntries: readonly ProjectEntry[],
-  searchPending: boolean,
   query: string,
 ) {
-  const result = new Map(directoryEntries.map((entry) => [entry.path, entry]));
-  if (query.trim() && !searchPending) {
-    for (const entry of searchEntries) {
-      if (!result.has(entry.path)) result.set(entry.path, entry);
+  const listing = new Map(directoryEntries.map((entry) => [entry.path, entry]));
+  let result = listing;
+  if (query.trim()) {
+    result = new Map();
+    const scorePath = prepareFilePathSearch(query);
+    const loadedMatches = directoryEntries.filter((entry) => scorePath(entry.path).matched);
+    for (const entry of [...searchEntries, ...loadedMatches]) {
+      result.set(entry.path, listing.get(entry.path) ?? entry);
       const segments = entry.path.split("/");
       for (let index = 1; index < segments.length; index++) {
         const path = segments.slice(0, index).join("/");
-        if (!result.has(path)) result.set(path, { path, kind: "directory" });
+        if (!result.has(path)) result.set(path, listing.get(path) ?? { path, kind: "directory" });
       }
     }
   }
@@ -202,6 +206,7 @@ export default function FileBrowserPanel({
     loadingDirectories,
   } = useDirectoryEntries(environmentId, cwd);
   const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
   const [expandAll, setExpandAll] = useState(false);
   const pathSearch = useProjectPathSearch(
     { environmentId, cwd: hostFolder ? null : cwd, query: query.slice(0, 256) },
@@ -210,9 +215,9 @@ export default function FileBrowserPanel({
     messages,
   );
   const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
-    buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+    buildTreeEntries(directoryEntries, pathSearch.isPending ? [] : pathSearch.entries, query);
   const entryKindsRef = useRef(entryKinds);
-  const previousTreePathsRef = useRef<readonly string[] | null>(null);
+  const previousTreeRef = useRef<{ paths: readonly string[]; searching: boolean } | null>(null);
   const syncingSelectionRef = useRef(false);
   const treeSelectionPathRef = useRef<string | null>(null);
   const handledRevealRef = useRef<{ path: string; revealId: number } | null>(null);
@@ -341,7 +346,6 @@ export default function FileBrowserPanel({
     },
     dragAndDrop: { canDrop: () => false },
     density: "compact",
-    fileTreeSearchMode: "hide-non-matches",
     flattenEmptyDirectories: true,
     initialExpansion: "closed",
     icons: T3_PIERRE_ICONS,
@@ -369,7 +373,6 @@ export default function FileBrowserPanel({
         : null;
     },
     search: false,
-    onSearchChange: (value) => setQuery(value ?? ""),
     unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations when loading directories change
@@ -378,15 +381,13 @@ export default function FileBrowserPanel({
     loadingDirectoriesRef.current = loadingDirectories;
     model.setComposition(model.getComposition());
   }, [loadingDirectories, model]);
-  const search = useFileTreeSearch(model);
-  // Pierre restores the unfiltered tree when a search has no matches.
-  const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;
+  const hasNoSearchMatches = searching && entries.length === 0;
   const allDirectoriesExpanded = useFileTreeSelector(model, (currentModel) =>
     areAllDirectoriesExpanded(currentModel, expandableDirectoryPaths),
   );
   const toggleAllDirectories = () => {
-    const expanded = !(expandAll || allDirectoriesExpanded);
-    setExpandAll(expanded);
+    const expanded = !((!searching && expandAll) || allDirectoriesExpanded);
+    if (!searching) setExpandAll(expanded);
     setAllDirectoriesExpanded(
       model,
       expanded ? expandableDirectoryPaths : directoryPaths,
@@ -395,7 +396,6 @@ export default function FileBrowserPanel({
   };
   const closeSearch = () => {
     setQuery("");
-    search.close();
   };
   const searchInputRef = useRef<HTMLInputElement>(null);
   const focusSearch = () => {
@@ -420,6 +420,7 @@ export default function FileBrowserPanel({
   const openingPathsRef = useRef(new Map<string, number>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the Pierre tree model to load directories as they are expanded
   useEffect(() => {
+    if (searching) return;
     const currentPaths = new Set(directoryPaths);
     for (const path of expandedPathsRef.current) {
       if (!currentPaths.has(path)) expandedPathsRef.current.delete(path);
@@ -453,7 +454,7 @@ export default function FileBrowserPanel({
     };
     // Restoring calls item.expand(), which notifies subscribers synchronously.
     const loadExpanded = coalesceReentrantCalls(() => {
-      if (model.isSearchOpen()) return;
+      if (previousTreeRef.current?.searching) return;
       let changed = false;
       for (const path of directoryPaths) {
         const item = model.getItem(path);
@@ -484,7 +485,15 @@ export default function FileBrowserPanel({
     });
     loadExpanded();
     return model.subscribe(loadExpanded);
-  }, [directoryEntries, directoryPaths, expansionRoot, load, model, pendingExpandedPaths]);
+  }, [
+    directoryEntries,
+    directoryPaths,
+    expansionRoot,
+    load,
+    model,
+    pendingExpandedPaths,
+    searching,
+  ]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes ignored-file status into the imperative Pierre tree model
   useEffect(() => {
     model.setGitStatus(
@@ -508,14 +517,6 @@ export default function FileBrowserPanel({
   const stopFollowingReveal = () => {
     followedRevealRef.current = null;
   };
-  const handleSearchValueChange = (value: string) => {
-    setQuery(value);
-    if (value.trim().length === 0) {
-      search.close();
-      return;
-    }
-    search.setValue(value);
-  };
   const refreshDirectories = () => {
     refresh();
     // Renders the rows again, so each one on screen revalidates the folders it comes from.
@@ -538,30 +539,47 @@ export default function FileBrowserPanel({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies tree path changes to the imperative Pierre tree model as a reset or batch update
   useEffect(() => {
     if (!ready) return;
-    if (previousTreePathsRef.current === treePaths) return;
+    const previous = previousTreeRef.current;
+    if (previous?.paths === treePaths && previous.searching === searching) return;
     entryKindsRef.current = entryKinds;
-    const previousTreePaths = previousTreePathsRef.current;
-    previousTreePathsRef.current = treePaths;
-    if (previousTreePaths === null) {
-      model.resetPaths(treePaths);
-      return;
-    }
-    const updates = buildFileTreePathUpdates(previousTreePaths, treePaths);
-    if (shouldRebuildFileTree(previousTreePaths, treePaths, updates)) {
-      // A reset keeps old search matches, so search closes first and recomputes afterwards.
-      const activeSearch = model.isSearchOpen() ? model.getSearchValue() : null;
-      if (activeSearch !== null) model.closeSearch();
-      model.resetPaths(treePaths, { initialExpandedPaths: [...expandedPathsRef.current] });
-      if (activeSearch !== null) model.setSearch(activeSearch);
-    } else if (updates.length > 0) {
-      model.batch(updates);
+    previousTreeRef.current = { paths: treePaths, searching };
+    if (!previous || previous.searching !== searching || searching) {
+      if (
+        previous?.searching === searching &&
+        previous.paths.length === treePaths.length &&
+        previous.paths.every((path, index) => path === treePaths[index])
+      ) {
+        return;
+      }
+      model.resetPaths(treePaths, {
+        initialExpandedPaths: searching ? directoryPaths : [...expandedPathsRef.current],
+      });
+      // Filtering replaces the model's paths, which drops the selection of a hidden row.
+      const selected = handledRevealRef.current?.path;
+      if (selected !== undefined) {
+        const item = model.getItem(
+          entryKinds.get(selected) === "directory" ? `${selected}/` : selected,
+        );
+        if (item && !item.isSelected()) {
+          syncingSelectionRef.current = true;
+          item.select();
+          syncingSelectionRef.current = false;
+        }
+      }
     } else {
-      return;
+      const updates = buildFileTreePathUpdates(previous.paths, treePaths);
+      if (shouldRebuildFileTree(previous.paths, treePaths, updates)) {
+        model.resetPaths(treePaths, { initialExpandedPaths: [...expandedPathsRef.current] });
+      } else if (updates.length > 0) {
+        model.batch(updates);
+      } else {
+        return;
+      }
     }
-    if (followedRevealRef.current !== null) {
+    if (!searching && followedRevealRef.current !== null) {
       model.scrollToPath(followedRevealRef.current, { focus: false, offset: "center" });
     }
-  }, [ready, entryKinds, model, treePaths]);
+  }, [ready, directoryPaths, entryKinds, model, searching, treePaths]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands every directory in the Pierre tree model while expand-all is on and no search is active
   useEffect(() => {
@@ -576,11 +594,6 @@ export default function FileBrowserPanel({
       followedRevealRef.current = null;
       return;
     }
-    const selectedKind = entryKinds.get(selectedPath);
-    if (selectedKind === undefined) {
-      handledRevealRef.current = null;
-      return;
-    }
     const revealRequest = { path: selectedPath, revealId: selectedPathRevealId };
     const handledReveal = handledRevealRef.current;
     // Refresh rebuilds treePaths; replaying handled reveals would close search and steal focus.
@@ -590,10 +603,6 @@ export default function FileBrowserPanel({
     ) {
       return;
     }
-    const selectedTreePath = selectedKind === "directory" ? `${selectedPath}/` : selectedPath;
-    const selectedItem = model.getItem(selectedTreePath);
-    if (!selectedItem) return;
-
     // Reveal only external selections; tree selections are visible and re-revealing would close search.
     const selectedInTree = model
       .getSelectedPaths()
@@ -604,12 +613,22 @@ export default function FileBrowserPanel({
       followedRevealRef.current = null;
       return;
     }
+    const selectedKind =
+      entryKinds.get(selectedPath) ??
+      directoryEntries.find((entry) => entry.path === selectedPath)?.kind;
+    if (selectedKind === undefined) return;
+    if (searching) {
+      // oxlint-disable-next-line react/set-state-in-effect -- an external reveal clears the filter once the tree has the selected path
+      setQuery("");
+      return;
+    }
+    const selectedTreePath = selectedKind === "directory" ? `${selectedPath}/` : selectedPath;
+    const selectedItem = model.getItem(selectedTreePath);
+    if (!selectedItem) return;
     treeSelectionPathRef.current = null;
     handledRevealRef.current = revealRequest;
 
     syncingSelectionRef.current = true;
-    setQuery("");
-    model.closeSearch();
     for (const path of model.getSelectedPaths()) {
       model.getItem(path)?.deselect();
     }
@@ -633,7 +652,7 @@ export default function FileBrowserPanel({
     queueMicrotask(() => {
       syncingSelectionRef.current = false;
     });
-  }, [entryKinds, model, selectedPath, selectedPathRevealId]);
+  }, [directoryEntries, entryKinds, model, searching, selectedPath, selectedPathRevealId]);
 
   return (
     <div
@@ -673,8 +692,8 @@ export default function FileBrowserPanel({
           ref={searchInputRef}
           name="project-files-search"
           ariaLabel={gt`Search ${{ projectName }} files`}
-          value={search.value}
-          onValueChange={handleSearchValueChange}
+          value={query}
+          onValueChange={setQuery}
           onClose={closeSearch}
         />
         {directoryPaths.length > 0 && !hostFolder ? (
@@ -685,7 +704,7 @@ export default function FileBrowserPanel({
                 size="icon-xs"
                 variant="ghost"
                 aria-label={
-                  expandAll || allDirectoriesExpanded
+                  (!searching && expandAll) || allDirectoriesExpanded
                     ? gt`Collapse all folders`
                     : gt`Expand all folders`
                 }
@@ -693,7 +712,7 @@ export default function FileBrowserPanel({
               />
             }
             label={
-              expandAll || allDirectoriesExpanded
+              (!searching && expandAll) || allDirectoriesExpanded
                 ? gt`Collapse all folders`
                 : gt`Expand all folders`
             }

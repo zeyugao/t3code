@@ -39,6 +39,7 @@ import { scoreSubsequenceMatch } from "@t3tools/shared/searchRanking";
 
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { type IgnoreDecision, type IgnoreFile, parseIgnoreFile } from "./IgnorePatterns.ts";
+import { rankQuickOpenFiles } from "./quickOpenRanking.ts";
 
 // fff-node's native library stays external; single-executables require disk packages instead of importing them.
 const requireForFff = NodeModule.createRequire(import.meta.url);
@@ -1428,9 +1429,27 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
     );
     // Index results that are filtered-out links get dropped in the merge, so fetch past them.
     const indexLimit = limit + linkPaths.size - symlinks.length;
-    const pageSize = Math.max(1, indexLimit + 1);
-    const merge = (indexed: ProjectSearchEntriesResult) =>
-      mergeSymlinkMatches(indexed, linkPaths, symlinks, query, limit);
+    const rankMatches = query.trim().length > 0;
+    // Rerank a wider page so the index's ordering cannot crowd out better filename matches.
+    const candidateLimit = rankMatches
+      ? Math.min(WORKSPACE_INDEX_PAGE_SIZE, Math.max(indexLimit, limit * 4, 256))
+      : indexLimit;
+    const pageSize = candidateLimit + 1;
+    const finish = (indexed: ProjectSearchEntriesResult) => {
+      const mapped = mergeSymlinkMatches(
+        indexed,
+        linkPaths,
+        symlinks,
+        query,
+        rankMatches ? Infinity : limit,
+      );
+      return rankMatches
+        ? {
+            entries: rankQuickOpenFiles(mapped.entries, query).slice(0, limit),
+            truncated: mapped.truncated || mapped.entries.length > limit,
+          }
+        : mapped;
+    };
     if (kind === "file" || imageOnly) {
       const searchFiles = (fileQuery: string, size: number) =>
         searchVisible(
@@ -1440,10 +1459,12 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
           (fetchSize) => finder.fileSearchAsync(fileQuery, { pageSize: fetchSize }),
           (item: FileItem) => item.relativePath,
         );
+      const finishFiles = (result: SearchPage<FileItem>) =>
+        finish(mapFileSearchResult(result, candidateLimit, hostIsWindows, imageOnly));
       // Adding a constraint changes fff's lone-path parse; offset pages can skip tied matches.
       if (imageOnly && isLoneFuzzyPath(query)) {
         const result = yield* searchFiles(query, WORKSPACE_INDEX_PAGE_SIZE);
-        return merge(mapFileSearchResult(result, indexLimit, hostIsWindows, true));
+        return finishFiles(result);
       }
       let result = yield* searchFiles(
         imageOnly ? `${query} ${IMAGE_SEARCH_CONSTRAINT}` : query,
@@ -1462,7 +1483,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
           result = yield* searchFiles(query, WORKSPACE_INDEX_PAGE_SIZE);
         }
       }
-      return merge(mapFileSearchResult(result, indexLimit, hostIsWindows, imageOnly));
+      return finishFiles(result);
     }
     if (kind === "directory") {
       const result = yield* searchVisible(
@@ -1472,7 +1493,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
         (size) => finder.directorySearchAsync(query, { pageSize: size }),
         (item) => item.relativePath,
       );
-      return merge(mapDirectorySearchResult(result, indexLimit, hostIsWindows));
+      return finish(mapDirectorySearchResult(result, candidateLimit, hostIsWindows));
     }
     const result = yield* searchVisible(
       query,
@@ -1481,7 +1502,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
       (size) => finder.mixedSearchAsync(query, { pageSize: size }),
       mixedItemPath,
     );
-    return merge(mapMixedSearchResult(result, indexLimit, hostIsWindows));
+    return finish(mapMixedSearchResult(result, candidateLimit, hostIsWindows));
   });
 
   const search: WorkspaceSearchIndex["Service"]["search"] = Effect.fn(

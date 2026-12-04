@@ -182,16 +182,14 @@ function FilesBrowserHeader(props: {
           ? {
               value: props.searchQuery,
               onChangeText: props.onSearchQueryChange,
-              placeholder: gt("Search files"),
-              closeAccessibilityLabel: gt("Close file search"),
-              clearAccessibilityLabel: gt("Clear file search"),
+              placeholder: gt`Search files`,
+              closeAccessibilityLabel: gt`Close file search`,
+              clearAccessibilityLabel: gt`Clear file search`,
             }
           : null
       }
       refresh={
-        showSearch
-          ? { accessibilityLabel: gt("Refresh files"), onPress: props.onRefresh }
-          : undefined
+        showSearch ? { accessibilityLabel: gt`Refresh files`, onPress: props.onRefresh } : undefined
       }
     />
   );
@@ -691,7 +689,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           isPending={entriesQuery.isPending}
           isRefreshing={entriesQuery.isRefreshing}
           searchQuery={searchQuery}
-          searchResultPaths={entriesQuery.searchResultPaths}
+          searchEntries={entriesQuery.searchEntries}
           searchTruncated={entriesQuery.searchTruncated}
           selectedPath={activePath}
           selectionViewerKey={viewerScope?.key}
@@ -949,7 +947,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     relativePath,
     metadataKind: metadata.data?.kind,
     activeMode:
-      !ready && isBrowserFile && !isPdfFile({ name: relativePath ?? "" })
+      !ready && isBrowserFile && filePreviewKind({ name: relativePath ?? "" }) !== "pdf"
         ? "source"
         : resolvedActiveMode,
   });
@@ -1246,15 +1244,15 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     if (editTarget === null || editKey === null || !canReadFiles) return;
     if (editIndex.status === "unavailable") {
       void fileEditDraftStore.hydrate();
-      Dialog.alert(gt("Could not load local file drafts"), gt("Please try again."));
+      Dialog.alert(gt`Could not load local file drafts`, gt`Please try again.`);
       return;
     }
     const draft = fileEditDraftStore.get(editKey);
     if (!draft && (!base || !canWrite)) return;
     if (!draft && editIndex.count >= FILE_EDIT_DRAFT_LIMIT) {
       Dialog.alert(
-        gt("Too many unsaved file drafts"),
-        gt("Save or discard another draft before editing this file."),
+        gt`Too many unsaved file drafts`,
+        gt`Save or discard another draft before editing this file.`,
       );
       return;
     }
@@ -1425,19 +1423,19 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       closeActiveTab();
       return;
     }
-    Dialog.alert(gt("Close file with unsaved changes?"), undefined, [
-      { text: gt("Cancel"), style: "cancel" },
-      { text: gt("Keep draft"), onPress: closeActiveTab },
+    Dialog.alert(gt`Close file with unsaved changes?`, undefined, [
+      { text: gt`Cancel`, style: "cancel" },
+      { text: gt`Keep draft`, onPress: closeActiveTab },
       ...(editor?.saveThen && !editor.confirm.disabled
-        ? [{ text: gt("Save"), onPress: () => editor.saveThen?.(closeActiveTab) }]
+        ? [{ text: gt`Save`, onPress: () => editor.saveThen?.(closeActiveTab) }]
         : []),
       {
-        text: gt("Discard draft"),
+        text: gt`Discard draft`,
         style: "destructive",
         onPress: () => {
           Dialog.confirm({
-            title: gt("Discard the unsaved draft?"),
-            confirmText: gt("Discard draft"),
+            title: gt`Discard the unsaved draft?`,
+            confirmText: gt`Discard draft`,
             destructive: true,
             onConfirm: () => {
               if (fileEditDraftStore.discard(draft.target, draft)) closeActiveTab();
@@ -1535,7 +1533,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       unifiedSource
         ? ({
             id: "refresh-source",
-            title: gt("Refresh", { $context: "verb, reloads the file" }),
+            title: gt({ context: "verb, reloads the file" })`Refresh`,
             icon: "arrow.clockwise",
             inline: false,
             onPress: () => captureBeforeAction(() => void refreshSource()),
@@ -1604,7 +1602,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       tab
         ? {
             id: "close-file",
-            title: gt("Close file"),
+            title: gt`Close file`,
             icon: "xmark",
             inline: false,
             destructive: true,
@@ -1621,7 +1619,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     title: basename(path),
     subtitle:
       unifiedSource && storedDraft && !editorActive
-        ? gt("Unsaved changes")
+        ? gt`Unsaved changes`
         : fileHeaderSubtitle(projectName, path),
     activeMode: resolvedActiveMode,
     hasFileInspector,
@@ -1639,7 +1637,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       canReadFiles && (editIndex.dirty || (base !== null && canWrite))
         ? {
             id: "edit-file",
-            title: editIndex.dirty ? gt("Resume editing") : gt("Edit file"),
+            title: editIndex.dirty ? gt`Resume editing` : gt`Edit file`,
             icon: "pencil",
             onPress: beginEdit,
             disabled: editIndex.status === "loading",
@@ -1669,8 +1667,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           <ScreenContent>
             <View className="flex-1 items-center justify-center px-6">
               <EmptyState
-                title={gt("File unavailable")}
-                detail={fileAccess.error ?? gt("This connection cannot read host files.")}
+                title={gt`File unavailable`}
+                detail={fileAccess.error ?? gt`This connection cannot read host files.`}
               />
             </View>
           </ScreenContent>
@@ -1759,7 +1757,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           drafts={drafts}
           action={
             editIndex.dirty
-              ? { accessibilityLabel: gt("Resume editing"), icon: "pencil", onPress: beginEdit }
+              ? { accessibilityLabel: gt`Resume editing`, icon: "pencil", onPress: beginEdit }
               : undefined
           }
         />
@@ -1779,7 +1777,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             isPending={entriesQuery.isPending}
             isRefreshing={entriesQuery.isRefreshing}
             searchQuery={searchQuery}
-            searchResultPaths={entriesQuery.searchResultPaths}
+            searchEntries={entriesQuery.searchEntries}
             searchTruncated={entriesQuery.searchTruncated}
             selectedPath={directorySelection}
             selectionViewerKey={viewerScope?.key}
@@ -1794,7 +1792,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   if (viewerScope === null || !hasTab) {
     return withInspector(
-      <LoadingScreen message={gt("Opening file...")} messagePlacement="above-spinner" />,
+      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
     );
   }
 

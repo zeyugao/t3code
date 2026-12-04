@@ -94,7 +94,10 @@ export function useFileTreeEntries(input: {
   const tree = useTreeViewState(scope);
   const { searchQuery } = tree;
   const searching = searchQuery.trim().length > 0;
-  const query = searchQuery.trim().slice(0, 256);
+  const query = searchQuery
+    .trim()
+    .slice(0, 256)
+    .replace(/[\uD800-\uDBFF]$/, "");
   const debouncedQuery = useDebouncedValue(query, 200);
   const root = useEnvironmentQuery(
     enabled
@@ -102,14 +105,15 @@ export function useFileTreeEntries(input: {
       : null,
   );
   const { refresh: refreshRoot } = root;
-  const search = useEnvironmentQuery(
+  const searchTarget =
     enabled && searching && debouncedQuery.length > 0
-      ? projectEnvironment.searchEntries({
+      ? {
           environmentId,
-          input: { cwd, query: debouncedQuery, limit: 200 },
-        })
-      : null,
-  );
+          input: { cwd, query: debouncedQuery, limit: 200, kind: "file" as const },
+        }
+      : null;
+  const searchAtom = searchTarget === null ? null : projectEnvironment.searchEntries(searchTarget);
+  const search = useEnvironmentQuery(searchAtom);
   const workspaceKey = scope?.key ?? "";
   const visitKey = enabled ? workspaceKey : "";
   const [savedVisit, setVisit] = useState(() => createVisit(visitKey));
@@ -334,10 +338,6 @@ export function useFileTreeEntries(input: {
     return {
       entries: [...merged.values()],
       reachableDirectories,
-      searchResultPaths:
-        searching && !missingRoot
-          ? new Set((searchData?.entries ?? []).map((entry) => entry.path))
-          : null,
     };
   })();
 
@@ -489,14 +489,7 @@ export function useFileTreeEntries(input: {
       cwd !== null && environmentId !== null
         ? [
             projectEnvironment.listEntries({ environmentId, input: { cwd, directoryPath: "" } }),
-            ...(searching && !missingRoot
-              ? [
-                  projectEnvironment.searchEntries({
-                    environmentId,
-                    input: { cwd, query: debouncedQuery, limit: 200 },
-                  }),
-                ]
-              : []),
+            ...(searchAtom !== null && !missingRoot ? [searchAtom] : []),
           ]
         : [];
     const work = [
@@ -554,7 +547,11 @@ export function useFileTreeEntries(input: {
         return expandedPaths === current.expandedPaths ? current : { ...current, expandedPaths };
       }),
     entries: snapshot.entries,
-    searchResultPaths: snapshot.searchResultPaths,
+    searchEntries: searching
+      ? !missingRoot && query === debouncedQuery
+        ? (searchData?.entries ?? [])
+        : []
+      : null,
     isRefreshing: visit.isRefreshing,
     error:
       root.error ??
@@ -572,7 +569,8 @@ export function useFileTreeEntries(input: {
             !visit.validatedDirectories.has(path),
         ) ||
         (searching && (query !== debouncedQuery || search.isPending))),
-    searchTruncated: !missingRoot && searching && (search.data?.truncated ?? false),
+    searchTruncated:
+      !missingRoot && searching && query === debouncedQuery && (searchData?.truncated ?? false),
     loadedDirectories: new Set(directories.entries.keys()),
     loadingDirectories: visit.loading,
     loadDirectory: (path: string, retry = false) =>
