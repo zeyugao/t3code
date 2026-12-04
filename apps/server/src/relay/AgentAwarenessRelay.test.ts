@@ -912,7 +912,7 @@ describe("AgentAwarenessRelay", () => {
       Effect.gen(function* () {
         yield* TestClock.setTime(DateTime.makeUnsafe(NOW).epochMilliseconds);
         const attended = yield* Ref.make(initiallyAttended);
-        const { relay, currentShell, publications } = yield* makeTestRelay({
+        const { relay, currentShell, publications, receiptPublished } = yield* makeTestRelay({
           desktopAttended: Ref.get(attended),
           respond: () =>
             Response.json({ ok: true, deliveries: [], supportsMobileCompletionAlerts: true }),
@@ -935,18 +935,25 @@ describe("AgentAwarenessRelay", () => {
             THREAD_ID,
             DateTime.formatIso(completedAt),
           );
+          yield* receiptPublished;
         }
         if (settled) {
           yield* Ref.set(currentShell, { ...finished, settledOverride: "settled" });
           yield* relay.publishThread(THREAD_ID);
         }
-        assert.lengthOf(publications, 1);
+        const activityPublications = () =>
+          publications.filter((publish) => !publish.completionReceipt);
+        assert.lengthOf(activityPublications(), 1);
+        assert.lengthOf(
+          publications.filter((publish) => publish.completionReceipt),
+          seen ? 1 : 0,
+        );
         yield* Ref.set(attended, attendedAtPublish);
         yield* TestClock.adjust("1 second");
         yield* relay.drain;
 
-        assert.lengthOf(publications, 2);
-        const state = publications[1]?.state;
+        assert.lengthOf(activityPublications(), 2);
+        const state = activityPublications()[1]?.state;
         assert.equal(state?.phase, "completed");
         assert.equal(state?.hiddenFromActivity, settled ? true : undefined);
         const deferred = initiallyAttended || attendedAtVisit === true || attendedAtPublish;
@@ -960,7 +967,7 @@ describe("AgentAwarenessRelay", () => {
         yield* relay.publishThread(THREAD_ID);
         yield* TestClock.adjust("5 seconds");
         yield* relay.drain;
-        assert.lengthOf(publications, 2);
+        assert.lengthOf(activityPublications(), 2);
       }),
   );
 

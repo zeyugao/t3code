@@ -1,5 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import type { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -17,7 +17,7 @@ interface Shell {
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
-  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly source?: Parameters<typeof hasEndedAgentAwarenessRun>[0];
   readonly wokeAt?: string | null;
 }
 

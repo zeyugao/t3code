@@ -1,6 +1,6 @@
 // @effect-diagnostics globalTimers:off globalDate:off - The tracker runs in atom subscriptions, outside an Effect runtime.
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { parseThreadKey, threadKey } from "./entities.ts";
@@ -24,7 +24,7 @@ interface VisitedShell {
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
-  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly source?: Parameters<typeof hasEndedAgentAwarenessRun>[0];
   readonly pendingSubagentRequest?: EnvironmentThreadShell["pendingSubagentRequest"];
   /**
    * When a scheduled wake the user is looking at took effect. A wake later
@@ -107,7 +107,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           !options.reportSeenCompletions ||
           !completedAt ||
           shell.pendingSubagentRequest ||
-          (shell.source && !hasCompletedAgentAwareness(shell.source))
+          (shell.source && !hasEndedAgentAwarenessRun(shell.source))
         )
           return undefined;
         const completedAtMs = Date.parse(completedAt);

@@ -74,7 +74,8 @@ export const readCompletionDelivery = Effect.fn("relay.completion_alert.read_del
     environmentId: input.environmentId,
     threadId: input.threadId,
     requireNotificationsEnabled: true,
+    unseenCompletionAt: input.completedAt,
   });
   const alert = state && completionAlertForUser(state, input.userId);
-  return alert?.completedAt === input.completedAt ? state : null;
+  return alert?.completedAt === input.completedAt && !alert.seen ? state : null;
 });

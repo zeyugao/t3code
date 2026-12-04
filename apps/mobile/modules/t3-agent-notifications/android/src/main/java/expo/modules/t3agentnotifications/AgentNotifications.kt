@@ -12,6 +12,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -20,6 +24,8 @@ import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -50,10 +56,18 @@ object AgentNotifications {
   private const val ALERT_CHANNEL = "agent-alerts"
   private const val ACTIVITY_TAG = "t3-agent-activity"
   private const val ALERT_TAG = "t3-agent-alert"
+  private const val ALERT_ID_EXTRA = "t3AlertId"
+  private const val ALERT_ITEMS_EXTRA = "t3AlertItems"
+  private const val ALERT_RECIPIENT_EXTRA = "t3AlertRecipient"
   private const val ACTIVITY_ID = 73001
   private const val MAX_MESSAGE_AGE_MS = 10 * 60 * 1000L
   private const val RUNNING_LIFETIME_MS = 2 * 60 * 60 * 1000L
   private const val MAX_LIFETIME_MS = 24 * 60 * 60 * 1000L
+
+  @Volatile var onAlertsChanged: (() -> Unit)? = null
+  private val handler = Handler(Looper.getMainLooper())
+  private val pendingAlertRemovals = mutableSetOf<Int>()
+  private val pendingAlertReplacements = mutableMapOf<Int, Pair<String, Notification>>()
 
   @Synchronized
   fun configure(
@@ -92,6 +106,8 @@ object AgentNotifications {
         it.tag?.startsWith("$ALERT_TAG-summary:") == true
     }
       .forEach { manager.cancel(it.tag, it.id) }
+    pendingAlertRemovals.clear()
+    pendingAlertReplacements.clear()
   }
 
   private data class VisibleThread(val path: String, val activity: WeakReference<Activity>)
@@ -161,23 +177,35 @@ object AgentNotifications {
     val seen = prefs.getString("seenAlertsOrdered", null)?.split('\n')
       ?: prefs.getStringSet("seenAlerts", emptySet()).orEmpty().toList()
     if (alertId != null && alertId !in seen) {
+      val items = decodeAlertItems(data["alert_items"])
+      val seenMembers = prefs.getString("seenAlertMembers", "").orEmpty().split('\n')
+      val freshItems = items?.filter { memberKey(it) !in seenMembers }
+      val fresh = freshItems?.isNotEmpty() != false
+      val alertData = if (items != null && freshItems != null && freshItems.size in 1 until items.size) {
+        data + alertPresentation(freshItems)
+      } else {
+        data
+      }
       // Consume suppressed alerts so retries cannot resurface them later.
       val resumed = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
         Lifecycle.State.RESUMED
       )
       val visibleThread = threadOnScreen
       val onScreen = resumed && visibleThread != null &&
-        data["alert_path"] == visibleThread.path &&
+        alertData["alert_path"] == visibleThread.path &&
         visibleThread.activity.get()?.hasWindowFocus() == true
-      if (!onScreen) {
-        postAlert(context, scheme, data, alertId)
+      if (fresh && !onScreen) {
+        postAlert(context, scheme, alertData, alertId)
       }
       prefs.edit().remove("seenAlerts").putString(
         "seenAlertsOrdered",
         (seen.takeLast(63) + alertId).joinToString("\n")
+      ).putString(
+        "seenAlertMembers",
+        (seenMembers + freshItems.orEmpty().mapNotNull(::memberKey)).takeLast(64).joinToString("\n")
       ).apply()
       // Android drops posts to a blocked channel, so that alert shows nothing.
-      return !onScreen && (
+      return fresh && !onScreen && (
         Build.VERSION.SDK_INT < 26 ||
           manager(context).getNotificationChannel(ALERT_CHANNEL)?.importance !=
           NotificationManager.IMPORTANCE_NONE
@@ -192,38 +220,205 @@ object AgentNotifications {
     data: Map<String, String>,
     alertId: String
   ) {
-    val title = data["alert_title"].orEmpty().take(120)
-    // Grouped alerts list up to five 120-character thread titles.
-    val body = data["alert_body"].orEmpty().take(608)
     val id = alertId.hashCode()
     val group = data["alert_group"]?.takeIf { it.isNotBlank() } ?: ALERT_TAG
+    val recipient = data["user_hash"]
+    val active = alertSnapshot(context)
+    pendingAlertRemovals.remove(id)
+    pendingAlertReplacements.remove(id)
+    val posted = putAlert(context, scheme, id, alertId, group, data, recipient)
+    updateAlertSummary(context, scheme, group, active, mapOf(id to posted), recipient)
+    if (data["alert_items"] != null) signalAlertPosted(context, id)
+  }
+
+  private fun signalAlertPosted(context: Context, id: Int, attempt: Int = 1) {
+    val listener = onAlertsChanged ?: return
+    if (manager(context).activeNotifications.any { it.tag == ALERT_TAG && it.id == id } || attempt > 3) {
+      listener()
+    } else {
+      handler.postDelayed({
+        signalAlertPosted(context, id, attempt + 1)
+      }, attempt * 100L)
+    }
+  }
+
+  private fun putAlert(
+    context: Context,
+    scheme: String,
+    id: Int,
+    alertId: String,
+    group: String,
+    data: Map<String, String>,
+    recipient: String?,
+    silent: Boolean = false,
+  ): Notification {
+    val extras = Bundle().apply {
+      putString(ALERT_ID_EXTRA, alertId)
+      putString(ALERT_ITEMS_EXTRA, data["alert_items"])
+      putString(ALERT_RECIPIENT_EXTRA, recipient)
+    }
+    val title = data["alert_title"].orEmpty().take(120)
+    val body = data["alert_body"].orEmpty().take(608)
     val notification = base(context, ALERT_CHANNEL)
       .setContentTitle(title).setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setAutoCancel(true)
       .setGroup(group)
+      .addExtras(extras)
+      .setOnlyAlertOnce(silent)
+      .setSilent(silent)
       .setContentIntent(contentIntent(context, scheme, data["alert_path"], id))
       .build()
     manager(context).notify(ALERT_TAG, id, notification)
-    val children = manager(context).activeNotifications.filter {
-      it.tag == ALERT_TAG && it.notification.group == group
+    return notification
+  }
+
+  private fun updateAlertSummary(
+    context: Context,
+    scheme: String,
+    group: String,
+    active: List<StatusBarNotification>,
+    changes: Map<Int, Notification?>,
+    recipient: String?,
+  ) {
+    val tag = "$ALERT_TAG-summary:$group"
+    val children = active.filter {
+      val owner = it.notification.extras.getString(ALERT_RECIPIENT_EXTRA)
+      it.tag == ALERT_TAG && it.notification.group == group && it.id !in changes &&
+        (owner == null || owner == recipient)
+    }.sortedByDescending { it.postTime }.map { child ->
+      pendingAlertReplacements[child.id]?.second ?: child.notification
     }
-    if (children.size > 1) {
+    val updated = changes.values.filterNotNull() + children
+    // Android cancels a summary's children when the app cancels the summary.
+    if (updated.size > 1 || (updated.isNotEmpty() && active.any { it.tag == tag })) {
+      val latest = updated.first().extras
       val style = NotificationCompat.InboxStyle()
-      children.forEach {
-        style.addLine(it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+      updated.forEach {
+        style.addLine(it.extras.getCharSequence(Notification.EXTRA_TEXT))
       }
       val summary = base(context, ALERT_CHANNEL)
-        .setContentTitle(title)
-        .setContentText(body)
+        .setContentTitle(latest.getCharSequence(Notification.EXTRA_TITLE))
+        .setContentText(latest.getCharSequence(Notification.EXTRA_TEXT))
         .setStyle(style)
         .setGroup(group)
         .setGroupSummary(true)
         .setSilent(true)
         .setAutoCancel(true)
-        .setContentIntent(contentIntent(context, scheme, data["alert_path"], 0))
+        .setContentIntent(contentIntent(context, scheme, "/", tag.hashCode()))
         .build()
-      manager(context).notify("$ALERT_TAG-summary:$group", 0, summary)
+      manager(context).notify(tag, 0, summary)
+    } else if (updated.isEmpty()) {
+      manager(context).cancel(tag, 0)
+    }
+  }
+
+  private fun decodeAlertItems(value: String?): List<JSONObject>? {
+    if (value == null) return null
+    return runCatching {
+      val items = JSONArray(value)
+      (0 until items.length()).map(items::getJSONObject).takeIf { rows ->
+        rows.isNotEmpty() && rows.all {
+          it.has("environmentId") && it.has("threadId") && it.has("phase") &&
+            it.has("title") && it.has("body")
+        }
+      }
+    }.getOrNull()
+  }
+
+  private fun memberKey(item: JSONObject): String? {
+    val event = item.optJSONObject("event") ?: return null
+    val identity = when (event.optString("kind")) {
+      "run-ended" -> listOf("run-ended", event.optString("completedAt"))
+      "request" -> listOf("request", event.optString("threadId"), event.optString("requestId"))
+      else -> return null
+    }
+    return JSONArray(listOf(item.getString("environmentId"), item.getString("threadId")) + identity).toString()
+  }
+
+  private fun alertPresentation(items: List<JSONObject>): Map<String, String> {
+    val single = items.singleOrNull()
+    val path = single?.let {
+      "/threads/${Uri.encode(it.getString("environmentId"))}/${Uri.encode(it.getString("threadId"))}"
+    } ?: "/"
+    val attention = items.any {
+      it.getString("phase") == "waiting_for_approval" || it.getString("phase") == "waiting_for_input"
+    }
+    val title = single?.getString("title") ?: if (attention) {
+      "${items.size} agents need attention"
+    } else {
+      "${items.size} agents finished"
+    }
+    val body = single?.getString("body") ?: items.joinToString(", ") { it.getString("title") }
+    return mapOf(
+      "alert_title" to title,
+      "alert_body" to body,
+      "alert_items" to JSONArray(items).toString(),
+      "alert_path" to path,
+    )
+  }
+
+  private fun registeredRecipient(context: Context, accountId: String): String? {
+    val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    if (prefs.getString("userId", null) != accountId) return null
+    return prefs.getString("deviceId", null)?.let { userHash(accountId, it) }
+  }
+
+  private fun alertSnapshot(context: Context): List<StatusBarNotification> {
+    val active = manager(context).activeNotifications
+    if (pendingAlertRemovals.isEmpty() && pendingAlertReplacements.isEmpty()) return active.toList()
+    val children = active.filter { it.tag == ALERT_TAG }.associateBy { it.id }
+    pendingAlertRemovals.retainAll(children.keys)
+    pendingAlertReplacements.entries.removeAll { (id, replacement) ->
+      children[id]?.notification?.extras?.getString(ALERT_ITEMS_EXTRA) != replacement.first
+    }
+    return active.filterNot { it.tag == ALERT_TAG && it.id in pendingAlertRemovals }
+  }
+
+  @Synchronized
+  fun getAlerts(context: Context, accountId: String): List<Map<String, String>> {
+    val recipient = registeredRecipient(context, accountId) ?: return emptyList()
+    return alertSnapshot(context).mapNotNull { alert ->
+      if (alert.tag != ALERT_TAG || alert.notification.extras.getString(ALERT_RECIPIENT_EXTRA) != recipient) return@mapNotNull null
+      val id = alert.notification.extras.getString(ALERT_ID_EXTRA) ?: return@mapNotNull null
+      val items = alert.notification.extras.getString(ALERT_ITEMS_EXTRA) ?: return@mapNotNull null
+      mapOf("id" to id, "items" to items)
+    }
+  }
+
+  @Synchronized
+  internal fun reconcileAlerts(
+    context: Context,
+    accountId: String,
+    actions: List<AlertReconciliation>,
+  ) {
+    val recipient = registeredRecipient(context, accountId) ?: return
+    val active = alertSnapshot(context)
+    val children = active.filter {
+      it.tag == ALERT_TAG && it.notification.extras.getString(ALERT_RECIPIENT_EXTRA) == recipient
+    }.associateBy { it.notification.extras.getString(ALERT_ID_EXTRA) }
+    val scheme = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+      .getString("scheme", "t3code") ?: "t3code"
+    val changes = mutableMapOf<String, MutableMap<Int, Notification?>>()
+    for (action in actions) {
+      val alert = children[action.id] ?: continue
+      if (alert.notification.extras.getString(ALERT_ITEMS_EXTRA) != action.items) continue
+      val items = decodeAlertItems(action.items) ?: continue
+      val remaining = items.filterIndexed { index, _ -> index !in action.resolved }
+      if (remaining.size == items.size) continue
+      val group = alert.notification.group ?: ALERT_TAG
+      val updated = if (remaining.isEmpty()) {
+        manager(context).cancel(ALERT_TAG, alert.id)
+        pendingAlertRemovals.add(alert.id)
+        null
+      } else {
+        putAlert(context, scheme, alert.id, action.id, group, alertPresentation(remaining), recipient, silent = true)
+      }
+      if (updated != null) pendingAlertReplacements[alert.id] = action.items to updated
+      changes.getOrPut(group) { mutableMapOf() }[alert.id] = updated
+    }
+    for ((group, change) in changes) {
+      updateAlertSummary(context, scheme, group, active, change, recipient)
     }
   }
 

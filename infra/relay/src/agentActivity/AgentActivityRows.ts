@@ -104,6 +104,7 @@ export class AgentActivityRows extends Context.Service<
       readonly threadId: string;
       readonly requireNotificationsEnabled?: boolean;
       readonly unseenCompletionAt?: string;
+      readonly requireUnreadResult?: boolean;
     }) => Effect.Effect<RelayAgentActivityState | null, AgentActivityRowListPersistenceError>;
   }
 >()("t3code-relay/agentActivity/AgentActivityRows") {}
@@ -314,6 +315,11 @@ const make = Effect.gen(function* () {
     }),
 
     getForUserThread: Effect.fn("relay.agent_activity_rows.get_for_user_thread")(function* (input) {
+      const completedAt =
+        input.unseenCompletionAt ??
+        (input.requireUnreadResult
+          ? sql<string>`${relayAgentActivityRows.stateJson} -> 'notificationEvent' ->> 'completedAt'`
+          : undefined);
       return yield* db
         .select({ stateJson: relayAgentActivityRows.stateJson })
         .from(relayAgentActivityRows)
@@ -336,7 +342,7 @@ const make = Effect.gen(function* () {
               : undefined,
             eq(relayAgentActivityRows.environmentId, input.environmentId),
             eq(relayAgentActivityRows.threadId, input.threadId),
-            input.unseenCompletionAt === undefined
+            completedAt === undefined
               ? undefined
               : notExists(
                   new QueryBuilder()
@@ -354,7 +360,7 @@ const make = Effect.gen(function* () {
                         ),
                         eq(relayCompletionReceipts.threadId, relayAgentActivityRows.threadId),
                         eq(relayCompletionReceipts.userId, input.userId),
-                        eq(relayCompletionReceipts.completedAt, input.unseenCompletionAt),
+                        eq(relayCompletionReceipts.completedAt, completedAt),
                       ),
                     ),
                 ),

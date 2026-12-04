@@ -96,5 +96,6 @@ export function fitFcmData(input: Readonly<Record<string, string>>): Record<stri
         .trimEnd() + "…";
     data[key] = parts.join("\t");
   }
+  if (encoder.encode(JSON.stringify(data)).length > 3800) delete data.alert_items;
   return data;
 }
