@@ -1,6 +1,9 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
+import {
+  fileChangeErrorMessage,
+  turnItemDetailRevision,
+} from "@t3tools/client-runtime/work-log/item-detail";
 import type { EnvironmentId, OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
@@ -24,7 +27,8 @@ export function FileChangeWorkLogDetail(props: {
   const relative = (path: string) => resolveWorkspaceRelativeFilePath(workspaceRoot, path) ?? path;
   const changes = item.changes ?? [];
   const paths = changes.length > 1 || changes.some((change) => change.oldPath) ? changes : [];
-  const canOpen = item.status !== "failed";
+  const error = fileChangeErrorMessage(item);
+  const canOpen = item.status !== "failed" && item.errorMessage === undefined;
   const hasCounts = item.additions !== undefined || item.deletions !== undefined;
   const toolCall: ToolCallReviewTarget = {
     itemId: row.sourceItemId,
@@ -51,7 +55,7 @@ export function FileChangeWorkLogDetail(props: {
         {canOpen ? (
           <Button
             tone="secondary"
-            label={gt("Open diff")}
+            label={gt`Open diff`}
             onPress={() =>
               navigation.dispatch(
                 StackActions.push("ThreadReview", {
@@ -73,9 +77,9 @@ export function FileChangeWorkLogDetail(props: {
           {oldPath ? `${relative(oldPath)} → ${relative(path)}` : relative(path)}
         </Text>
       ))}
-      {item.status === "failed" ? (
+      {!canOpen ? (
         <Text selectable className="text-xs text-danger-foreground">
-          {item.diffStr?.trim() || gt("File edit failed")}
+          {error || gt`File edit failed`}
         </Text>
       ) : null}
     </View>

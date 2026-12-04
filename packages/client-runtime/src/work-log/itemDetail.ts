@@ -631,6 +631,12 @@ export function turnItemOutputImages(
   }));
 }
 
+export function fileChangeErrorMessage(
+  item: Extract<OrchestrationV2TurnItem, { type: "file_change" }>,
+): string | undefined {
+  return item.errorMessage?.trim() || (item.status === "failed" ? item.diffStr?.trim() : undefined);
+}
+
 export function turnItemHasDetail(item: OrchestrationV2TurnItem): boolean {
   switch (item.type) {
     case "reasoning":

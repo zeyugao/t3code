@@ -92,6 +92,7 @@ import { materializePiBash } from "./backgroundBashAssets.ts";
 import { COMPLETION_TRIGGER_WIDGET } from "./backgroundBash/keepalive.ts";
 import type { PiBashCommand, PiBashTask } from "./backgroundBash/protocol.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
+import { applyPatchFileChange } from "./applyPatchFileChange.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
 const PI_DRIVER_KIND = PI_PROVIDER;
@@ -1622,6 +1623,22 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 : {}),
             });
           return;
+        }
+        if (toolName === "apply_patch" && completed) {
+          const fileChange = applyPatchFileChange(
+            resultRecord,
+            cwd,
+            path,
+            isError ? outputText : undefined,
+          );
+          if (fileChange !== undefined) {
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PI_PROVIDER,
+              turnItem: { ...shared, title: toolName, type: "file_change", ...fileChange },
+            });
+            return;
+          }
         }
         if (toolName === "edit" || toolName === "write") {
           const fileName = recordString(args, "path") ?? recordString(args, "file_path");
