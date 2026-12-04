@@ -2,7 +2,8 @@ let segmenter: Intl.Segmenter | undefined;
 
 const isSinhalaConsonant = (code: number) => code >= 0x0d9a && code <= 0x0dc6;
 
-function continuesCluster(text: string, end: number): boolean {
+/** Whether the letter before `text[end]` goes on past a boundary the Unicode segmenters report. */
+export function continuesCluster(text: string, end: number): boolean {
   // Segmenter can put a dependent vowel sign (Myanmar ါ) in its own cluster.
   if (/^\p{M}/u.test(text.slice(end, end + 2))) return true;
 

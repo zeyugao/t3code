@@ -141,7 +141,6 @@ import { useContentTopInset, useUnadjustedBottomInset } from "../../components/u
 import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
-import { isPdfFile } from "../../lib/filePreview";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 import {
   basename,
@@ -726,7 +725,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           isPending={entriesQuery.isPending}
           isRefreshing={entriesQuery.isRefreshing}
           searchQuery={searchQuery}
-          searchResultPaths={entriesQuery.searchResultPaths}
+          searchEntries={entriesQuery.searchEntries}
           searchTruncated={entriesQuery.searchTruncated}
           selectedPath={activeEntry}
           selectionViewerKey={viewerScope?.key}
@@ -987,7 +986,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     relativePath,
     metadataKind: metadata.data?.kind,
     activeMode:
-      !ready && isBrowserFile && !isPdfFile({ name: relativePath ?? "" })
+      !ready && isBrowserFile && filePreviewKind({ name: relativePath ?? "" }) !== "pdf"
         ? "source"
         : resolvedActiveMode,
   });
@@ -1873,7 +1872,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             isPending={entriesQuery.isPending}
             isRefreshing={entriesQuery.isRefreshing}
             searchQuery={searchQuery}
-            searchResultPaths={entriesQuery.searchResultPaths}
+            searchEntries={entriesQuery.searchEntries}
             searchTruncated={entriesQuery.searchTruncated}
             selectedPath={directorySelection}
             selectionViewerKey={viewerScope?.key}

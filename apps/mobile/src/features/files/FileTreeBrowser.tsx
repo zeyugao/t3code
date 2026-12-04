@@ -3,6 +3,11 @@ import { Button } from "../../components/ui/Button";
 import { LegendList } from "@legendapp/list/react-native";
 import { projectEntryPath } from "@t3tools/client-runtime/project-entry-path";
 import type { ProjectEntry } from "@t3tools/contracts/project";
+import {
+  fileSearchQueryCharacters,
+  findMatchIndices,
+  groupMatchRanges,
+} from "@t3tools/shared/searchRanking";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { OpenFiles, TreeAnchor } from "./file-viewer-state";
 import { basename } from "./filePath";
@@ -38,6 +43,28 @@ function cachedFileTree(entries: ReadonlyArray<ProjectEntry>): ReadonlyArray<Fil
   return tree;
 }
 
+function highlightFileMatch(value: string, indices: readonly number[], selected: boolean) {
+  if (indices.length === 0) return value;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const [start, end] of groupMatchRanges(indices)) {
+    parts.push(
+      value.slice(cursor, start),
+      <Text
+        key={start}
+        className={
+          selected ? "font-t3-bold text-thread-selected-foreground" : "font-t3-bold text-foreground"
+        }
+      >
+        {value.slice(start, end)}
+      </Text>,
+    );
+    cursor = end;
+  }
+  parts.push(value.slice(cursor));
+  return parts;
+}
+
 interface FileTreeRowHandlers {
   readonly onPressDirectory: (path: string, expand: boolean) => void;
   readonly onPreviewFile: (path: string) => void;
@@ -56,11 +83,17 @@ const FileTreeRow = memo(function FileTreeRow(props: {
   readonly expanded: boolean;
   readonly loading: boolean;
   readonly subtitle?: string;
+  readonly searchChars?: readonly string[];
   readonly trailing?: ReactNode;
   readonly handlers: FileTreeRowHandlers;
 }) {
   const { path, name, kind, handlers } = props;
   const gt = useGT();
+  const { searchChars, subtitle } = props;
+  const nameMatch = searchChars ? findMatchIndices(name, searchChars) : [];
+  const nameStart = path.length - name.length;
+  const pathMatch =
+    searchChars && nameMatch === null ? (findMatchIndices(path, searchChars) ?? []) : [];
 
   const row = (
     <Pressable
@@ -92,7 +125,7 @@ const FileTreeRow = memo(function FileTreeRow(props: {
           tintColorClassName="accent-icon-muted"
           type="monochrome"
         />
-      ) : (
+      ) : props.searchChars ? null : (
         <View className="w-3" />
       )}
       <PierreEntryIcon path={path} kind={kind} size={17} />
@@ -100,19 +133,29 @@ const FileTreeRow = memo(function FileTreeRow(props: {
         <Text
           className={cn(
             "text-sm leading-normal",
+            props.selected && !searchChars ? "font-t3-bold" : "font-t3-medium",
             props.selected
-              ? "font-t3-bold text-thread-selected-foreground"
+              ? "text-thread-selected-foreground"
               : props.ignored
-                ? "font-t3-medium text-foreground-tertiary"
-                : "font-t3-medium text-foreground-secondary",
+                ? "text-foreground-tertiary"
+                : "text-foreground-secondary",
           )}
           numberOfLines={1}
         >
-          {name}
+          {highlightFileMatch(
+            name,
+            nameMatch ??
+              pathMatch.filter((index) => index >= nameStart).map((index) => index - nameStart),
+            props.selected,
+          )}
         </Text>
-        {props.subtitle ? (
+        {subtitle ? (
           <Text className="text-xs leading-normal text-foreground-muted" numberOfLines={1}>
-            {props.subtitle}
+            {highlightFileMatch(
+              subtitle,
+              pathMatch.filter((index) => index < subtitle.length),
+              props.selected,
+            )}
           </Text>
         ) : null}
       </View>
@@ -215,7 +258,7 @@ export function FileTreeBrowser(props: {
   readonly isPending: boolean;
   readonly isRefreshing: boolean;
   readonly searchQuery: string;
-  readonly searchResultPaths: ReadonlySet<string> | null;
+  readonly searchEntries: ReadonlyArray<ProjectEntry> | null;
   readonly searchTruncated: boolean;
   readonly selectedPath: string | null;
   readonly selectionViewerKey?: string;
@@ -245,22 +288,33 @@ export function FileTreeBrowser(props: {
   const { onLoadDirectory, onPreviewFile, onSelectFile, loadingDirectories } = props;
   const selectedPath = pendingIsCurrent ? pendingSelection.path : props.selectedPath;
   const tree = cachedFileTree(props.entries);
-  const visibleNodes = flattenFileTree({
-    nodes: tree,
-    expanded: expandedPaths,
-    searchResultPaths: props.searchResultPaths,
-  });
+  const searching = props.searchEntries !== null;
+  const searchChars = searching ? fileSearchQueryCharacters(props.searchQuery) : undefined;
+  const treeRows = flattenFileTree({ nodes: tree, expanded: expandedPaths });
+  const visibleNodes =
+    props.searchEntries === null
+      ? treeRows
+      : props.searchEntries.flatMap((entry) =>
+          entry.kind === "file"
+            ? [
+                {
+                  node: { ...entry, name: basename(entry.path), children: [] },
+                  depth: 0,
+                },
+              ]
+            : [],
+        );
 
-  const initialAnchor = props.anchor;
+  const initialAnchor = searching ? null : props.anchor;
   const anchorIndex = initialAnchor
     ? visibleNodes.findIndex(({ node }) => node.path === initialAnchor.path)
     : -1;
   const showList =
     props.ready && (placed || !initialAnchor || anchorIndex !== -1 || !props.isPending);
   const { attachList, scrollEvents } = useLegendScrollAnchor(
-    showList,
+    showList && !searching,
     headerInset,
-    (index) => visibleNodes[index]?.node.path,
+    (index) => treeRows[index]?.node.path,
     ({ key, offset }) => props.onAnchorChange({ path: key, offset }),
   );
   const { revealSelection, selectedPath: controlledSelectedPath } = props;
@@ -332,23 +386,26 @@ export function FileTreeBrowser(props: {
       ignored={item.node.ignored === true}
       depth={item.depth}
       selected={item.node.kind === "file" && item.node.path === selectedPath}
-      expanded={
-        props.searchResultPaths !== null
-          ? item.node.kind === "directory"
-          : expandedPaths.has(item.node.path)
-      }
+      expanded={expandedPaths.has(item.node.path)}
       loading={loadingDirectories.has(item.node.path)}
+      searchChars={searchChars}
+      subtitle={
+        searching
+          ? item.node.path.slice(0, Math.max(0, item.node.path.lastIndexOf("/")))
+          : undefined
+      }
       handlers={rowHandlers}
     />
   );
 
-  const extraData = { expandedPaths, loadingDirectories, selectedPath };
+  const extraData = { expandedPaths, loadingDirectories, selectedPath, searchChars };
 
   if (!showList) return <AppActivityIndicator size="small" />;
 
   // Keep the list as direct screen content so UIKit can apply header insets.
   return (
     <LegendList
+      key={searching ? "search" : "browse"}
       ref={attachList}
       {...scrollEvents}
       initialScrollIndex={
@@ -356,7 +413,9 @@ export function FileTreeBrowser(props: {
           ? undefined
           : { index: anchorIndex, viewOffset: -(initialAnchor?.offset ?? 0) }
       }
-      onReady={() => setPlaced(true)}
+      onReady={() => {
+        if (!searching) setPlaced(true);
+      }}
       renderScrollComponent={NativeScrollView}
       nestedScrollEnabled={false}
       contentInset={{ top: headerInset, bottom: bottomInset }}
@@ -370,7 +429,7 @@ export function FileTreeBrowser(props: {
       keyboardShouldPersistTaps="handled"
       estimatedItemSize={Platform.OS === "android" ? 48 : 46}
       recycleItems
-      maintainVisibleContentPosition
+      maintainVisibleContentPosition={!searching}
       extraData={extraData}
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 8 + (props.bottomPadding ?? 0) }}
       refreshControl={
@@ -379,7 +438,7 @@ export function FileTreeBrowser(props: {
       renderItem={renderItem}
       ListHeaderComponent={
         <>
-          {props.error && props.entries.length > 0 ? (
+          {props.error && visibleNodes.length > 0 ? (
             <Text accessibilityRole="alert" className="mx-4 my-2 text-xs text-foreground-muted">
               {props.error}
             </Text>
@@ -393,7 +452,7 @@ export function FileTreeBrowser(props: {
       }
       ListEmptyComponent={
         <View className="px-4 py-5">
-          {props.error && props.entries.length === 0 ? (
+          {props.error && visibleNodes.length === 0 ? (
             <>
               <Text className="text-sm font-t3-bold text-foreground">
                 <T>Files unavailable</T>
