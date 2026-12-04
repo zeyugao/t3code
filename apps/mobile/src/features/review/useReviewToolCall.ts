@@ -1,4 +1,7 @@
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
+import {
+  fileChangeErrorMessage,
+  turnItemDetailRevision,
+} from "@t3tools/client-runtime/work-log/item-detail";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -48,8 +51,11 @@ export function useReviewToolCall(
           }),
   );
   const item = detail.data?.item;
+  const fileChangeError = item?.type === "file_change" ? fileChangeErrorMessage(item) : undefined;
+  const fileChangeFailed =
+    item?.type === "file_change" && (item.status === "failed" || item.errorMessage !== undefined);
   const diff =
-    item?.type === "file_change" && item.status !== "failed"
+    item?.type === "file_change" && !fileChangeFailed
       ? reviewToolCallDiff(item, target?.cwd ?? undefined, messages)
       : null;
   const isLoading = detail.error === null && !detail.isSuccess && (connected || detail.isPending);
@@ -71,11 +77,7 @@ export function useReviewToolCall(
     : null;
   return {
     section,
-    error:
-      detail.error ??
-      (item?.type === "file_change" && item.status === "failed"
-        ? item.diffStr?.trim() || gt("File edit failed")
-        : null),
+    error: detail.error ?? fileChangeError ?? (fileChangeFailed ? gt`File edit failed` : null),
     isLoading,
     canRetry: detail.error !== null,
     content: diff?.content ?? [],
