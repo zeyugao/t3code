@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
 import { restoreSubagentBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import { coalesceLiveUpdatedEvents } from "./ThreadLiveEventCoalescer.ts";
 import {
+  boundFileChangeForStorage,
   compactHistoryPageForWire,
   compactThreadStreamItemForWire,
   makeLiveBodyDeduper,
@@ -167,6 +168,49 @@ describe("orchestration V2 wire projection", () => {
       summary: '{"text":"' + "a".repeat(149) + "…",
       truncated: true,
     });
+  });
+
+  it("preserves complete file sections when a multi-file diff is cut during a later file", () => {
+    const marker = "\n… output truncated for transport";
+    const header =
+      "diff --git a/added.ts b/added.ts\n--- /dev/null\n+++ b/added.ts\n@@ -0,0 +1 @@\n+";
+    const next =
+      "diff --git a/next.ts b/next.ts\n--- a/next.ts\n+++ b/next.ts\n@@ -1 +1 @@\n-old\n+";
+    for (const nextBytes of [-1, 12, 100]) {
+      const bytes = 32_768 - Buffer.byteLength(marker) - nextBytes - Buffer.byteLength(header) - 1;
+      const first = header + "文".repeat(Math.floor(bytes / 3)) + "x".repeat(bytes % 3) + "\n";
+      const item = {
+        ...base,
+        type: "file_change" as const,
+        fileName: "added.ts",
+        changes: [
+          { operation: "add", path: "added.ts" },
+          { operation: "update", path: "next.ts" },
+        ],
+        diffStr: first + next + "y".repeat(5_000) + "\n",
+      };
+      const stored = boundFileChangeForStorage(item);
+      const expected = (nextBytes === -1 ? first.slice(0, -1) : first) + marker;
+      expect(stored).toMatchObject({ diffStr: expected, changes: item.changes });
+      expect(boundFileChangeForStorage(stored)).toBe(stored);
+      expect(projectTurnItemForDetail(stored)).toMatchObject({ diffStr: expected });
+    }
+  });
+
+  it("keeps a partial file change's diagnostic and paths in JSON and client projections", () => {
+    const item = {
+      ...base,
+      type: "file_change" as const,
+      status: "interrupted" as const,
+      fileName: "applied.ts",
+      changes: [{ operation: "add", path: "applied.ts" }],
+      errorMessage: "Operation aborted after applying applied.ts.",
+    };
+    for (const projection of [projectTurnItemForWire, projectTurnItemForDetail]) {
+      const projected = projection(decodeTurnItemJson(encodeTurnItemJson(item)));
+      expect(projected).toMatchObject({ changes: item.changes, errorMessage: item.errorMessage });
+      expect(projected).not.toHaveProperty("diffStr");
+    }
   });
 
   it("marks truncated command notices while preserving their detail on demand", () => {

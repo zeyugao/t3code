@@ -14,16 +14,16 @@ function parseToolPatchFiles(patch: string) {
   }
 }
 
-function toolCallPatch(item: Pick<FileChange, "diffStr" | "fileName" | "changes">) {
+type ToolPatchFields = Pick<FileChange, "diffStr" | "fileName" | "changes">;
+
+function toolCallPatch(item: ToolPatchFields) {
   let patch = item.diffStr;
   if (!patch) return patch;
   const change = item.changes?.[0];
-  // Multi-file `Index:` (OpenCode) and `diff --git` (Codex) patches are never raw file contents.
-  const multiFilePatch =
-    (item.changes?.length ?? 0) > 1 &&
-    (patch.startsWith("Index: ") || patch.startsWith("diff --git "));
-  const rawFileOperation =
-    !multiFilePatch && (change?.operation === "add" || change?.operation === "delete");
+  const rawFileOperation = change?.operation === "add" || change?.operation === "delete";
+  if ((item.changes?.length ?? 0) > 1 && patch.startsWith("Index: ")) {
+    return patch;
+  }
   if (patch.startsWith("diff --git ") || patch.startsWith("--- ")) {
     if (!rawFileOperation) return patch;
     const files = parseToolPatchFiles(patch);
@@ -31,20 +31,23 @@ function toolCallPatch(item: Pick<FileChange, "diffStr" | "fileName" | "changes"
       files.length > 0 &&
       files.every((file) => {
         const path = (file.name ?? file.prevName ?? "").replaceAll("\\", "/");
-        return (
-          (file.hunks.length > 0 || (item.changes?.length ?? 0) > 1) &&
-          item.changes?.some((recorded) => {
-            const recordedPath = recorded.path.replaceAll("\\", "/");
+        return item.changes?.some((recorded) => {
+          const recordedPath = recorded.path.replaceAll("\\", "/");
+          if (recordedPath !== path && !recordedPath.endsWith(`/${path}`)) return false;
+          if (recorded.operation === "add") {
             return (
-              (recorded.operation === "add"
-                ? file.deletionLines.length === 0
-                : recorded.operation === "delete"
-                  ? file.additionLines.length === 0
-                  : true) &&
-              (recordedPath === path || recordedPath.endsWith(`/${path}`))
+              file.deletionLines.length === 0 && (file.hunks.length > 0 || file.type === "new")
             );
-          })
-        );
+          }
+          if (recorded.operation === "delete") {
+            return (
+              file.additionLines.length === 0 && (file.hunks.length > 0 || file.type === "deleted")
+            );
+          }
+          return (
+            file.hunks.length > 0 || (file.type === "rename-pure" && recorded.oldPath !== undefined)
+          );
+        });
       })
     )
       return patch;
@@ -114,14 +117,15 @@ function recordedText(value: string | undefined) {
 }
 
 export function toolCallDiff(
-  item: Pick<FileChange, "diffStr" | "fileName" | "changes" | "oldStr" | "newStr"> &
+  item: ToolPatchFields &
+    Pick<FileChange, "oldStr" | "newStr"> &
     Partial<Pick<FileChange, "status">>,
   workspaceRoot?: string,
   resolve: M = mFallback,
 ) {
   const diff = recordedText(item.diffStr);
   const operation = item.changes?.[0]?.operation;
-  const emptyContent = diff.text === "" ? "" : undefined;
+  const emptyContent = diff.text === "" && !diff.truncated ? "" : undefined;
   const before = recordedText(item.oldStr ?? (operation === "delete" ? emptyContent : undefined));
   const after = recordedText(item.newStr ?? (operation === "add" ? emptyContent : undefined));
   const truncated = diff.truncated || before.truncated || after.truncated;
