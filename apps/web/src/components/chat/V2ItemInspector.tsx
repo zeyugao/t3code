@@ -10,6 +10,7 @@ import type {
 import {
   fileReadExcerpt,
   fileSearchFailureText,
+  fileChangeErrorMessage,
   isJsonToolText,
   toolArgumentLanguage,
   toolCallLines,
@@ -399,6 +400,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
   const rowNamesFile =
     filePaths?.filePath != null && labelNamesFile(props.rowLabel ?? "", filePaths.filePath);
   const fileSearchFailure = item.type === "file_search" ? fileSearchFailureText(item) : null;
+  const fileChangeError = item.type === "file_change" ? fileChangeErrorMessage(item) : undefined;
   const outputState = fetched.output;
   return (
     <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
@@ -493,9 +495,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               ) : null}
             </div>
           ) : null}
-          {item.status === "failed" && item.diffStr?.trim() ? (
-            <StructuredValue value={item.diffStr} />
-          ) : null}
+          {fileChangeError ? <StructuredValue value={fileChangeError} /> : null}
         </div>
       ) : null}
 

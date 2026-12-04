@@ -2263,6 +2263,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       additions: Schema.optional(NonNegativeInt),
       deletions: Schema.optional(NonNegativeInt),
       diffStr: Schema.optional(Schema.String),
+      errorMessage: Schema.optional(Schema.String),
       oldStr: Schema.optional(Schema.String),
       newStr: Schema.optional(Schema.String),
       changes: Schema.optional(Schema.Array(OrchestrationV2FileChangeDetail)),

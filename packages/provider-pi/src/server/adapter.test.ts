@@ -2551,6 +2551,176 @@ describe("PiAdapter", () => {
     }),
   );
 
+  it.effect("records applied Pi patches as one multi-file edit", () =>
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openPi();
+      yield* beginTurn(thread, fake);
+      const seen = new Set(harness.events());
+      const takeItem = () =>
+        harness.awaitEventOf("turn_item.updated", (e) => {
+          if (seen.has(e)) return false;
+          seen.add(e);
+          return true;
+        });
+
+      const toolCallId = "call_apply_patch";
+      yield* fake.emit({
+        type: "tool_execution_start",
+        toolCallId,
+        toolName: "apply_patch",
+        args: { patch: "*** Begin Patch\n*** Add File: created.ts\n+created\n*** End Patch" },
+      });
+      const started = yield* takeItem();
+      yield* fake.emit({
+        type: "tool_execution_end",
+        toolCallId,
+        toolName: "apply_patch",
+        isError: false,
+        result: {
+          content: [{ type: "text", text: "Success. Updated files." }],
+          details: {
+            status: "completed",
+            exact: true,
+            changes: [
+              { kind: "add", path: "created.ts", content: "created\n", displayDiff: "+1 created" },
+              { kind: "update", path: "changed.ts", oldContent: "old\n", newContent: "middle\n" },
+              { kind: "update", path: "./changed.ts", oldContent: "middle\n", newContent: "new\n" },
+              { kind: "delete", path: "gone.ts", content: "gone\n", entryType: "regular-file" },
+              {
+                kind: "move",
+                sourcePath: "old name.ts",
+                destinationPath: "new name.ts",
+                replacedDestination: false,
+              },
+              { kind: "add", path: "temporary.ts", content: "temp\n" },
+              { kind: "delete", path: "temporary.ts", content: "temp\n" },
+            ],
+          },
+        },
+      });
+      const completed = yield* takeItem();
+      if (started.type !== "turn_item.updated" || completed.type !== "turn_item.updated") {
+        throw new Error("Expected Pi tool updates");
+      }
+      assert.equal(completed.turnItem.id, started.turnItem.id);
+      assert.equal(completed.turnItem.status, "completed");
+      assert.equal(completed.turnItem.type, "file_change");
+      if (completed.turnItem.type !== "file_change") return;
+      assert.equal(completed.turnItem.fileName, "created.ts");
+      assert.deepEqual(completed.turnItem.changes, [
+        { operation: "add", path: "created.ts" },
+        { operation: "update", path: "changed.ts" },
+        { operation: "delete", path: "gone.ts" },
+        { operation: "update", path: "new name.ts", oldPath: "old name.ts" },
+      ]);
+      assert.equal(completed.turnItem.additions, 2);
+      assert.equal(completed.turnItem.deletions, 2);
+      const diff = completed.turnItem.diffStr ?? "";
+      assert.include(diff, "--- /dev/null\n+++ b/created.ts\n");
+      assert.include(diff, "-old\n+new\n");
+      assert.include(diff, "--- a/gone.ts\n+++ /dev/null\n");
+      assert.include(diff, "rename from old name.ts\nrename to new name.ts\n");
+      assert.notInclude(diff, "temporary.ts");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect.each([false, true])("keeps Pi patch outcomes accurate when failed=%s", (isError) =>
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openPi();
+      yield* beginTurn(thread, fake);
+      const seen = new Set(harness.events());
+      const takeItem = () =>
+        harness.awaitEventOf("turn_item.updated", (e) => {
+          if (seen.has(e)) return false;
+          seen.add(e);
+          return true;
+        });
+
+      const toolCallId = "call_patch_outcome";
+      yield* fake.emit({
+        type: "tool_execution_start",
+        toolCallId,
+        toolName: "apply_patch",
+        args: { patch: "*** Begin Patch\n*** Add File: skipped.ts\n+skipped\n*** End Patch" },
+      });
+      yield* takeItem();
+      const message = isError ? "The second change failed to apply." : "Nothing changed.";
+      yield* fake.emit({
+        type: "tool_execution_end",
+        toolCallId,
+        toolName: "apply_patch",
+        isError,
+        result: {
+          content: [{ type: "text", text: message }],
+          details: {
+            status: isError ? "failed" : "completed",
+            exact: true,
+            changes: isError ? [{ kind: "add", path: "applied.ts", content: "partial\n" }] : [],
+          },
+        },
+      });
+      const event = yield* takeItem();
+      if (event.type !== "turn_item.updated") throw new Error("Expected Pi tool result");
+      if (isError) {
+        assert.deepInclude(event.turnItem, {
+          type: "file_change",
+          status: "failed",
+          fileName: "applied.ts",
+          changes: [{ operation: "add", path: "applied.ts" }],
+          errorMessage: message,
+        });
+        if (event.turnItem.type === "file_change") assert.isUndefined(event.turnItem.diffStr);
+      } else {
+        assert.include(event.turnItem, {
+          type: "dynamic_tool",
+          status: "completed",
+          output: message,
+        });
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("retains a large addition and lists a deletion without recorded text", () =>
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openPi();
+      yield* beginTurn(thread, fake);
+      const seen = new Set(harness.events());
+      const takeItem = () =>
+        harness.awaitEventOf("turn_item.updated", (e) => {
+          if (seen.has(e)) return false;
+          seen.add(e);
+          return true;
+        });
+      const content = Array.from({ length: 2100 }, (_, i) => `row ${i + 1}\n`).join("");
+      yield* fake.emit({
+        type: "tool_execution_end",
+        toolCallId: "call_large_patch",
+        toolName: "apply_patch",
+        result: {
+          details: {
+            changes: [
+              { kind: "add", path: "large.ts", content },
+              { kind: "delete", path: "removed.ts", entryType: "regular-file" },
+            ],
+          },
+        },
+      });
+      const event = yield* takeItem();
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "file_change") {
+        throw new Error("Expected Pi file change");
+      }
+      assert.deepEqual(event.turnItem.changes, [
+        { operation: "add", path: "large.ts" },
+        { operation: "delete", path: "removed.ts" },
+      ]);
+      assert.include(event.turnItem.diffStr, "@@ -0,0 +1,2100 @@");
+      assert.include(event.turnItem.diffStr, "+row 2100\n");
+      assert.notInclude(event.turnItem.diffStr, "removed.ts");
+      assert.notInclude(event.turnItem.diffStr, "truncated");
+      assert.isUndefined(event.turnItem.additions);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   piTest(
     "follows an extension rewind",
     Effect.gen(function* () {
