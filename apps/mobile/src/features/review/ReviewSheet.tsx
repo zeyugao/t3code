@@ -14,10 +14,12 @@ import { Pressable, ScrollView, type NativeSyntheticEvent, StyleSheet, View } fr
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { cn } from "../../lib/cn";
 import { useContentTopInset, useSheetContentBottomInset } from "../../components/ui/useBarInset";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -28,6 +30,7 @@ import {
 } from "../../components/ui/ContentBand";
 import { PaneListItem } from "../../components/ui/PaneListItem";
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
@@ -57,6 +60,11 @@ import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { resolveReviewAvailability } from "./reviewAvailability";
 import { resolveSelectedReviewFileId } from "./reviewPaneSelection";
+import {
+  buildReviewFileTreeRows,
+  type ReviewFileNavigatorRow,
+  type ReviewNavigatorFile,
+} from "./reviewFileTree";
 import { buildReviewSectionMenu } from "./review-section-menu";
 import { reportShowcaseSceneRendered } from "../showcase/showcaseRenderSignal";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -268,46 +276,70 @@ function ReviewSelectionActionBar(props: {
   );
 }
 
-interface ReviewNavigatorFile {
-  readonly id: string;
-  readonly path: string;
-  readonly additions: number;
-  readonly deletions: number;
-}
+const fileTreeIndent = (depth: number) => Math.min(depth, 8) * 14;
+const fileTreeRowClass =
+  "min-h-[44px] flex-row items-center gap-2 rounded-xl px-3 active:bg-subtle android:min-h-[48px]";
 
-const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
-  readonly file: ReviewNavigatorFile;
+function ReviewFileRow(props: {
+  readonly row: Extract<ReviewFileNavigatorRow, { readonly kind: "file" }>;
   readonly selected: boolean;
   readonly onSelectFile: (fileId: string | null) => void;
 }) {
-  const { file, selected, onSelectFile } = props;
+  const { row, selected, onSelectFile } = props;
+  const { file, name, depth } = row;
   const handlePress = () => {
     onSelectFile(selected ? null : file.id);
   };
 
+  const fileName = (
+    <Text
+      className={cn(
+        depth !== undefined && "min-w-0 flex-1",
+        selected
+          ? "text-xs font-t3-bold text-foreground"
+          : "text-xs font-t3-medium text-foreground-secondary",
+      )}
+      numberOfLines={depth === undefined ? 2 : 1}
+    >
+      {name}
+    </Text>
+  );
+  const counts = (
+    <View className="shrink-0 flex-row gap-2">
+      <Text className="text-2xs font-t3-bold text-adaptive-emerald-700-300">
+        +{formatDiffCount(file.additions)}
+      </Text>
+      <Text className="text-2xs font-t3-bold text-adaptive-rose-700-300">
+        -{formatDiffCount(file.deletions)}
+      </Text>
+    </View>
+  );
+
+  if (depth !== undefined) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        className={cn(fileTreeRowClass, selected && "bg-subtle-strong")}
+        style={{ paddingLeft: 32 + fileTreeIndent(depth) }}
+        onPress={handlePress}
+      >
+        <PierreEntryIcon path={file.path} kind="file" size={16} />
+        {fileName}
+        {counts}
+      </Pressable>
+    );
+  }
+
   return (
     <PaneListItem selected={selected} onPress={handlePress}>
-      <Text
-        className={
-          selected
-            ? "text-xs font-t3-bold text-foreground"
-            : "text-xs font-t3-medium text-foreground-secondary"
-        }
-        numberOfLines={2}
-      >
-        {file.path}
-      </Text>
-      <View className="mt-1 flex-row gap-2">
-        <Text className="text-2xs font-t3-bold text-adaptive-emerald-700-300">
-          +{formatDiffCount(file.additions)}
-        </Text>
-        <Text className="text-2xs font-t3-bold text-adaptive-rose-700-300">
-          -{formatDiffCount(file.deletions)}
-        </Text>
+      <View className="gap-1">
+        {fileName}
+        {counts}
       </View>
     </PaneListItem>
   );
-};
+}
 
 interface ReviewFileNavigatorHandle {
   readonly setVisibleFile: (fileId: string | null) => void;
@@ -316,11 +348,23 @@ interface ReviewFileNavigatorHandle {
 interface ReviewFileNavigatorProps {
   readonly files: ReadonlyArray<ReviewNavigatorFile>;
   readonly sectionId: string | null;
+  readonly showTree: boolean;
+  readonly onToggleTree: () => void;
   readonly onSelectFile: (fileId: string | null) => void;
   readonly ref?: Ref<ReviewFileNavigatorHandle>;
 }
 
-function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFileNavigatorProps) {
+function ReviewFileNavigator({
+  files,
+  sectionId,
+  showTree,
+  onToggleTree,
+  onSelectFile,
+  ref,
+}: ReviewFileNavigatorProps) {
+  const [collapsedDirectories, setCollapsedDirectories] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [fileSelection, setFileSelection] = useState<{
     readonly sectionId: string | null;
     readonly fileId: string | null;
@@ -356,13 +400,46 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
   };
   const gt = useGT();
 
-  const renderFile = ({ item }: { readonly item: ReviewNavigatorFile }) => (
-    <ReviewFileNavigatorRow
-      file={item}
-      selected={selectedFileId === item.id}
-      onSelectFile={handleSelectFile}
-    />
-  );
+  const rows: ReadonlyArray<ReviewFileNavigatorRow> = showTree
+    ? buildReviewFileTreeRows(files, collapsedDirectories)
+    : files.map((file) => ({ kind: "file", file, name: file.path }));
+  const toggleDirectory = (path: string) => {
+    setCollapsedDirectories((current) => {
+      const next = new Set(current);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  };
+  const renderRow = ({ item }: { readonly item: ReviewFileNavigatorRow }) =>
+    item.kind === "file" ? (
+      <ReviewFileRow
+        row={item}
+        selected={selectedFileId === item.file.id}
+        onSelectFile={handleSelectFile}
+      />
+    ) : (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={item.path}
+        accessibilityState={{ expanded: item.expanded }}
+        className={fileTreeRowClass}
+        style={{ paddingLeft: 12 + fileTreeIndent(item.depth) }}
+        onPress={() => toggleDirectory(item.path)}
+      >
+        <SymbolView
+          name={item.expanded ? "chevron.down" : "chevron.right"}
+          size={12}
+          tintColorClassName="accent-icon-muted"
+        />
+        <PierreEntryIcon path={item.path} kind="directory" size={16} />
+        <Text
+          className="min-w-0 flex-1 text-xs font-t3-medium text-foreground-secondary"
+          numberOfLines={1}
+        >
+          {item.name}
+        </Text>
+      </Pressable>
+    );
 
   return (
     <SheetPane>
@@ -371,20 +448,30 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
         subtitle={gt("{count, plural, one {{count} file} other {{count} files}}", {
           count: files.length,
         })}
+        trailing={
+          <ScreenHeaderButton
+            accessibilityLabel={showTree ? gt("Show files as a list") : gt("Show files as a tree")}
+            icon={showTree ? "list.bullet" : "folder"}
+            onPress={onToggleTree}
+          />
+        }
         hideBottomBorder
       />
       <ScreenContent insetHorizontal>
         <LegendList
           renderScrollComponent={NativeScrollView}
-          data={files}
-          // Rows keep their callback until extraData changes; it reads collapsed files.
+          data={rows}
+          // Recycled rows need the current selection and diff navigation callback.
           extraData={[selectedFileId, handleSelectFile]}
-          keyExtractor={(file) => file.id}
-          estimatedItemSize={64}
+          keyExtractor={(item) =>
+            item.kind === "directory" ? `directory:${item.path}` : `file:${item.file.id}`
+          }
+          getItemType={(item) => item.kind}
+          estimatedItemSize={showTree ? 46 : 64}
           recycleItems
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
-          renderItem={renderFile}
+          renderItem={renderRow}
         />
       </ScreenContent>
     </SheetPane>
@@ -440,6 +527,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     readonly sectionId: string;
     readonly key: string;
   } | null>(null);
+  const [showChangedFilesTree, setShowChangedFilesTree] = useState(false);
   const repositoryGroups = selectedSection?.repositoryGroups;
   const selectedRepository =
     repositorySelection !== null && repositorySelection.sectionId === selectedSection?.id
@@ -576,6 +664,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
       ref={reviewFileNavigatorRef}
       files={nativeReviewDiffData.files}
       sectionId={selectedSection?.id ?? null}
+      showTree={showChangedFilesTree}
+      onToggleTree={() => setShowChangedFilesTree((current) => !current)}
       onSelectFile={(fileId) => void handleSelectFile(fileId)}
     />
   );
