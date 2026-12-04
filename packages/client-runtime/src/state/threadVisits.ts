@@ -13,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import { visitThread, type VisitThreadInput } from "../operations/commands.ts";
@@ -44,7 +44,7 @@ interface VisitedShell {
   readonly latestRun: { readonly completedAt: string | null } | null;
   readonly source?:
     | (Parameters<typeof latestResultCompletedAt>[0] &
-        Parameters<typeof hasCompletedAgentAwareness>[0])
+        Parameters<typeof hasEndedAgentAwarenessRun>[0])
     | undefined;
   readonly pendingSubagentRequest?: EnvironmentThreadShell["pendingSubagentRequest"];
   /**
@@ -172,7 +172,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       !hooks.reportSeenCompletions ||
       !completedAt ||
       shell.pendingSubagentRequest ||
-      (shell.source && !hasCompletedAgentAwareness(shell.source))
+      (shell.source && !hasEndedAgentAwarenessRun(shell.source))
     )
       return undefined;
     const completedAtMs = Date.parse(completedAt);

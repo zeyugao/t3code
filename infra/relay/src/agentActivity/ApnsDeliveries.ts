@@ -8,6 +8,7 @@ import {
   RelayAgentAwarenessPreferences as RelayAgentAwarenessPreferencesSchema,
   RelayDeliveryKind as RelayDeliveryKindSchema,
 } from "@t3tools/contracts/relay";
+import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -582,12 +583,13 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const stateIdentityIsCurrent = Effect.fnUntraced(function* (input: {
+  const currentAlertState = Effect.fnUntraced(function* (input: {
     readonly userId: string;
     readonly environmentId: string;
     readonly threadId: string;
     readonly phase: RelayAgentActivityAggregateState["activities"][number]["phase"];
     readonly updatedAt: string;
+    readonly requireUnreadResult?: boolean;
   }) {
     return yield* activityRows
       .getForUserThread({
@@ -595,15 +597,17 @@ const make = Effect.gen(function* () {
         environmentId: input.environmentId,
         threadId: input.threadId,
         requireNotificationsEnabled: true,
+        ...(input.requireUnreadResult ? { requireUnreadResult: true } : {}),
       })
       .pipe(
-        Effect.map(
-          (current) =>
-            current !== null &&
-            !current.hiddenFromActivity &&
-            current.phase === input.phase &&
-            current.updatedAt === input.updatedAt &&
-            !completionAlertForUser(current, input.userId),
+        Effect.map((current) =>
+          current !== null &&
+          !current.hiddenFromActivity &&
+          current.phase === input.phase &&
+          current.updatedAt === input.updatedAt &&
+          !completionAlertForUser(current, input.userId)
+            ? current
+            : null,
         ),
         // Fail closed: this recheck is what stops a transferred environment's
         // content from reaching the previous owner's devices.
@@ -612,7 +616,7 @@ const make = Effect.gen(function* () {
             cause,
             environmentId: input.environmentId,
             threadId: input.threadId,
-          }).pipe(Effect.as(false)),
+          }).pipe(Effect.as(null)),
         ),
       );
   });
@@ -688,29 +692,31 @@ const make = Effect.gen(function* () {
     return alert && alert.completedAt === completion.completedAt && !alert.seen ? current : null;
   });
 
-  const notificationStateIsCurrent = Effect.fnUntraced(function* (input: {
+  const currentNotification = Effect.fnUntraced(function* (input: {
     readonly userId: string;
     readonly notification: ApnsNotificationPayload;
   }) {
     if (input.notification.completionAt !== undefined) {
-      return (
-        (yield* unreadCompletion(input.userId, {
-          environmentId: input.notification.environmentId,
-          threadId: input.notification.threadId,
-          completedAt: input.notification.completionAt,
-        })) !== null
-      );
+      return (yield* unreadCompletion(input.userId, {
+        environmentId: input.notification.environmentId,
+        threadId: input.notification.threadId,
+        completedAt: input.notification.completionAt,
+      }))
+        ? { event: { kind: "run-ended", completedAt: input.notification.completionAt } as const }
+        : null;
     }
     if (input.notification.phase === undefined || input.notification.updatedAt === undefined) {
-      return true;
+      return {};
     }
-    return yield* stateIdentityIsCurrent({
+    const state = yield* currentAlertState({
       userId: input.userId,
       environmentId: input.notification.environmentId,
       threadId: input.notification.threadId,
       phase: input.notification.phase,
       updatedAt: input.notification.updatedAt,
+      requireUnreadResult: true,
     });
+    return state ? { event: state.notificationEvent } : null;
   });
 
   const currentSignedJobTarget = Effect.fnUntraced(function* (input: {
@@ -844,7 +850,8 @@ const make = Effect.gen(function* () {
       const allowed = (rows: Iterable<RelayAgentActivityAggregateState["activities"][number]>) =>
         Effect.filter(
           rows,
-          (row) => stateIdentityIsCurrent({ ...row, userId: input.target.user_id }),
+          (row) =>
+            currentAlertState({ ...row, userId: input.target.user_id }).pipe(Effect.map(Boolean)),
           { concurrency: 4 },
         );
       const attention = yield* allowed(attentionTransitionRows(transition));
@@ -1024,10 +1031,6 @@ const make = Effect.gen(function* () {
       "relay.environment_id": notification.environmentId,
       "relay.thread_id": notification.threadId,
     });
-    const request = apns.makePushNotificationRequest({
-      token: input.token,
-      notification,
-    });
     const recoverTransportError = (cause: Apns.ApnsError) =>
       recoverApnsDeliveryTransportError(
         {
@@ -1070,13 +1073,13 @@ const make = Effect.gen(function* () {
         kind: "push_notification",
       });
     }
-    if (
-      !managedCompletion &&
-      !(yield* notificationStateIsCurrent({
-        userId: input.target.user_id,
-        notification,
-      }))
-    ) {
+    const current = managedCompletion
+      ? { event: { kind: "run-ended", completedAt: completionAt } as const }
+      : yield* currentNotification({
+          userId: input.target.user_id,
+          notification,
+        });
+    if (!current) {
       yield* attempts.completeSourceJob({
         sourceJobId: input.sourceJobId,
         apnsReason: "Stale agent activity state skipped.",
@@ -1108,7 +1111,18 @@ const make = Effect.gen(function* () {
     const result = yield* apns
       .sendPushNotificationRequest({
         credentials: credentialsForTarget(config.apns, deliveryTarget),
-        request,
+        request: apns.makePushNotificationRequest({
+          token: input.token,
+          notification,
+          ...(current.event
+            ? {
+                reconciliation: {
+                  notificationEvent: current.event,
+                  recipientHash: hashTelemetryId(input.target.user_id),
+                },
+              }
+            : {}),
+        }),
         issuedAtUnixSeconds: epochSeconds,
       })
       .pipe(

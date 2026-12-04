@@ -1,4 +1,4 @@
-import type { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import type { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 import { it as effectIt } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -45,7 +45,7 @@ interface Shell {
   readonly lastVisitedAt?: string | null;
   readonly opens?: { readonly openedAt: number } | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
-  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly source?: Parameters<typeof hasEndedAgentAwarenessRun>[0];
   readonly wokeAt?: string | null;
 }
 
