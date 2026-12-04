@@ -680,7 +680,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           isPending={entriesQuery.isPending}
           isRefreshing={entriesQuery.isRefreshing}
           searchQuery={searchQuery}
-          searchResultPaths={entriesQuery.searchResultPaths}
+          searchEntries={entriesQuery.searchEntries}
           searchTruncated={entriesQuery.searchTruncated}
           selectedPath={activePath}
           selectionViewerKey={viewerScope?.key}
@@ -1761,7 +1761,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             isPending={entriesQuery.isPending}
             isRefreshing={entriesQuery.isRefreshing}
             searchQuery={searchQuery}
-            searchResultPaths={entriesQuery.searchResultPaths}
+            searchEntries={entriesQuery.searchEntries}
             searchTruncated={entriesQuery.searchTruncated}
             selectedPath={directorySelection}
             selectionViewerKey={viewerScope?.key}

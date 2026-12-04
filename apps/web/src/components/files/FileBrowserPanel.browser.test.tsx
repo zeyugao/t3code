@@ -36,7 +36,7 @@ const directory: {
   loadingDirectories,
 };
 const pathSearch = {
-  entries: [],
+  entries: [] as readonly ProjectEntry[],
   isPending: false,
   error: null,
   truncated: false,
@@ -283,6 +283,44 @@ describe("FileBrowserPanel", () => {
     await vi.waitFor(() => expect(findTreeRow("src/generated-0000.ts")).not.toBeNull());
     expect(findTreeRow("lib/generated-existing.ts")).not.toBeNull();
     await expect.element(search).toHaveValue("generated-");
+  });
+
+  it("shows fuzzy matches from loaded directories and the workspace index", async () => {
+    using _listing = withDirectoryListing([
+      ...entries,
+      { path: "src/variants.yaml", kind: "file" },
+    ]);
+    const previousSearchEntries = pathSearch.entries;
+    using _search = { [Symbol.dispose]: () => (pathSearch.entries = previousSearchEntries) };
+    pathSearch.entries = [{ path: "unloaded/generated/variation.yaml", kind: "file" }];
+    const onOpenFile = vi.fn();
+    await using _screen = await render(
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-fuzzy-files"
+        projectName="repo"
+        selectedPath="README.md"
+        selectedPathRevealId={1}
+        onOpenFile={onOpenFile}
+        workspaceMutationId={null}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(findTreeRow("README.md")?.getAttribute("aria-selected")).toBe("true"),
+    );
+
+    const search = page.getByRole("searchbox", { name: "Search repo files" });
+    await userEvent.fill(search, "vrnts");
+    await vi.waitFor(() => expect(findTreeRow("src/variants.yaml")).not.toBeNull());
+    expect(findTreeRow("unloaded/generated/variation.yaml")).not.toBeNull();
+    expect(findTreeRow("README.md")).toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(findTreeRow("README.md")?.getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(findTreeRow("src/")?.getAttribute("aria-expanded")).toBe("false");
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it("mod+f from a tree row, or the panel find command, focuses the file search", async () => {

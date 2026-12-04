@@ -696,8 +696,8 @@ it.effect(
         const listed = yield* searchIndex.list();
 
         expect(searched.entries).toEqual([
-          { path: "src-link", kind: "directory" },
           { path: "link-file.ts", kind: "file" },
+          { path: "src-link", kind: "directory" },
         ]);
         // The dropped link does not take the only slot.
         expect(files).toEqual({

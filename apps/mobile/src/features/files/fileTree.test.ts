@@ -21,7 +21,7 @@ it("flattens a wide expanded directory without exceeding argument limits", () =>
   expect(rows.at(-1)).toEqual({ node: children.at(-1), depth: 1 });
 });
 
-it("prunes unmatched subtrees without losing adjacent rows or their depths", () => {
+it("preserves the depth of files inside expanded directories", () => {
   const nodes = buildFileTree([
     { kind: "file", path: "root/a/hidden.txt" },
     { kind: "file", path: "root/b/match.txt" },
@@ -30,20 +30,10 @@ it("prunes unmatched subtrees without losing adjacent rows or their depths", () 
     { kind: "file", path: "tail.txt" },
   ]);
   const expanded = new Set(["root", "root/a", "root/b", "root/c"]);
-  const rows = (searchResultPaths: ReadonlySet<string> | null) =>
-    flattenFileTree({ nodes, expanded, searchResultPaths }).map(
-      ({ node, depth }) => `${depth}:${node.path}`,
-    );
-
-  expect(rows(new Set(["root/b/match.txt", "tail.txt"]))).toEqual([
-    "0:root",
-    "1:root/b",
-    "2:root/b/match.txt",
-    "0:tail.txt",
-  ]);
-  expect(rows(new Set(["root/b"]))).toEqual(["0:root", "1:root/b"]);
-  expect(rows(new Set())).toEqual([]);
-  expect(rows(null)).toEqual([
+  const rows = flattenFileTree({ nodes, expanded }).map(
+    ({ node, depth }) => `${depth}:${node.path}`,
+  );
+  expect(rows).toEqual([
     "0:root",
     "1:root/a",
     "2:root/a/hidden.txt",

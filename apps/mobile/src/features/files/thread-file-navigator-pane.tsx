@@ -106,7 +106,7 @@ export function ThreadFileNavigatorPane(props: {
       isPending={fileAccess.isPending || entriesQuery.isPending}
       isRefreshing={entriesQuery.isRefreshing}
       searchQuery={searchQuery}
-      searchResultPaths={entriesQuery.searchResultPaths}
+      searchEntries={entriesQuery.searchEntries}
       searchTruncated={entriesQuery.searchTruncated}
       selectedPath={selectedPath}
       selectionViewerKey={props.viewerScope?.key}
