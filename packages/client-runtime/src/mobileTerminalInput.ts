@@ -5,7 +5,14 @@ import {
   type TerminalWriteInput,
 } from "@t3tools/contracts";
 
-export type PendingModifier = "ctrl" | "meta";
+export const TERMINAL_ARROW_KEYS = {
+  up: "\u001b[A",
+  down: "\u001b[B",
+  left: "\u001b[D",
+  right: "\u001b[C",
+};
+
+export type PendingModifier = "ctrl" | "command" | "alt";
 export type HostPlatform = "mac" | "linux" | "windows" | "unknown";
 
 type ModifiedTerminalInput =
@@ -42,9 +49,19 @@ export function resolveModifiedTerminalInput(input: {
   readonly modifier: PendingModifier;
   readonly hostPlatform: HostPlatform;
 }): ModifiedTerminalInput {
-  const pasteModifier: PendingModifier = input.hostPlatform === "mac" ? "meta" : "ctrl";
-  if (input.modifier === pasteModifier && input.data.toLowerCase() === "v") {
+  const isPasteModifier =
+    input.modifier === "command" || (input.modifier === "ctrl" && input.hostPlatform !== "mac");
+  if (isPasteModifier && input.data.toLowerCase() === "v") {
     return { kind: "paste" };
+  }
+
+  if (input.modifier === "command") {
+    const useControlShortcuts = input.hostPlatform === "mac" || input.hostPlatform === "linux";
+    const home = useControlShortcuts ? "\u0001" : "\u001b[H";
+    const end = useControlShortcuts ? "\u0005" : "\u001b[F";
+    if (input.data === TERMINAL_ARROW_KEYS.left) return { kind: "write", data: home };
+    if (input.data === TERMINAL_ARROW_KEYS.right) return { kind: "write", data: end };
+    return { kind: "write", data: input.data };
   }
 
   if (
