@@ -3,6 +3,7 @@ import {
   RelayAgentActivityState,
   RelayAgentActivityAggregateState,
   RelayAgentAwarenessPreferences,
+  type RelayAgentNotificationItem,
   type RelayDeliveryResult,
 } from "@t3tools/contracts/relay";
 import * as Digest from "effect/crypto/Digest";
@@ -30,7 +31,11 @@ import {
 } from "./completionAlerts.ts";
 import { androidActivityData, androidRecipientData, fitFcmData } from "./fcmPayloads.ts";
 import { makeAggregateState, statusForPhase } from "./agentActivityAggregate.ts";
-import { isExpiredAgentActivityState, notificationForActivity } from "./agentActivityPayloads.ts";
+import {
+  isExpiredAgentActivityState,
+  notificationForActivity,
+  truncateText,
+} from "./agentActivityPayloads.ts";
 import {
   alertForActivityRows,
   attentionTransitionRows,
@@ -50,15 +55,42 @@ export const FcmDeliveryJob = Schema.Struct({
 });
 export type FcmDeliveryJob = typeof FcmDeliveryJob.Type;
 // An old consumer ignores unknown fields, but cannot read an enveloped job as an immediate alert.
-const FcmDeliveryMessage = Schema.Struct({ activity: FcmDeliveryJob });
+export const FcmDeliveryMessage = Schema.Struct({ activity: FcmDeliveryJob });
 export type FcmDeliveryMessage = typeof FcmDeliveryMessage.Type;
-const decodeJob = Schema.decodeUnknownEffect(Schema.Union([FcmDeliveryMessage, FcmDeliveryJob]));
+
 const decodePreferences = Schema.decodeUnknownOption(
   Schema.fromJsonString(RelayAgentAwarenessPreferences),
 );
 const decodePreviousActivity = Schema.decodeUnknownOption(
   Schema.fromJsonString(RelayAgentActivityAggregateState),
 );
+
+function androidNotificationItem(
+  row: RelayAgentActivityAggregateState["activities"][number],
+  grouped: boolean,
+): RelayAgentNotificationItem {
+  const notification = notificationForActivity(row);
+  return {
+    environmentId: row.environmentId,
+    threadId: row.threadId,
+    phase: row.phase,
+    ...(row.notificationEvent ? { event: row.notificationEvent } : {}),
+    title: grouped ? truncateText(notification.title, 48) : notification.title,
+    body: grouped ? truncateText(notification.body, 48) : notification.body,
+  };
+}
+
+function androidAlertItems(
+  rows: ReadonlyArray<RelayAgentActivityAggregateState["activities"][number]>,
+) {
+  return rows.some((row) => row.notificationEvent)
+    ? {
+        alert_items: JSON.stringify(
+          rows.map((row) => androidNotificationItem(row, rows.length > 1)),
+        ),
+      }
+    : {};
+}
 
 export class FcmDeliveryError extends Schema.TaggedError<FcmDeliveryError>()("FcmDeliveryError", {
   operation: Schema.Literals(["enqueue", "invalidate-token"]),
@@ -76,13 +108,20 @@ export function androidAlertForState(
   alertIdentityAt = state.updatedAt,
 ) {
   if (!shouldAlertForActivity({ ...state, preferences, nowMs })) return null;
-  const notification = notificationForActivity({ ...state, status: statusForPhase(state.phase) });
+  const row = { ...state, status: statusForPhase(state.phase) };
+  const notification = notificationForActivity(row);
   return {
-    alert_id: JSON.stringify([state.environmentId, state.threadId, state.phase, alertIdentityAt]),
+    alert_id: JSON.stringify([
+      state.environmentId,
+      state.threadId,
+      state.phase,
+      state.notificationEvent ?? alertIdentityAt,
+    ]),
     alert_group: JSON.stringify([state.environmentId, state.threadId]),
     alert_title: notification.title,
     alert_body: notification.body,
     alert_path: notification.deepLink,
+    ...androidAlertItems([row]),
   };
 }
 
@@ -91,37 +130,51 @@ export function androidAlertForAggregate(input: {
   readonly nextAggregate: RelayAgentActivityAggregateState;
   readonly preferences: RelayAgentAwarenessPreferences;
   readonly nowMs: number;
+  readonly suppressedRows?: ReadonlySet<RelayAgentActivityAggregateState["activities"][number]>;
 }) {
   if (!input.preferences.notificationsEnabled) return null;
-  const attention = attentionTransitionRows(input);
-  const activities =
+  const transition = { ...input, compareNotificationEvents: true };
+  const attention = attentionTransitionRows(transition);
+  const candidates =
     attention.length > 0
       ? attention
-      : terminalTransitionRows({ ...input, includeUnobserved: true });
+      : terminalTransitionRows({ ...transition, includeUnobserved: true });
+  const activities = candidates.filter((row) => !input.suppressedRows?.has(row));
   const first = activities[0];
   const alert = alertForActivityRows(activities);
   if (!first || !alert) return null;
+  const rowIdentity = (row: typeof first) => [
+    row.environmentId,
+    row.threadId,
+    row.phase,
+    row.notificationEvent ?? row.updatedAt,
+  ];
+  const alertId = JSON.stringify(
+    candidates.length === 1
+      ? rowIdentity(candidates[0]!)
+      : candidates
+          .map(rowIdentity)
+          .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  );
   if (activities.length === 1) {
     const notification = notificationForActivity(first);
     return {
-      alert_id: JSON.stringify([first.environmentId, first.threadId, first.phase, first.updatedAt]),
+      alert_id: alertId,
       alert_group: JSON.stringify([first.environmentId, first.threadId]),
       alert_title: notification.title,
       alert_body: notification.body,
       alert_path: notification.deepLink,
+      ...androidAlertItems(activities),
     };
   }
   return {
     // Stable group IDs let the native handler deduplicate across jobs, retries, and row orders.
-    alert_id: JSON.stringify(
-      activities
-        .map((row) => [row.environmentId, row.threadId, row.phase, row.updatedAt])
-        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-    ),
+    alert_id: alertId,
     alert_title: alert.title,
     alert_body: alert.body,
     // Target the overview so one visible thread cannot suppress other threads' alerts.
     alert_path: "/",
+    ...androidAlertItems(activities),
   };
 }
 
@@ -238,11 +291,7 @@ const make = Effect.gen(function* () {
         apnsId: null,
       };
     }),
-    process: Effect.fn("relay.fcm.process")(function* (body) {
-      const message = yield* decodeJob(body).pipe(
-        Effect.mapError((cause) => new FcmDeliveryError({ operation: "decode-job", cause })),
-      );
-      const job = "activity" in message ? message.activity : message;
+    process: Effect.fn("relay.fcm.process")(function* (job) {
       const now = yield* DateTime.now;
       if (now.epochMilliseconds - job.queuedAt > 5 * 60_000) return;
       const targets = yield* devices.listTargets({ userId: job.userId });
@@ -274,6 +323,21 @@ const make = Effect.gen(function* () {
           ? { activities: [] }
           : null;
       let alert: ReturnType<typeof androidAlertForState | typeof androidAlertForAggregate> = null;
+      const resultIsUnread = (
+        row: RelayAgentActivityAggregateState["activities"][number] | RelayAgentActivityState,
+      ) =>
+        row.notificationEvent?.kind !== "run-ended"
+          ? Effect.succeed(true)
+          : rows
+              .getForUserThread({
+                userId: job.userId,
+                environmentId: row.environmentId,
+                threadId: row.threadId,
+                unseenCompletionAt: row.notificationEvent.completedAt,
+              })
+              .pipe(
+                Effect.map((current) => current !== null && current.updatedAt === row.updatedAt),
+              );
       // Deletions update the card but must not consume another thread's pending completion alert.
       let acknowledgeAggregate = job.state !== null || job.replay === true || aggregate === null;
       if (job.state && preferences.value.notificationsEnabled) {
@@ -330,7 +394,12 @@ const make = Effect.gen(function* () {
           )
             return;
           alert = androidAlertForState(
-            state,
+            state.notificationEvent
+              ? state
+              : {
+                  ...state,
+                  notificationEvent: { kind: "run-ended", completedAt: completion.completedAt },
+                },
             preferences.value,
             now.epochMilliseconds,
             completion.completedAt,
@@ -358,16 +427,29 @@ const make = Effect.gen(function* () {
               allowedEnvironments.add(environmentId);
             }
           }
-          alert = androidAlertForAggregate({
+          const nextAggregate = {
+            ...aggregate,
+            activities: aggregate.activities.filter((row) =>
+              allowedEnvironments.has(row.environmentId),
+            ),
+          };
+          const suppressedRows = new Set<RelayAgentActivityAggregateState["activities"][number]>();
+          for (const row of terminalTransitionRows({
             previousAggregate,
-            nextAggregate: {
-              ...aggregate,
-              activities: aggregate.activities.filter((row) =>
-                allowedEnvironments.has(row.environmentId),
-              ),
-            },
+            nextAggregate,
             preferences: preferences.value,
             nowMs: now.epochMilliseconds,
+            includeUnobserved: true,
+            compareNotificationEvents: true,
+          })) {
+            if (!(yield* resultIsUnread(row))) suppressedRows.add(row);
+          }
+          alert = androidAlertForAggregate({
+            previousAggregate,
+            nextAggregate,
+            preferences: preferences.value,
+            nowMs: now.epochMilliseconds,
+            suppressedRows,
           });
         } else if (
           deliveryUser?.notificationsEnabled &&
@@ -377,7 +459,9 @@ const make = Effect.gen(function* () {
           !completionAlertForUser(state, job.userId) &&
           !isExpiredAgentActivityState(state, now.epochMilliseconds)
         ) {
-          alert = androidAlertForState(state, preferences.value, now.epochMilliseconds);
+          if (yield* resultIsUnread(state)) {
+            alert = androidAlertForState(state, preferences.value, now.epochMilliseconds);
+          }
         }
       }
       if (job.completionOnly && !alert) return;

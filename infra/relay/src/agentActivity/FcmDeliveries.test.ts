@@ -103,7 +103,8 @@ function harness() {
     deliveryFailure: null as FcmClient.FcmClientError | null,
   };
   const layerServices = Layer.mergeAll(
-    Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {
+    Layer.succeed(DesktopCompletionPresence.DesktopCompletionPresence, {
+      renew: () => Effect.succeed(false),
       recordCompletionEnqueue: () => Effect.void,
       overlapsDeliveryWindow: (_userId, queuedAt) =>
         Effect.sync(() => current.desktopPresenceOverlaps(queuedAt)),
@@ -221,7 +222,7 @@ function harness() {
     firstQueued: () => {
       const [job] = queued;
       assert(job, "no FCM job was queued");
-      return job;
+      return job.activity;
     },
     delays,
     marked,
@@ -280,6 +281,40 @@ describe("Android delivery routing", () => {
     },
   );
 
+  it.effect("filters a read result from a retried group without changing the alert ID", () => {
+    const h = harness();
+    return Effect.gen(function* () {
+      const delivery = yield* FcmDeliveries.FcmDeliveries;
+      h.current.otherStates = [secondState];
+      yield* delivery.process(h.job);
+      const previous = h.current.target.last_aggregate_json;
+      const first = {
+        ...state,
+        phase: "completed" as const,
+        notificationEvent: { kind: "run-ended" as const, completedAt: state.updatedAt },
+      };
+      const second = {
+        ...secondState,
+        phase: "failed" as const,
+        notificationEvent: { kind: "run-ended" as const, completedAt: "1970-01-01T00:00:00.001Z" },
+      };
+      h.current.state = first;
+      h.current.otherStates = [second];
+      yield* delivery.process({ ...h.job, state: first });
+      h.current.target.last_aggregate_json = previous;
+      h.current.completionReceipts.add(state.updatedAt);
+      yield* delivery.process({ ...h.job, state: first });
+
+      const alerts = h.sent.filter((message) => message.alert);
+      expect(alerts).toHaveLength(2);
+      expect(alerts[1]?.data.alert_id).toBe(alerts[0]?.data.alert_id);
+      expect(alerts[1]?.data.alert_path).toBe(second.deepLink);
+      expect(JSON.parse(alerts[1]!.data.alert_items!)).toMatchObject([
+        { threadId: second.threadId, event: second.notificationEvent },
+      ]);
+    }).pipe(Effect.provide(h.layer));
+  });
+
   it.effect.each([
     "no presence",
     "active at dequeue",
@@ -296,7 +331,7 @@ describe("Android delivery routing", () => {
           userId: target.user_id,
           completedAt: state.updatedAt,
           deliverAfter: state.updatedAt,
-          seen: scenario === "no presence",
+          seen: false,
           holdWhileDesktopActive: true,
         },
       };
@@ -308,14 +343,14 @@ describe("Android delivery routing", () => {
           scenario === "active at dequeue" ||
           (scenario === "expired before dequeue" && queuedAt === 0);
         yield* deliveries.enqueue({ target: h.current.target, state: finished });
-        yield* deliveries.process(h.queued[0]!);
+        yield* deliveries.process(h.queued[0]!.activity);
         expect(h.sent.at(-1)?.data.activity_phase).toBe("completed");
         expect(h.sent.some((message) => message.alert)).toBe(false);
         const job = h.queued[1]!.activity;
         if (scenario === "expired before dequeue") yield* TestClock.adjust("45 seconds");
-        yield* deliveries.process({
-          activity: scenario === "previously deferred job" ? { ...job, desktopHeld: true } : job,
-        });
+        yield* deliveries.process(
+          scenario === "previously deferred job" ? { ...job, desktopHeld: true } : job,
+        );
         expect(h.queued).toHaveLength(2);
         expect(h.sent.filter((push) => push.alert)).toHaveLength(
           scenario === "no presence" ? 1 : 0,
@@ -356,13 +391,13 @@ describe("Android delivery routing", () => {
         );
         expect(legacyDecodes(h.job)).toBe(true);
         expect(h.queued.map(legacyDecodes)).toEqual(seenAtPublish ? [false] : [false, false]);
-        yield* deliveries.process(h.queued[0]!);
+        yield* deliveries.process(h.queued[0]!.activity);
         expect(h.sent.at(-1)?.data.activity_phase).toBe("completed");
         expect(h.sent.some((push) => push.alert)).toBe(false);
         if (readAt === "after enqueue") h.current.completionReceipts.add(completion.completedAt);
         if (!seenAtPublish) {
           yield* TestClock.adjust("30 seconds");
-          yield* deliveries.process(h.queued[1]!);
+          yield* deliveries.process(h.queued[1]!.activity);
         }
         expect(h.sent.filter((push) => push.alert)).toHaveLength(readAt === "unread" ? 1 : 0);
         expect(h.marked).toHaveLength(2);
@@ -413,7 +448,7 @@ describe("Android delivery routing", () => {
         alert_title: "Second thread",
         alert_body: "Input: Project",
       });
-      yield* delivery.process({ ...h.job, state: h.current.otherStates[0] });
+      yield* delivery.process({ ...h.job, state: h.current.otherStates[0]! });
       expect(h.sent.filter((message) => message.alert)).toHaveLength(1);
     }).pipe(Effect.provide(h.layer));
   });
@@ -646,6 +681,42 @@ describe("Android delivery routing", () => {
     expect(data.activity_line_4).toContain("Working\t");
     for (const value of Object.values(data))
       expect(new TextDecoder().decode(new TextEncoder().encode(value))).toBe(value);
+  });
+
+  it("retains every group event when Unicode titles fill the FCM budget", () => {
+    const longText = "繁體中文😀".repeat(28);
+    const active = Array.from({ length: 5 }, (_, index) => ({
+      ...state,
+      threadId: ThreadId.make(`e16cec4b-da7e-4449-9abb-8ec4afe41be${index}`),
+      environmentId: EnvironmentId.make("a1a7b826-a453-40b8-8beb-bbc4fbe4154c"),
+      threadTitle: longText,
+      projectTitle: longText,
+    }));
+    const finished = active.map((row) => ({
+      ...row,
+      phase: "completed" as const,
+      notificationEvent: { kind: "run-ended" as const, completedAt: row.updatedAt },
+    }));
+    const aggregate = aggregateFor(finished);
+    const alert = FcmDeliveries.androidAlertForAggregate({
+      previousAggregate: aggregateFor(active),
+      nextAggregate: aggregate,
+      preferences,
+      nowMs: 0,
+    });
+    const data = fitFcmData({
+      ...androidActivityData(aggregate),
+      ...alert,
+      alert_id: "a".repeat(64),
+    });
+    expect(new TextEncoder().encode(JSON.stringify(data)).length).toBeLessThanOrEqual(3800);
+    const items = JSON.parse(data.alert_items!);
+    expect(items.map((item: { threadId: string }) => item.threadId)).toEqual(
+      active.map((row) => row.threadId),
+    );
+    expect(
+      items.every((item: { event: { kind: string } }) => item.event.kind === "run-ended"),
+    ).toBe(true);
   });
 });
 
