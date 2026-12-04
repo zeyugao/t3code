@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import type { NativeSyntheticEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { NativeTerminalSurfaceProps } from "./nativeTerminalModule";
+import type { NativeTerminalSurfaceProps, TerminalInputEvent } from "./nativeTerminalModule";
 
 const mocks = vi.hoisted(() => ({
   revision: null as number | null,
@@ -17,9 +17,16 @@ const mocks = vi.hoisted(() => ({
   unmounts: vi.fn(),
   write: vi.fn(async (_data: string, _reset: boolean) => {}),
   paste: (_text: string) => {},
+  input: (_input: TerminalInputEvent) => {},
 }));
 
-function RawView({ ref: nativeRef, initialBuffer, onResize, onPaste }: NativeTerminalSurfaceProps) {
+function RawView({
+  ref: nativeRef,
+  initialBuffer,
+  onResize,
+  onPaste,
+  onInput,
+}: NativeTerminalSurfaceProps) {
   useLayoutEffect(() => {
     mocks.paste = (text) =>
       onPaste?.({ nativeEvent: { text } } as NativeSyntheticEvent<{ text: string }>);
@@ -27,6 +34,13 @@ function RawView({ ref: nativeRef, initialBuffer, onResize, onPaste }: NativeTer
       mocks.paste = () => {};
     };
   }, [onPaste]);
+  useLayoutEffect(() => {
+    mocks.input = (input) =>
+      onInput?.({ nativeEvent: input } as NativeSyntheticEvent<TerminalInputEvent>);
+    return () => {
+      mocks.input = () => {};
+    };
+  }, [onInput]);
   useImperativeHandle(nativeRef, () => ({ writeOutput: mocks.write }));
   useLayoutEffect(() => {
     mocks.mounts();
@@ -72,6 +86,7 @@ function setup(revision: number | null) {
   mocks.mounts.mockClear();
   mocks.unmounts.mockClear();
   mocks.paste = () => {};
+  mocks.input = () => {};
   const document = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
   const container = {
     nodeType: 1,
@@ -94,6 +109,7 @@ function setup(revision: number | null) {
         isRunning?: boolean;
         readOnly?: boolean;
         onPaste?: (text: string) => void;
+        onInput?: (input: TerminalInputEvent) => void;
       } = {},
     ) {
       await act(async () => {
@@ -196,4 +212,17 @@ it("forwards a native paste only while the terminal is writable and running", as
   await harness.render(EMPTY_TERMINAL_BUFFER_STATE, undefined, { onPaste, isRunning: false });
   mocks.paste("exited");
   expect(pasted).toEqual(["one\ntwo"]);
+});
+
+it("keeps terminal responses distinct from keystrokes and legacy input", async () => {
+  await using harness = setup(1);
+  const onInput = vi.fn();
+  const response = { data: "\u001b[1;1R", isResponse: true };
+  const legacyInput = { data: "v" };
+  await harness.render(EMPTY_TERMINAL_BUFFER_STATE, undefined, { onInput });
+  mocks.input(response);
+  mocks.input(legacyInput);
+  await harness.render(EMPTY_TERMINAL_BUFFER_STATE, undefined, { onInput, readOnly: true });
+  mocks.input(response);
+  expect(onInput.mock.calls).toEqual([[response], [legacyInput]]);
 });

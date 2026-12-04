@@ -12,6 +12,7 @@ import {
   View,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
   type TextInputInstance,
   type ViewProps,
 } from "react-native";
@@ -23,6 +24,7 @@ import {
   resolveNativeTerminalSurfaceView,
   supportsNativeTerminalOutput,
   type NativeTerminalSurfaceHandle,
+  type TerminalInputEvent,
 } from "./nativeTerminalModule";
 import {
   buildGhosttyThemeConfig,
@@ -31,10 +33,6 @@ import {
 } from "./terminalTheme";
 import { useTerminalSurfaceBuffer } from "./useTerminalSurfaceBuffer";
 import { createTerminalOutputWriter } from "./terminalOutputWriter";
-
-interface TerminalInputEvent {
-  readonly data: string;
-}
 
 interface TerminalResizeEvent {
   readonly cols: number;
@@ -46,6 +44,7 @@ export interface TerminalSurfaceHandle {
   readonly focusKeyboard: () => void;
   /** Drops the native field's IME context after input that bypassed it. */
   readonly resetInput: () => void;
+  readonly scrollToBottom: () => void;
 }
 
 interface TerminalSurfaceProps extends ViewProps {
@@ -62,7 +61,7 @@ interface TerminalSurfaceProps extends ViewProps {
   readonly captureRequest?: number;
   readonly onCapture?: (text: string) => void;
   readonly theme?: TerminalTheme;
-  readonly onInput: (data: string) => void;
+  readonly onInput: (input: TerminalInputEvent) => void;
   readonly onPaste?: (text: string) => void;
   readonly onResize: (size: { readonly cols: number; readonly rows: number }) => void;
 }
@@ -91,6 +90,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
   const fontSize = props.fontSize ?? MOBILE_TYPOGRAPHY.label.fontSize;
   const gt = useGT();
   const inputRef = useRef<TextInputInstance>(null);
+  const outputRef = useRef<ScrollViewInstance>(null);
   const { themeAppearance, themeId } = useAppearancePreferences();
   const theme = props.theme ?? getMobileTerminalTheme(themeId, themeAppearance);
   const statusLabel = props.readOnly
@@ -103,6 +103,11 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
     const { width, height } = event.nativeEvent.layout;
     props.onResize(estimateGridSize({ width, height, fontSize }));
   };
+  const scrollToBottom = () => outputRef.current?.scrollToEnd({ animated: false });
+  const writeInput = (data: string) => {
+    scrollToBottom();
+    props.onInput({ data });
+  };
 
   useImperativeHandle(ref, () => ({
     focusKeyboard: () => {
@@ -112,6 +117,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
       requestAnimationFrame(() => inputRef.current?.focus());
     },
     resetInput: () => {},
+    scrollToBottom,
   }));
 
   return (
@@ -137,6 +143,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
           {statusLabel}
         </Text>
         <ScrollView
+          ref={outputRef}
           className="flex-1"
           contentContainerClassName="pb-3"
           showsVerticalScrollIndicator={false}
@@ -180,7 +187,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
             const text = event.nativeEvent.text;
             if (text.length > 0) {
               // Terminal Enter is CR. LF is Ctrl+J and raw-mode TUIs can treat it as J.
-              props.onInput(`${text}\r`);
+              writeInput(`${text}\r`);
             }
           }}
         />
@@ -193,7 +200,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
             borderRadius: 8,
             backgroundColor: theme.border,
           })}
-          onPress={() => props.onInput("\u0003")}
+          onPress={() => writeInput("\u0003")}
         >
           <Text className="text-2xs font-t3-bold" style={{ color: theme.foreground }}>
             Ctrl-C
@@ -243,6 +250,11 @@ const ReadyTerminalSurface = memo(function ReadyTerminalSurface({
         console.error("Terminal input reset failed", error);
       });
     },
+    scrollToBottom: () => {
+      void nativeRef.current?.scrollToBottom?.().catch((error: unknown) => {
+        console.error("Terminal viewport scroll failed", error);
+      });
+    },
   }));
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates the output writer for the native terminal view once it is ready and disposes it on cleanup
@@ -269,7 +281,7 @@ const ReadyTerminalSurface = memo(function ReadyTerminalSurface({
     if (!props.isRunning || props.readOnly) {
       return;
     }
-    onInput(event.nativeEvent.data);
+    onInput(event.nativeEvent);
   };
   const handleNativeResize = (event: NativeSyntheticEvent<TerminalResizeEvent>) => {
     // The first grid event comes from the mounted native surface, after registration.

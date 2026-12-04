@@ -27,6 +27,10 @@ Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the s
 
 On iOS/iPadOS, long-press the terminal to paste or choose **Select Text**.
 
+In the mobile terminal, double-tap the output to send `Tab`, or drag the arrow key in the direction you want to move. Tap a modifier to apply it to the next keystroke. On iOS, use Command with Left or Right to move to the beginning or end of the shell command line.
+
+Typing or pasting while reading scrollback takes you back to the live cursor. Incoming output keeps your place in scrollback.
+
 ## fish shell
 
 T3 Code launches `fish` with `no-query-term` to avoid startup delays, which overrides universal `fish_features`. To keep custom flags or re-enable `query-term`, export `fish_features` in the environment that launches T3 Code.

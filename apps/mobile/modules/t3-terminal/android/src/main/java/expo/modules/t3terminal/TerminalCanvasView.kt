@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.Log
@@ -16,6 +17,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
 import android.widget.OverScroller
 import kotlin.math.ceil
 import kotlin.math.max
@@ -84,7 +87,13 @@ internal class TerminalCanvasView(context: Context) : View(context) {
   private val boldTypeface = TerminalTypefaces.bold
   private val italicTypeface = Typeface.create(TerminalTypefaces.regular, Typeface.ITALIC)
   private val boldItalicTypeface = Typeface.create(TerminalTypefaces.bold, Typeface.ITALIC)
-  private val gestureDetector = GestureDetector(context, TerminalGestureListener())
+  private val gestureDetector = GestureDetector(context, TerminalGestureListener()).apply {
+    // Keep both taps on the single-tap path so the first still dismisses selection or focuses input.
+    setOnDoubleTapListener(null)
+  }
+  private val accessibilityManager = context.getSystemService(AccessibilityManager::class.java)
+  private val doubleTapSlop = ViewConfiguration.get(context).scaledDoubleTapSlop
+  private var previousTap: Pair<Long, PointF>? = null
   private val contentPadding = 8f * density
   private var frame: TerminalFrame? = null
   private var scrollRemainder = 0f
@@ -118,6 +127,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
   var onScrollRows: ((Int) -> Unit)? = null
   var onRequestKeyboard: (() -> Unit)? = null
+  var onTabGesture: (() -> Unit)? = null
   var onCellMetricsChanged: (() -> Unit)? = null
   var selectionDelegate: TerminalSelectionDelegate? = null
 
@@ -187,6 +197,12 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
   fun hasActiveSelection(): Boolean = selectionActive
 
+  fun stopScrollMomentum() {
+    scroller.forceFinished(true)
+    removeCallbacks(flingRunnable)
+    scrollRemainder = 0f
+  }
+
   fun usableWidth(): Float = max(width - contentPadding * 2f, 1f)
   fun usableHeight(): Float = max(height - contentPadding * 2f, 1f)
 
@@ -246,6 +262,11 @@ internal class TerminalCanvasView(context: Context) : View(context) {
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN ||
+      event.actionMasked == MotionEvent.ACTION_CANCEL
+    ) {
+      previousTap = null
+    }
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
       parent?.requestDisallowInterceptTouchEvent(true)
       // Touch-down always stops momentum, even when the event is consumed by
@@ -576,6 +597,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
   private inner class TerminalGestureListener : GestureDetector.SimpleOnGestureListener() {
     override fun onDown(event: MotionEvent): Boolean {
+      if (selectionActive) previousTap = null
       scroller.forceFinished(true)
       removeCallbacks(flingRunnable)
       onRequestKeyboard?.invoke()
@@ -584,14 +606,32 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
     override fun onSingleTapUp(event: MotionEvent): Boolean {
       if (selectionActive) {
+        previousTap = null
         clearSelection()
       } else {
         performClick()
+        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
+          accessibilityManager?.isTouchExplorationEnabled != true
+        ) {
+          val prior = previousTap
+          if (prior != null &&
+            event.downTime - prior.first in 0L..ViewConfiguration.getDoubleTapTimeout().toLong() &&
+            isWithinDoubleTapSlop(prior.second, event)
+          ) {
+            previousTap = null
+            onTabGesture?.invoke()
+          } else {
+            previousTap = event.eventTime to PointF(event.x, event.y)
+          }
+        } else {
+          previousTap = null
+        }
       }
       return true
     }
 
     override fun onLongPress(event: MotionEvent) {
+      previousTap = null
       startWordSelection(event.x, event.y)
     }
 
@@ -601,6 +641,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
       distanceX: Float,
       distanceY: Float
     ): Boolean {
+      previousTap = null
       scrollRemainder += distanceY / cellHeightPx
       val rows = scrollRemainder.toInt()
       if (rows != 0) {
@@ -621,5 +662,11 @@ internal class TerminalCanvasView(context: Context) : View(context) {
       postOnAnimation(flingRunnable)
       return true
     }
+  }
+
+  private fun isWithinDoubleTapSlop(point: PointF, event: MotionEvent): Boolean {
+    val dx = event.x - point.x
+    val dy = event.y - point.y
+    return dx * dx + dy * dy <= doubleTapSlop.toFloat() * doubleTapSlop
   }
 }

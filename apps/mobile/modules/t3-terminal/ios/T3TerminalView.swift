@@ -204,13 +204,14 @@ private extension UIColor {
   }
 }
 
-public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInteractionDelegate {
+public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
   private static let minimumVerticalScrollStepPoints: CGFloat = 18
   private static let verticalScrollStepMultiplier: CGFloat = 1.15
 
   private let terminalViewport = UIView()
   private let inputField = TerminalInputField()
   private let focusTapGesture = UITapGestureRecognizer()
+  private let tabTapGesture = UITapGestureRecognizer()
   private let scrollPanGesture = UIPanGestureRecognizer()
   private let editMenuGesture = UILongPressGestureRecognizer()
   private lazy var editMenuInteraction = UIEditMenuInteraction(delegate: self)
@@ -390,6 +391,12 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
 
     focusTapGesture.addTarget(self, action: #selector(handleViewportTap))
     terminalViewport.addGestureRecognizer(focusTapGesture)
+    tabTapGesture.numberOfTapsRequired = 2
+    tabTapGesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+    tabTapGesture.cancelsTouchesInView = false
+    tabTapGesture.delegate = self
+    tabTapGesture.addTarget(self, action: #selector(handleViewportDoubleTap))
+    terminalViewport.addGestureRecognizer(tabTapGesture)
     scrollPanGesture.addTarget(self, action: #selector(handleViewportPan(_:)))
     scrollPanGesture.maximumNumberOfTouches = 1
     scrollPanGesture.cancelsTouchesInView = false
@@ -398,6 +405,8 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     terminalViewport.addGestureRecognizer(editMenuGesture)
     terminalViewport.addInteraction(editMenuInteraction)
     focusTapGesture.require(toFail: editMenuGesture)
+    tabTapGesture.require(toFail: editMenuGesture)
+    tabTapGesture.require(toFail: scrollPanGesture)
 
     addSubview(terminalViewport)
     addSubview(inputField)
@@ -457,6 +466,34 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
   @objc
   private func handleViewportTap() {
     requestKeyboardFocus()
+  }
+
+  @objc
+  private func handleViewportDoubleTap() {
+    guard canSendTabFromViewport else { return }
+    resetInputField()
+    emitInput("\t")
+  }
+
+  private var canSendTabFromViewport: Bool {
+    guard !readOnly, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning,
+      inputField.markedTextRange == nil, let surface
+    else { return false }
+    return !ghostty_surface_has_selection(surface)
+  }
+
+  public func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldReceive touch: UITouch
+  ) -> Bool {
+    gestureRecognizer !== tabTapGesture || canSendTabFromViewport
+  }
+
+  public func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+  ) -> Bool {
+    gestureRecognizer === tabTapGesture && otherGestureRecognizer === focusTapGesture
   }
 
   private func readViewportText() -> String? {
@@ -833,7 +870,8 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
       guard let input = String(data: bytes, encoding: .utf8), !input.isEmpty else { return }
 
       DispatchQueue.main.async {
-        ref.view?.emitInput(input)
+        // Device reports and mouse events go to the PTY without leaving scrollback.
+        ref.view?.emitInput(input, isResponse: true)
       }
     }, userdata)
   }
@@ -917,9 +955,18 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     textInputModeDidChange()
   }
 
-  private func emitInput(_ data: String) {
+  func scrollToBottom() {
+    guard let surface, !readOnly else { return }
+    let action = "scroll_to_bottom"
+    if action.withCString({ ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }) {
+      redrawSurface()
+    }
+  }
+
+  private func emitInput(_ data: String, isResponse: Bool = false) {
     guard !readOnly, !data.isEmpty else { return }
-    onInput(["data": data])
+    if !isResponse { scrollToBottom() }
+    onInput(["data": data, "isResponse": isResponse])
   }
 
   private func emitPaste() {
