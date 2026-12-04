@@ -202,3 +202,120 @@ export function insertRankedSearchResult<T>(
   rankedEntries.splice(insertionIndex, 0, candidate);
   rankedEntries.pop();
 }
+
+export function fileSearchQueryCharacters(query: string): readonly string[] {
+  return Array.from(
+    normalizeSearchQuery(query, { trimLeadingPattern: PATH_QUERY_PREFIX_PATTERN }).replaceAll(
+      /\s/g,
+      "",
+    ),
+  );
+}
+
+// Accents only: Indic and Thai vowel signs are letters and still have to match.
+const COMBINING_ACCENTS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f]/g;
+
+function foldCharacter(char: string) {
+  return char.normalize("NFD").replace(COMBINING_ACCENTS, "");
+}
+
+/** Return null for unmatched subsequences; server-matched entries still render without highlights. */
+export function findMatchIndices(
+  value: string,
+  rawQueryChars: ReadonlyArray<string>,
+): number[] | null {
+  // Accents and normalization form never block a highlight.
+  const queryChars = rawQueryChars.map(foldCharacter).filter((char) => char.length > 0);
+  if (queryChars.length === 0) return [];
+
+  // Whole-string lowercasing preserves context-sensitive rules like Greek final sigma (Σ → ς);
+  // lowercasing lengthens İ (to i̇) and shortens nothing, so only a length change needs mapping back.
+  const normalizedValue = value.toLowerCase();
+  const sourceSpans: Array<readonly [number, number]> = [];
+  if (normalizedValue.length !== value.length) {
+    let sourceOffset = 0;
+    for (const char of value) {
+      const span = [sourceOffset, sourceOffset + char.length] as const;
+      for (let n = char.toLowerCase().length; n > 0; n -= 1) sourceSpans.push(span);
+      sourceOffset = span[1];
+    }
+  }
+
+  const indices: number[] = [];
+  let queryIndex = 0;
+  let offset = 0;
+  let highlighting = false;
+
+  for (const char of normalizedValue) {
+    const folded = foldCharacter(char);
+    const [start, end] = sourceSpans[offset] ?? [offset, offset + char.length];
+    offset += char.length;
+
+    // An accent has no match of its own; it joins the highlight of the letter before it.
+    if (folded.length > 0 && queryIndex === queryChars.length) break;
+    if (folded.length === 0 ? highlighting : folded === queryChars[queryIndex]) {
+      for (let i = Math.max(start, (indices.at(-1) ?? -1) + 1); i < end; i += 1) indices.push(i);
+      if (folded.length > 0) queryIndex += 1;
+      highlighting = true;
+    } else if (folded.length > 0) {
+      highlighting = false;
+    }
+  }
+
+  return queryIndex === queryChars.length ? indices : null;
+}
+
+export function groupMatchRanges(
+  indices: ReadonlyArray<number>,
+): Array<readonly [start: number, end: number]> {
+  const ranges: Array<[number, number]> = [];
+  for (const index of indices) {
+    const previous = ranges.at(-1);
+    if (previous && previous[1] === index) {
+      previous[1] = index + 1;
+    } else {
+      ranges.push([index, index + 1]);
+    }
+  }
+  return ranges;
+}
+
+const FILE_SEARCH_BOUNDARIES = ["/", ".", "-", "_", " "];
+const PATH_MATCH_PENALTY = 100_000;
+
+function fileSearchMatchScore(value: string, query: string) {
+  return scoreQueryMatch({
+    value,
+    query,
+    exactBase: 0,
+    prefixBase: 100,
+    boundaryBase: 500,
+    includesBase: 10_000,
+    fuzzyBase: 25_000,
+    boundaryMarkers: FILE_SEARCH_BOUNDARIES,
+  });
+}
+
+/** Score filenames first, falling back to their paths. Native candidates may also match index syntax. */
+export function prepareFilePathSearch(query: string) {
+  const normalized = query.replaceAll("\\", "/").toLowerCase().trim();
+  const terms = normalized.split(/\s+/u).filter(Boolean);
+  return (relativePath: string) => {
+    const path = relativePath.toLowerCase();
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (path === normalized) return { score: -1, matched: true, nameLength: name.length };
+    let score = 0;
+    let matched = true;
+    for (const term of terms) {
+      const labelScore = term.includes("/") ? null : fileSearchMatchScore(name, term);
+      if (labelScore !== null) {
+        score += labelScore;
+      } else {
+        const pathScore = fileSearchMatchScore(path, term);
+        matched &&= pathScore !== null;
+        score += PATH_MATCH_PENALTY + (pathScore ?? PATH_MATCH_PENALTY);
+      }
+    }
+    return { score, matched, nameLength: name.length };
+  };
+}

@@ -31,7 +31,7 @@ const directory: {
   loadingDirectories,
 };
 const pathSearch = {
-  entries: [],
+  entries: [] as readonly ProjectEntry[],
   isPending: false,
   error: null,
   truncated: false,
@@ -138,5 +138,132 @@ describe("FileBrowserPanel", () => {
     await vi.waitFor(() => expect(findTreeRow("src/generated-0000.ts")).not.toBeNull());
     expect(findTreeRow("lib/generated-existing.ts")).not.toBeNull();
     await expect.element(search).toHaveValue("generated-");
+  });
+
+  it("shows fuzzy matches from loaded directories and the workspace index", async () => {
+    using _listing = withDirectoryListing([
+      ...entries,
+      { path: "src/variants.yaml", kind: "file" },
+    ]);
+    const previousSearchEntries = pathSearch.entries;
+    using _search = { [Symbol.dispose]: () => (pathSearch.entries = previousSearchEntries) };
+    pathSearch.entries = [{ path: "unloaded/generated/variation.yaml", kind: "file" }];
+    const onOpenFile = vi.fn();
+    await using _screen = await render(
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-fuzzy-files"
+        projectName="repo"
+        selectedPath="README.md"
+        selectedPathRevealId={1}
+        onOpenFile={onOpenFile}
+        workspaceMutationId={null}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(findTreeRow("README.md")?.getAttribute("aria-selected")).toBe("true"),
+    );
+
+    const search = page.getByRole("searchbox", { name: "Search repo files" });
+    await userEvent.fill(search, "vrnts");
+    await vi.waitFor(() => expect(findTreeRow("src/variants.yaml")).not.toBeNull());
+    expect(findTreeRow("unloaded/generated/variation.yaml")).not.toBeNull();
+    expect(findTreeRow("README.md")).toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(findTreeRow("README.md")?.getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(findTreeRow("src/")?.getAttribute("aria-expanded")).toBe("false");
+    expect(onOpenFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps expanded folders when the panel remounts", async () => {
+    const panel = () => (
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />
+    );
+    {
+      await using _first = await render(panel());
+      await vi.waitFor(() => expect(findTreeRow("src/")).not.toBeNull());
+      findTreeRow("src/")!.click();
+      await vi.waitFor(() =>
+        expect(findTreeRow("src/")!.getAttribute("aria-expanded")).toBe("true"),
+      );
+    }
+
+    using revalidate = vi.spyOn(directory, "revalidate");
+    await using _second = await render(panel());
+    await vi.waitFor(() => expect(findTreeRow("src/")).not.toBeNull());
+    await vi.waitFor(() => expect(findTreeRow("src/")!.getAttribute("aria-expanded")).toBe("true"));
+
+    // Refresh revalidates the folders behind the rows on screen: the open one and the root.
+    // The tree can render its rows again at any time, so compare folders, not calls.
+    revalidate.mockClear();
+    await userEvent.click(page.getByRole("button", { name: "Refresh workspace files" }));
+    expect(new Set(revalidate.mock.calls.flat())).toEqual(new Set(["src", ""]));
+  });
+
+  it("opens a chain of single folders from one click and keeps it closed once closed", async () => {
+    const chain: readonly ProjectEntry[] = [
+      { path: "tests", kind: "directory" },
+      { path: "tests/edit", kind: "directory" },
+      { path: "tests/edit/unit", kind: "directory" },
+      { path: "tests/edit/unit/a.ts", kind: "file" },
+    ];
+    const panel = () => (
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-single-folder-chain"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />
+    );
+    using _listing = withDirectoryListing(chain.slice(0, 1));
+    {
+      await using screen = await render(panel());
+      await vi.waitFor(() => expect(findTreeRow("tests/")).not.toBeNull());
+      findTreeRow("tests/")!.click();
+      await vi.waitFor(() =>
+        expect(findTreeRow("tests/")!.getAttribute("aria-expanded")).toBe("true"),
+      );
+      for (const listed of [2, 3, 4]) {
+        directory.entries = chain.slice(0, listed);
+        await screen.rerender(panel());
+      }
+      await vi.waitFor(() => expect(findTreeRow("tests/edit/unit/a.ts")).not.toBeNull());
+
+      findTreeRow("tests/edit/unit/")!.click();
+      await vi.waitFor(() => expect(findTreeRow("tests/edit/unit/a.ts")).toBeNull());
+      directory.entries = [...chain, { path: "tests/edit/unit/b.ts", kind: "file" }];
+      await screen.rerender(panel());
+      expect(findTreeRow("tests/edit/unit/")!.getAttribute("aria-expanded")).toBe("false");
+    }
+
+    directory.entries = [...chain, { path: "pkg", kind: "directory" }];
+    await using remounted = await render(panel());
+    await vi.waitFor(() => expect(findTreeRow("tests/edit/unit/")).not.toBeNull());
+    expect(findTreeRow("tests/edit/unit/")!.getAttribute("aria-expanded")).toBe("false");
+
+    // An ignored folder can hold tens of thousands of entries, so it still opens by hand.
+    findTreeRow("pkg/")!.click();
+    await vi.waitFor(() => expect(findTreeRow("pkg/")!.getAttribute("aria-expanded")).toBe("true"));
+    directory.entries = [
+      ...directory.entries,
+      { path: "pkg/node_modules", kind: "directory", ignored: true },
+    ];
+    await remounted.rerender(panel());
+    await vi.waitFor(() => expect(findTreeRow("pkg/node_modules/")).not.toBeNull());
+    expect(findTreeRow("pkg/node_modules/")!.getAttribute("aria-expanded")).toBe("false");
   });
 });

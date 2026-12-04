@@ -188,7 +188,11 @@ vi.mock("../../components/ui/Button", () => ({
 }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: Nothing }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: Nothing }));
-vi.mock("../../components/ui/AppText", () => ({ AppText: Children }));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <span className={className}>{children}</span>
+  ),
+}));
 vi.mock("../../components/PierreEntryIcon", () => ({ PierreEntryIcon: Nothing }));
 vi.mock("../../lib/cn", () => ({ cn: () => "" }));
 
@@ -291,6 +295,11 @@ async function setup(withBrowser = false, options?: { deferFileSelection?: boole
     get rows() {
       return [...container.querySelectorAll("button")].map((button) =>
         button.getAttribute("aria-label"),
+      );
+    },
+    highlightedParts(path: string) {
+      return [...container.querySelectorAll(`button[aria-label="${path}"] .font-t3-bold`)].map(
+        (part) => part.textContent,
       );
     },
     press(label: string) {
@@ -580,6 +589,45 @@ describe("file tree workspace state", () => {
     expect(screen.current.entries.map((entry) => entry.path)).toContain("src/new/file.ts");
   });
 
+  it("shows file results in ranked order and restores the tree when the query clears", async () => {
+    using screen = await setup(true);
+    screen.render();
+    expect(screen.rows).toEqual(["src"]);
+    screen.searchQuery.data = {
+      entries: [
+        { kind: "file", path: "z/variants.yaml" },
+        { kind: "directory", path: "variants" },
+        { kind: "file", path: "a/variants.py" },
+        { kind: "file", path: "src/validate_variants.ts" },
+      ],
+      truncated: false,
+    };
+    screen.render({ searchQuery: "variants" });
+    expect(screen.rows).toEqual(["z/variants.yaml", "a/variants.py", "src/validate_variants.ts"]);
+    screen.render();
+    expect(screen.rows).toEqual(["src"]);
+  });
+
+  it("emphasizes fuzzy filename matches and matches spanning the parent directory", async () => {
+    using screen = await setup(true);
+    const fuzzy = "v4/scripts/validation_artifact_transport.ts";
+    const exact = "src/variants.yaml";
+    screen.searchQuery.data = {
+      entries: [
+        { kind: "file", path: exact },
+        { kind: "file", path: fuzzy },
+      ],
+      truncated: false,
+    };
+    screen.render({ searchQuery: "variants" });
+    expect(screen.highlightedParts(exact)).toEqual(["variants"]);
+    expect(screen.highlightedParts(fuzzy)).toEqual(["va", "r", "i", "a", "n", "t", "s"]);
+
+    screen.searchQuery.data = { entries: [{ kind: "file", path: exact }], truncated: false };
+    screen.render({ searchQuery: "src var" });
+    expect(screen.highlightedParts(exact)).toEqual(["var", "src"]);
+  });
+
   it.each(["collapse", "delete"])("settles controlled selection after %s", async (action) => {
     using screen = await setup(true);
     screen.render();
@@ -718,7 +766,7 @@ describe("file tree workspace state", () => {
           });
           expect(screen.requests.slice(refreshed).map((request) => request.query.input)).toEqual([
             { cwd: "/first", directoryPath: "" },
-            { cwd: "/first", query: "new", limit: 200 },
+            { cwd: "/first", query: "new", limit: 200, kind: "file" },
             { cwd: "/first", directoryPath: "src" },
             { cwd: "/first", directoryPath: path },
           ]);

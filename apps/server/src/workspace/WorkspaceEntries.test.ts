@@ -279,6 +279,69 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   });
 
   describe("search", () => {
+    it.effect("ranks filename prefixes ahead of longer fuzzy matches before limiting", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir({ prefix: "t3code-quick-open-" });
+        const paths = [
+          "v4/scripts/validate_paytable_variants.ts",
+          "v4/tests/paytable_variants_validation.test.ts",
+          "paytable/metadata/common/variants.py",
+          "paytable/solver/low_volatility/variants.yaml",
+          "paytable/solver/low_volatility/tests/fixtures/variants.yaml",
+          "paytable/metadata/lantian/game_variants.yaml",
+          "v4/scripts/validation_artifact_transport.ts",
+          "v4/scripts/valid-worker-diagnostic-ready.sh",
+        ];
+        for (const path of paths) yield* writeTextFile(cwd, path);
+        yield* writeTextFile(cwd, "variants/fixture.txt");
+
+        const matches = yield* searchWorkspaceEntries({
+          cwd,
+          query: "variants",
+          limit: 3,
+          kind: "file",
+        });
+        expect(matches.entries.map(({ path }) => path)).toEqual([paths[2], paths[3], paths[4]]);
+        expect(matches.truncated).toBe(true);
+
+        // The composer and workspace tree request both files and folders.
+        const mixed = yield* searchWorkspaceEntries({ cwd, query: "variants", limit: 5 });
+        expect(mixed.entries.slice(0, 2)).toEqual([
+          { path: "variants", kind: "directory" },
+          { path: paths[2], kind: "file" },
+        ]);
+        expect(mixed.entries).toContainEqual({ path: paths[3], kind: "file" });
+        expect(mixed.truncated).toBe(true);
+
+        const fuzzy = yield* searchWorkspaceEntries({
+          cwd,
+          query: "variants",
+          limit: 20,
+          kind: "file",
+        });
+        const fuzzyPaths = fuzzy.entries.map(({ path }) => path);
+        expect(fuzzyPaths).toEqual(expect.arrayContaining([paths[0], paths[6], paths[7]]));
+        const firstFuzzy = fuzzyPaths.indexOf(paths[6]!);
+        expect(firstFuzzy).toBeGreaterThan(fuzzyPaths.indexOf(paths[0]!));
+
+        const abbreviated = yield* searchWorkspaceEntries({
+          cwd,
+          query: "vrnts",
+          limit: 20,
+          kind: "file",
+        });
+        expect(abbreviated.entries.map(({ path }) => path)).toContain(paths[3]);
+
+        const pathMatch = yield* searchWorkspaceEntries({
+          cwd,
+          query: "paytable/metadata/lantian/game_variants.yaml",
+          limit: 1,
+          kind: "file",
+        });
+        expect(pathMatch.entries[0]?.path).toBe(paths[5]);
+      }),
+    );
+
     it.effect("applies the file filter before limiting search results", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ prefix: "t3code-workspace-file-limit-" });
