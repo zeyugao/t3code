@@ -13990,5 +13990,11 @@
   "c2f4bd407c5724e2": "No se pudo editar el archivo",
   "0a669d9783403000": "Abrir diff",
   "acbdfc4e4334926f": "Mostrar archivos como lista",
-  "d7f97b6265b7dc0d": "Mostrar archivos como árbol"
+  "d7f97b6265b7dc0d": "Mostrar archivos como árbol",
+  "5588e4e52b6225b1": "Teclas de flecha",
+  "d21039b9621be7a7": "Flecha arriba",
+  "91ebbb425ed98892": "Flecha abajo",
+  "c9ec5fd8308c90b9": "Flecha izquierda",
+  "4bbd443acbc27a55": "Flecha derecha",
+  "a7a5f250087f3203": ["Tecla ", ["key"]]
 }

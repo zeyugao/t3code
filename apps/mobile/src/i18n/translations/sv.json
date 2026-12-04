@@ -13840,5 +13840,11 @@
   "c2f4bd407c5724e2": "Det gick inte att redigera filen",
   "0a669d9783403000": "Öppna diff",
   "acbdfc4e4334926f": "Visa filer som lista",
-  "d7f97b6265b7dc0d": "Visa filer som träd"
+  "d7f97b6265b7dc0d": "Visa filer som träd",
+  "5588e4e52b6225b1": "Piltangenter",
+  "d21039b9621be7a7": "Pil upp",
+  "91ebbb425ed98892": "Pil ned",
+  "c9ec5fd8308c90b9": "Pil vänster",
+  "4bbd443acbc27a55": "Pil höger",
+  "a7a5f250087f3203": [["key"], "-tangent"]
 }

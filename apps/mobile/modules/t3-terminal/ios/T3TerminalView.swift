@@ -169,7 +169,7 @@ private extension UIColor {
   }
 }
 
-public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInteractionDelegate {
+public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
   private static let minimumVerticalScrollStepPoints: CGFloat = 18
   private static let verticalScrollStepMultiplier: CGFloat = 1.15
 
@@ -177,6 +177,7 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
 
   private let inputField = TerminalInputField()
   private let focusTapGesture = UITapGestureRecognizer()
+  private let tabTapGesture = UITapGestureRecognizer()
   private let scrollPanGesture = UIPanGestureRecognizer()
   private let editMenuGesture = UILongPressGestureRecognizer()
   private lazy var editMenuInteraction = UIEditMenuInteraction(delegate: self)
@@ -365,6 +366,12 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
 
     focusTapGesture.addTarget(self, action: #selector(handleViewportTap))
     terminalViewport.addGestureRecognizer(focusTapGesture)
+    tabTapGesture.numberOfTapsRequired = 2
+    tabTapGesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+    tabTapGesture.cancelsTouchesInView = false
+    tabTapGesture.delegate = self
+    tabTapGesture.addTarget(self, action: #selector(handleViewportDoubleTap))
+    terminalViewport.addGestureRecognizer(tabTapGesture)
     scrollPanGesture.addTarget(self, action: #selector(handleViewportPan(_:)))
     scrollPanGesture.maximumNumberOfTouches = 1
     scrollPanGesture.cancelsTouchesInView = false
@@ -373,6 +380,8 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     terminalViewport.addGestureRecognizer(editMenuGesture)
     terminalViewport.addInteraction(editMenuInteraction)
     focusTapGesture.require(toFail: editMenuGesture)
+    tabTapGesture.require(toFail: editMenuGesture)
+    tabTapGesture.require(toFail: scrollPanGesture)
 
     addSubview(terminalViewport)
     addSubview(inputField)
@@ -446,6 +455,34 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     requestKeyboardFocus()
   }
 
+  @objc
+  private func handleViewportDoubleTap() {
+    guard canSendTabFromViewport else { return }
+    resetInputField()
+    emitInput("\t")
+  }
+
+  private var canSendTabFromViewport: Bool {
+    guard !readOnly, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning,
+      inputField.markedTextRange == nil, hasSurface
+    else { return false }
+    return true
+  }
+
+  public func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldReceive touch: UITouch
+  ) -> Bool {
+    gestureRecognizer !== tabTapGesture || canSendTabFromViewport
+  }
+
+  public func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+  ) -> Bool {
+    gestureRecognizer === tabTapGesture && otherGestureRecognizer === focusTapGesture
+  }
+
   private func readViewportText() -> String? {
     return terminalViewport.viewportText()
   }
@@ -475,7 +512,7 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
 
       let location = gesture.location(in: terminalViewport)
       if let input = terminalViewport.scrollInput(rows: -verticalSteps, at: location) {
-        emitInput(input)
+        emitInput(input, fromUser: false)
       }
       gesture.setTranslation(.zero, in: terminalViewport)
     default:
@@ -742,17 +779,21 @@ public final class T3TerminalView: ExpoView, UITextFieldDelegate, UIEditMenuInte
     inputField.becomeFirstResponder()
   }
 
+  func scrollToBottom() {
+    guard !readOnly else { return }
+    terminalViewport.scrollToBottom()
+  }
+
   private func emitInput(_ data: String, fromUser: Bool = true) {
     guard !readOnly, !data.isEmpty else { return }
     // Ghostty's scroll-to-bottom = keystroke. A viewport left in scrollback stays pinned, so a
     // later clear (ED 3) would leave it below the top of the screen.
     if fromUser { terminalViewport.scrollToBottom() }
-    onInput(["data": data])
+    onInput(["data": data, "isResponse": !fromUser])
   }
 
   private func emitPaste() {
     guard let text = UIPasteboard.general.string, !text.isEmpty else { return }
-    terminalViewport.scrollToBottom()
     onPaste(["text": text])
   }
 

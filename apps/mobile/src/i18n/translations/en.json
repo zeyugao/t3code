@@ -13775,5 +13775,11 @@
   "c2f4bd407c5724e2": "File edit failed",
   "0a669d9783403000": "Open diff",
   "acbdfc4e4334926f": "Show files as a list",
-  "d7f97b6265b7dc0d": "Show files as a tree"
+  "d7f97b6265b7dc0d": "Show files as a tree",
+  "5588e4e52b6225b1": "Arrow keys",
+  "d21039b9621be7a7": "Up arrow",
+  "91ebbb425ed98892": "Down arrow",
+  "c9ec5fd8308c90b9": "Left arrow",
+  "4bbd443acbc27a55": "Right arrow",
+  "a7a5f250087f3203": [["key"], " key"]
 }

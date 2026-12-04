@@ -14028,5 +14028,11 @@
   "c2f4bd407c5724e2": "Dateibearbeitung fehlgeschlagen",
   "0a669d9783403000": "Diff öffnen",
   "acbdfc4e4334926f": "Dateien als Liste anzeigen",
-  "d7f97b6265b7dc0d": "Dateien als Baum anzeigen"
+  "d7f97b6265b7dc0d": "Dateien als Baum anzeigen",
+  "5588e4e52b6225b1": "Pfeiltasten",
+  "d21039b9621be7a7": "Pfeil nach oben",
+  "91ebbb425ed98892": "Pfeil nach unten",
+  "c9ec5fd8308c90b9": "Pfeil nach links",
+  "4bbd443acbc27a55": "Pfeil nach rechts",
+  "a7a5f250087f3203": [["key"], "-Taste"]
 }

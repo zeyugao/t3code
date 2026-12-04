@@ -13978,5 +13978,11 @@
   "c2f4bd407c5724e2": "Falha ao editar o arquivo",
   "0a669d9783403000": "Abrir diff",
   "acbdfc4e4334926f": "Mostrar arquivos em lista",
-  "d7f97b6265b7dc0d": "Mostrar arquivos em árvore"
+  "d7f97b6265b7dc0d": "Mostrar arquivos em árvore",
+  "5588e4e52b6225b1": "Teclas de seta",
+  "d21039b9621be7a7": "Seta para cima",
+  "91ebbb425ed98892": "Seta para baixo",
+  "c9ec5fd8308c90b9": "Seta para a esquerda",
+  "4bbd443acbc27a55": "Seta para a direita",
+  "a7a5f250087f3203": ["Tecla ", ["key"]]
 }

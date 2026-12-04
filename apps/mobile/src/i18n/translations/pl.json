@@ -15079,5 +15079,11 @@
   "c2f4bd407c5724e2": "Edycja pliku nie powiodła się",
   "0a669d9783403000": "Otwórz porównanie",
   "acbdfc4e4334926f": "Pokaż pliki jako listę",
-  "d7f97b6265b7dc0d": "Pokaż pliki jako drzewo"
+  "d7f97b6265b7dc0d": "Pokaż pliki jako drzewo",
+  "5588e4e52b6225b1": "Klawisze strzałek",
+  "d21039b9621be7a7": "Strzałka w górę",
+  "91ebbb425ed98892": "Strzałka w dół",
+  "c9ec5fd8308c90b9": "Strzałka w lewo",
+  "4bbd443acbc27a55": "Strzałka w prawo",
+  "a7a5f250087f3203": ["Klawisz ", ["key"]]
 }
