@@ -24,10 +24,29 @@ type TransitionInput = {
   readonly previousAggregate: RelayAgentActivityAggregateState | null;
   readonly nextAggregate: RelayAgentActivityAggregateState;
   readonly preferences: RelayAgentAwarenessPreferences | null;
+  readonly compareNotificationEvents?: boolean;
 };
 
 function rowKey(row: RelayAgentActivityAggregateRow): string {
   return JSON.stringify([row.environmentId, row.threadId]);
+}
+
+function sameNotificationEvent(
+  previous: RelayAgentActivityAggregateRow,
+  current: RelayAgentActivityAggregateRow,
+): boolean {
+  const left = previous.notificationEvent;
+  const right = current.notificationEvent;
+  if (!left || !right) return true;
+  if (left.kind === "run-ended" && right.kind === "run-ended") {
+    return left.completedAt === right.completedAt;
+  }
+  return (
+    left.kind === "request" &&
+    right.kind === "request" &&
+    left.threadId === right.threadId &&
+    left.requestId === right.requestId
+  );
 }
 
 export function rowPhasesChanged(
@@ -67,37 +86,40 @@ function alertAllowedForPhase(
 // A missing baseline is a replay, not a transition that should buzz the phone.
 export function attentionTransitionRows(input: TransitionInput) {
   if (input.previousAggregate === null) return [];
-  const previouslyAttention = new Set(
-    input.previousAggregate.activities.filter((row) => isAttentionPhase(row.phase)).map(rowKey),
+  const previouslyAttention = new Map(
+    input.previousAggregate.activities
+      .filter((row) => isAttentionPhase(row.phase))
+      .map((row) => [rowKey(row), row]),
   );
-  return input.nextAggregate.activities.filter(
-    (row) =>
+  return input.nextAggregate.activities.filter((row) => {
+    const previous = previouslyAttention.get(rowKey(row));
+    return (
       isAttentionPhase(row.phase) &&
-      !previouslyAttention.has(rowKey(row)) &&
-      alertAllowedForPhase(input.preferences, row.phase),
-  );
+      (!previous || (input.compareNotificationEvents && !sameNotificationEvent(previous, row))) &&
+      alertAllowedForPhase(input.preferences, row.phase)
+    );
+  });
 }
 
 function newlyTerminalRows(
   previousAggregate: RelayAgentActivityAggregateState | null,
   nextAggregate: RelayAgentActivityAggregateState,
   includeUnobserved = false,
+  compareNotificationEvents = false,
 ): ReadonlyArray<RelayAgentActivityAggregateRow> {
   if (previousAggregate === null) return [];
-  const previousPhases = new Map(
-    previousAggregate.activities.map((row) => [rowKey(row), row.phase]),
-  );
+  const previousRows = new Map(previousAggregate.activities.map((row) => [rowKey(row), row]));
   return nextAggregate.activities.filter((row) => {
     if (
       row.completionAlertHandledSeparately ||
       (row.phase !== "completed" && row.phase !== "failed")
     )
       return false;
-    const previousPhase = previousPhases.get(rowKey(row));
+    const previous = previousRows.get(rowKey(row));
     return (
-      (includeUnobserved || previousPhase !== undefined) &&
-      previousPhase !== "completed" &&
-      previousPhase !== "failed"
+      (includeUnobserved || previous !== undefined) &&
+      ((previous?.phase !== "completed" && previous?.phase !== "failed") ||
+        (compareNotificationEvents && !sameNotificationEvent(previous, row)))
     );
   });
 }
@@ -109,6 +131,7 @@ export function terminalTransitionRows(
     input.previousAggregate,
     input.nextAggregate,
     input.includeUnobserved,
+    input.compareNotificationEvents,
   ).filter((row) => {
     return (
       alertAllowedForPhase(input.preferences, row.phase) &&

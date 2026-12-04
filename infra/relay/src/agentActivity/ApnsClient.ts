@@ -1,4 +1,7 @@
-import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
+import type {
+  RelayAgentActivityAggregateState,
+  RelayAgentNotificationEvent,
+} from "@t3tools/contracts/relay";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,7 +27,7 @@ const STALE_AFTER_SECONDS = 10 * 60;
 const DISMISS_AFTER_SECONDS = 5 * 60;
 // Without final content, the card freezes at stale state; dismiss it promptly.
 const CONTENTLESS_DISMISS_AFTER_SECONDS = 15;
-const MAX_LIVE_ACTIVITY_PAYLOAD_BYTES = 4096;
+const MAX_APNS_PAYLOAD_BYTES = 4096;
 const MIN_FITTED_TEXT_LENGTH = 8;
 
 const ApnsLiveActivityEventSchema = Schema.Literals(["update", "end"]);
@@ -168,8 +171,7 @@ function makeLiveActivityRequest(input: MakeLiveActivityRequestInput): ApnsLiveA
 
 function fitsLiveActivityLimit(request: ApnsLiveActivityRequest): boolean {
   return (
-    new TextEncoder().encode(JSON.stringify(request.payload)).byteLength <=
-    MAX_LIVE_ACTIVITY_PAYLOAD_BYTES
+    new TextEncoder().encode(JSON.stringify(request.payload)).byteLength <= MAX_APNS_PAYLOAD_BYTES
   );
 }
 
@@ -219,26 +221,39 @@ function notificationThreadId(notification: ApnsNotificationPayload): string {
 function makePushNotificationRequest(input: {
   readonly token: string;
   readonly notification: ApnsNotificationPayload;
+  readonly reconciliation?: {
+    readonly notificationEvent: RelayAgentNotificationEvent;
+    readonly recipientHash: string;
+  };
 }): ApnsPushNotificationRequest {
+  const payload = {
+    aps: {
+      alert: {
+        title: input.notification.title,
+        body: input.notification.body,
+      },
+      sound: "default",
+      "thread-id": notificationThreadId(input.notification),
+    },
+    // Expo iOS exposes userInfo.body as notification.content.data for remote pushes.
+    body: {
+      environmentId: input.notification.environmentId,
+      threadId: input.notification.threadId,
+      deepLink: input.notification.deepLink,
+    },
+  };
+  const withReconciliation = input.reconciliation
+    ? { ...payload, body: { ...payload.body, ...input.reconciliation } }
+    : null;
   return {
     token: input.token,
     priority: "10",
-    payload: {
-      aps: {
-        alert: {
-          title: input.notification.title,
-          body: input.notification.body,
-        },
-        sound: "default",
-        "thread-id": notificationThreadId(input.notification),
-      },
-      // Expo iOS exposes userInfo.body as notification.content.data for remote pushes.
-      body: {
-        environmentId: input.notification.environmentId,
-        threadId: input.notification.threadId,
-        deepLink: input.notification.deepLink,
-      },
-    },
+    payload:
+      withReconciliation &&
+      new TextEncoder().encode(JSON.stringify(withReconciliation)).byteLength <=
+        MAX_APNS_PAYLOAD_BYTES
+        ? withReconciliation
+        : payload,
   };
 }
 

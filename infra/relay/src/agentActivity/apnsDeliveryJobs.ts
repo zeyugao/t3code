@@ -269,7 +269,11 @@ export function makeApnsDeliveryJobPayload(input: {
       ...(input.bundleId ? { bundleId: input.bundleId } : {}),
       ...(input.apsEnvironment ? { apsEnvironment: input.apsEnvironment } : {}),
     },
-    aggregate: input.aggregate,
+    aggregate: input.aggregate && {
+      ...input.aggregate,
+      // Keep the signed payload readable by older consumers during rollout.
+      activities: input.aggregate.activities.map(({ notificationEvent: _event, ...row }) => row),
+    },
     notification: input.notification ?? null,
     // Omit absent fields to preserve signatures from older relay builds.
     ...(input.alert ? { alert: input.alert } : {}),
