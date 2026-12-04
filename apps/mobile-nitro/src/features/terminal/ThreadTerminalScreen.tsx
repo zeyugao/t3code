@@ -370,12 +370,12 @@ function ThreadTerminal(props: {
     const modifiers: ReadonlyArray<ToolbarAction> =
       hostPlatform === "mac"
         ? [
-            { kind: "modifier", key: "cmd", label: "CMD", modifier: "meta" },
+            { kind: "modifier", key: "cmd", label: "CMD", modifier: "command" },
             { kind: "modifier", key: "ctrl", label: "CTRL", modifier: "ctrl" },
           ]
         : [
             { kind: "modifier", key: "ctrl", label: "CTRL", modifier: "ctrl" },
-            { kind: "modifier", key: "alt", label: "ALT", modifier: "meta" },
+            { kind: "modifier", key: "alt", label: "ALT", modifier: "alt" },
           ];
     return [
       { kind: "send", key: "up", label: "↑", data: "\u001b[A" },
