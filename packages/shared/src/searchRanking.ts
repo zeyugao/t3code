@@ -1,3 +1,5 @@
+import { graphemeSegments } from "unicode-segmenter/grapheme";
+
 export type RankedSearchResult<T> = {
   item: T;
   score: number;
@@ -243,4 +245,168 @@ export function insertRankedSearchResult<T>(
     rankedEntries[index] = rankedEntries[index - 1]!;
   }
   rankedEntries[insertionIndex] = candidate;
+}
+
+export function fileSearchQueryCharacters(query: string): readonly string[] {
+  return composedCharacters(
+    normalizeSearchQuery(query, { trimLeadingPattern: PATH_QUERY_PREFIX_PATTERN }).replaceAll(
+      /\s/g,
+      "",
+    ),
+  )
+    .map(foldCharacter)
+    .filter((char) => char.length > 0);
+}
+
+// Accents only: Indic and Thai vowel signs are letters and still have to match.
+const COMBINING_ACCENTS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f]/g;
+
+function foldCharacter(char: string) {
+  if (char.length === 1 && char <= "\x7f") return char;
+  return char.normalize("NFD").replace(COMBINING_ACCENTS, "").replace("ς", "σ");
+}
+
+// A letter and the marks or jamo that compose onto it (NFD が, 한) are one character.
+// Nothing below U+0300 composes onto the character before it.
+function composedCharacters(text: string): string[] {
+  const chars: string[] = [];
+  for (const char of text) {
+    const previous = chars.at(-1);
+    if (
+      previous !== undefined &&
+      char >= "\u0300" &&
+      (previous + char).normalize("NFC") !== previous.normalize("NFC") + char.normalize("NFC")
+    ) {
+      chars[chars.length - 1] = previous + char;
+    } else {
+      chars.push(char);
+    }
+  }
+  return chars;
+}
+
+// A highlight must not split a glyph. Hermes lacks Intl.Segmenter.
+function wholeGraphemes(value: string, indices: ReadonlyArray<number>): number[] {
+  const whole: number[] = [];
+  let next = 0;
+  for (const { index, segment } of graphemeSegments(value)) {
+    if (next === indices.length) break;
+    const end = index + segment.length;
+    if (indices[next]! >= end) continue;
+    for (let i = index; i < end; i += 1) whole.push(i);
+    while (next < indices.length && indices[next]! < end) next += 1;
+  }
+  return whole;
+}
+
+/** Return null for unmatched subsequences; server-matched entries still render without highlights. */
+export function findMatchIndices(
+  value: string,
+  queryChars: ReadonlyArray<string>,
+): number[] | null {
+  if (queryChars.length === 0) return [];
+
+  // Whole-string lowercasing preserves context-sensitive rules like Greek final sigma (Σ → ς).
+  const normalizedValue = value.toLowerCase();
+  const indices: number[] = [];
+  let offset = 0;
+  if (!NON_ASCII.test(value)) {
+    // Each folded query character must match exactly one ASCII character.
+    for (const char of queryChars) {
+      if (char.length !== 1) return null;
+      const index = normalizedValue.indexOf(char, offset);
+      if (index === -1) return null;
+      indices.push(index);
+      offset = index + 1;
+    }
+    return indices;
+  }
+
+  // Lowercasing lengthens İ (to i̇) and shortens nothing, so only a length change needs mapping back.
+  const sourceSpans: Array<readonly [number, number]> = [];
+  if (normalizedValue.length !== value.length) {
+    let sourceOffset = 0;
+    for (const char of value) {
+      const span = [sourceOffset, sourceOffset + char.length] as const;
+      for (let n = char.toLowerCase().length; n > 0; n -= 1) sourceSpans.push(span);
+      sourceOffset = span[1];
+    }
+  }
+
+  let queryIndex = 0;
+  let highlighting = false;
+
+  for (const char of composedCharacters(normalizedValue)) {
+    const folded = foldCharacter(char);
+    const start = sourceSpans[offset]?.[0] ?? offset;
+    const end = sourceSpans[offset + char.length - 1]?.[1] ?? offset + char.length;
+    offset += char.length;
+
+    // An accent has no match of its own; it joins the highlight of the letter before it.
+    if (folded.length > 0 && queryIndex === queryChars.length) break;
+    if (folded.length === 0 ? highlighting : folded === queryChars[queryIndex]) {
+      for (let i = Math.max(start, (indices.at(-1) ?? -1) + 1); i < end; i += 1) indices.push(i);
+      if (folded.length > 0) queryIndex += 1;
+      highlighting = true;
+    } else if (folded.length > 0) {
+      highlighting = false;
+    }
+  }
+
+  return queryIndex === queryChars.length ? wholeGraphemes(value, indices) : null;
+}
+
+export function groupMatchRanges(
+  indices: ReadonlyArray<number>,
+): Array<readonly [start: number, end: number]> {
+  const ranges: Array<[number, number]> = [];
+  for (const index of indices) {
+    const previous = ranges.at(-1);
+    if (previous && previous[1] === index) {
+      previous[1] = index + 1;
+    } else {
+      ranges.push([index, index + 1]);
+    }
+  }
+  return ranges;
+}
+
+const FILE_SEARCH_BOUNDARIES = ["/", ".", "-", "_", " "];
+const PATH_MATCH_PENALTY = 100_000;
+
+function fileSearchMatchScore(value: string, query: string) {
+  return scoreQueryMatch({
+    value,
+    query,
+    exactBase: 0,
+    prefixBase: 100,
+    boundaryBase: 500,
+    includesBase: 10_000,
+    fuzzyBase: 25_000,
+    boundaryMarkers: FILE_SEARCH_BOUNDARIES,
+  });
+}
+
+/** Score filenames first, falling back to their paths. Native candidates may also match index syntax. */
+export function prepareFilePathSearch(query: string) {
+  const normalized = query.replaceAll("\\", "/").toLowerCase().trim();
+  const terms = normalized.split(/\s+/u).filter(Boolean);
+  return (relativePath: string) => {
+    const path = relativePath.toLowerCase();
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (path === normalized) return { score: -1, matched: true, nameLength: name.length };
+    let score = 0;
+    let matched = true;
+    for (const term of terms) {
+      const labelScore = term.includes("/") ? null : fileSearchMatchScore(name, term);
+      if (labelScore !== null) {
+        score += labelScore;
+      } else {
+        const pathScore = fileSearchMatchScore(path, term);
+        matched &&= pathScore !== null;
+        score += PATH_MATCH_PENALTY + (pathScore ?? PATH_MATCH_PENALTY);
+      }
+    }
+    return { score, matched, nameLength: name.length };
+  };
 }
