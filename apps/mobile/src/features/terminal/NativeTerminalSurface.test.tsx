@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import type { NativeSyntheticEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { NativeTerminalSurfaceProps } from "./nativeTerminalModule";
+import type { NativeTerminalSurfaceProps, TerminalInputEvent } from "./nativeTerminalModule";
 
 const mocks = vi.hoisted(() => ({
   revision: null as number | null,
@@ -16,9 +16,17 @@ const mocks = vi.hoisted(() => ({
   mounts: vi.fn(),
   unmounts: vi.fn(),
   write: vi.fn(async (_data: string, _reset: boolean) => {}),
+  input: (_input: TerminalInputEvent) => {},
 }));
 
-function RawView({ ref: nativeRef, initialBuffer, onResize }: NativeTerminalSurfaceProps) {
+function RawView({ ref: nativeRef, initialBuffer, onResize, onInput }: NativeTerminalSurfaceProps) {
+  useLayoutEffect(() => {
+    mocks.input = (input) =>
+      onInput?.({ nativeEvent: input } as NativeSyntheticEvent<TerminalInputEvent>);
+    return () => {
+      mocks.input = () => {};
+    };
+  }, [onInput]);
   useImperativeHandle(nativeRef, () => ({ writeOutput: mocks.write }));
   useLayoutEffect(() => {
     mocks.mounts();
@@ -63,6 +71,7 @@ function setup(revision: number | null) {
   mocks.write.mockResolvedValue(undefined);
   mocks.mounts.mockClear();
   mocks.unmounts.mockClear();
+  mocks.input = () => {};
   const document = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
   const container = {
     nodeType: 1,
@@ -81,6 +90,10 @@ function setup(revision: number | null) {
     async render(
       state: typeof EMPTY_TERMINAL_BUFFER_STATE,
       terminalKey = "environment:thread:term-1",
+      input: {
+        readOnly?: boolean;
+        onInput?: (input: TerminalInputEvent) => void;
+      } = {},
     ) {
       await act(async () => {
         root.render(
@@ -97,6 +110,7 @@ function setup(revision: number | null) {
             isRunning
             onInput={() => {}}
             onResize={() => {}}
+            {...input}
           />,
         );
       });
@@ -169,3 +183,16 @@ it.each([null, 1])(
     }
   },
 );
+
+it("keeps terminal responses distinct from keystrokes and legacy input", async () => {
+  await using harness = setup(1);
+  const onInput = vi.fn();
+  const response = { data: "\u001b[1;1R", isResponse: true };
+  const legacyInput = { data: "v" };
+  await harness.render(EMPTY_TERMINAL_BUFFER_STATE, undefined, { onInput });
+  mocks.input(response);
+  mocks.input(legacyInput);
+  await harness.render(EMPTY_TERMINAL_BUFFER_STATE, undefined, { onInput, readOnly: true });
+  mocks.input(response);
+  expect(onInput.mock.calls).toEqual([[response], [legacyInput]]);
+});
