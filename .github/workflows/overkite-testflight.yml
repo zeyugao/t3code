@@ -58,6 +58,20 @@ jobs:
             exit 1
           fi
 
+      - name: Check App Store Connect credentials
+        shell: bash
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+        run: |
+          for secret in ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_PRIVATE_KEY; do
+            if [[ -z "${!secret:-}" ]]; then
+              echo "::error::Set $secret in the testflight GitHub environment."
+              exit 1
+            fi
+          done
+
       - name: Checkout release source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -77,8 +91,20 @@ jobs:
           ios-cache: "true"
           output: ${{ runner.temp }}/overkite.ipa
 
-      - name: Submit the runner build to Internal Testers
-        working-directory: apps/mobile
+      - name: Upload IPA to App Store Connect
+        shell: bash
         env:
-          EXPO_TOKEN: ${{ secrets.OVERKITE_EXPO_TOKEN }}
-        run: eas submit --platform ios --profile overkite-testflight --path "$RUNNER_TEMP/overkite.ipa" --non-interactive --wait
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+        run: |
+          umask 077
+          key_dir="$(mktemp -d "$RUNNER_TEMP/asc-key.XXXXXX")"
+          trap 'rm -rf "$key_dir"' EXIT
+          key_file="$key_dir/AuthKey_${ASC_API_KEY_ID}.p8"
+          printf '%s\n' "$ASC_API_PRIVATE_KEY" > "$key_file"
+          unset ASC_API_PRIVATE_KEY
+
+          xcrun altool --upload-package "$RUNNER_TEMP/overkite.ipa" \
+            --api-key "$ASC_API_KEY_ID" --api-issuer "$ASC_API_ISSUER_ID" \
+            --p8-file-path "$key_file" --show-progress

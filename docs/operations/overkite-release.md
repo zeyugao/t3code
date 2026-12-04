@@ -19,7 +19,7 @@ git push origin refs/tags/v0.1.12-build.1
 Pushing the tag starts two independent workflows on the same commit:
 
 - [Release Overkite Code desktop and CLI](../../.github/workflows/overkite-release.yml) signs and notarizes the Apple Silicon desktop app, smoke-tests the macOS arm64 and Linux x64/arm64 CLI archives, and publishes the installers, Electron update metadata, and CLI archives with checksums in one GitHub Release.
-- [Overkite Code TestFlight](../../.github/workflows/overkite-testflight.yml) builds iOS and submits it to **Internal Testers** without waiting for GitHub publication. iOS retains the upstream mobile marketing version; EAS increments the iOS build number independently. If submission fails, dispatch **Overkite Code TestFlight** on `main` with the same `tag` input.
+- [Overkite Code TestFlight](../../.github/workflows/overkite-testflight.yml) builds iOS on GitHub and uploads the IPA directly to App Store Connect. Apple processes the upload and distributes it to **Internal Testers**. iOS keeps the upstream marketing version, and EAS increments its build number independently. If the upload fails, dispatch **Overkite Code TestFlight** on `main` with the same `tag` input.
 
 A push to `main` alone or a plain upstream `vX.Y.Z` tag starts neither workflow. For a dry run, manually dispatch **Release Overkite Code desktop and CLI** on `main` with `version=0.1.12-build.1` (no `v`) and `publish=false`. Download its Actions artifacts to verify the build without changing the update feed or submitting to TestFlight. A manual run with `publish=true` creates the tag when it publishes the GitHub Release and then dispatches TestFlight explicitly.
 
