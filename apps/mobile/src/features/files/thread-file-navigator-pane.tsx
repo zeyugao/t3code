@@ -106,7 +106,7 @@ export function ThreadFileNavigatorPane(props: {
       isPending={fileAccess.isPending || entriesQuery.isPending}
       isRefreshing={entriesQuery.isRefreshing}
       searchQuery={searchQuery}
-      searchResultPaths={entriesQuery.searchResultPaths}
+      searchEntries={entriesQuery.searchEntries}
       searchTruncated={entriesQuery.searchTruncated}
       selectedPath={selectedPath}
       selectionViewerKey={props.viewerScope?.key}
@@ -133,7 +133,7 @@ export function ThreadFileNavigatorPane(props: {
         }
         renderHeader={(browse, toggle) => (
           <AppBar
-            title={gt("Files", { $context: "screen title, workspace files" })}
+            title={gt({ context: "screen title, workspace files" })`Files`}
             subtitle={props.projectName}
             menus={drafts ? [drafts] : undefined}
             trailing={toggle}
@@ -142,13 +142,13 @@ export function ThreadFileNavigatorPane(props: {
                 ? {
                     value: searchQuery,
                     onChangeText: setSearchQuery,
-                    placeholder: gt("Search files"),
+                    placeholder: gt`Search files`,
                   }
                 : null
             }
             refresh={
               browse
-                ? { accessibilityLabel: gt("Refresh files"), onPress: entriesQuery.refresh }
+                ? { accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }
                 : undefined
             }
           />
