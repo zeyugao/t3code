@@ -113,7 +113,11 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     AgentNotifications.receive(context, update("legacy-child", false))
     assertEquals(3, manager.activeNotifications.size)
 
-    AgentNotifications.reconcileAlerts(context, "user", listOf(AlertReconciliation("read-child", items, listOf(0))))
+    AgentNotifications.reconcileAlerts(
+      context,
+      "user",
+      listOf(AlertReconciliation("read-child", items, listOf(0)))
+    )
     assertEquals(2, manager.activeNotifications.size)
     assertTrue(manager.activeNotifications.any { it.id == "legacy-child".hashCode() })
   }
@@ -126,10 +130,14 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     AgentNotifications.receive(context, update("second", false) + ("alert_items" to second))
     assertEquals(3, manager.activeNotifications.size)
 
-    AgentNotifications.reconcileAlerts(context, "user", listOf(
-      AlertReconciliation("first", first, listOf(0)),
-      AlertReconciliation("second", second, listOf(0)),
-    ))
+    AgentNotifications.reconcileAlerts(
+      context,
+      "user",
+      listOf(
+        AlertReconciliation("first", first, listOf(0)),
+        AlertReconciliation("second", second, listOf(0)),
+      )
+    )
     assertTrue(manager.activeNotifications.isEmpty())
   }
 

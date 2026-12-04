@@ -12,7 +12,7 @@ import expo.modules.kotlin.records.Record
 internal data class AlertReconciliation(
   @Field val id: String = "",
   @Field val items: String = "",
-  @Field val resolved: List<Int> = emptyList(),
+  @Field val resolved: List<Int> = emptyList()
 ) : Record
 
 class T3AgentNotificationsModule : Module() {
