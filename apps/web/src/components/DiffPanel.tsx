@@ -590,7 +590,8 @@ export default function DiffPanel({
     (selectedPatchQuery.data === null ||
       (isGitSelection && preview?.incomplete === true && selectedGitSource?.files?.length === 0));
   const selectedPatchError = toolCallSelection
-    ? toolCallDetail.error
+    ? (toolCallDetail.error ??
+      (toolCallItem?.type === "file_change" ? toolCallItem.errorMessage : undefined))
     : selectedTurn
       ? activeCheckpointDiff.error
       : branchDiffPreview.error;

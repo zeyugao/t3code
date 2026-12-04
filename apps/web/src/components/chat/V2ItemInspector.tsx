@@ -7,6 +7,7 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
+  fileChangeErrorMessage,
   isJsonToolText,
   toolCallLines,
   turnItemDetailRevision,
@@ -301,6 +302,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
     streamsOutput,
   );
   const item = fetched.item;
+  const fileChangeError = item.type === "file_change" ? fileChangeErrorMessage(item) : undefined;
   const outputState = fetched.output;
   useInitialOutputReady(streamsOutput || outputState.pending, props.onInitialOutputReady);
   return (
@@ -354,7 +356,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                 <span className="text-diff-deletion">-{formatDiffCount(item.deletions ?? 0)}</span>
               </span>
             ) : null}
-            {props.onOpenToolDiff ? (
+            {props.onOpenToolDiff && item.errorMessage === undefined ? (
               <Button
                 size="xs"
                 variant="outline"
@@ -370,9 +372,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               </Button>
             ) : null}
           </div>
-          {item.status === "failed" && item.diffStr?.trim() ? (
-            <StructuredValue value={item.diffStr} />
-          ) : null}
+          {fileChangeError ? <StructuredValue value={fileChangeError} /> : null}
           {item.changes !== undefined && item.changes.length > 0 ? (
             <ul className="space-y-1 font-mono text-muted-foreground">
               {item.changes.map((change) => (

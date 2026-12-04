@@ -54,14 +54,32 @@ function truncateDetail(
 /** Bound stored diffs to the client wire limit to avoid retaining invisible data in SQLite and heap. */
 export function boundFileChangeForStorage(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   if (item.type !== "file_change") return item;
-  const { diffStr, oldStr, newStr } = item;
+  const { diffStr, errorMessage, oldStr, newStr } = item;
+  let boundedDiff = truncateDetail(diffStr);
+  if (
+    boundedDiff !== undefined &&
+    diffStr?.startsWith("diff --git ") &&
+    boundedDiff !== diffStr &&
+    (item.changes?.length ?? 0) > 1
+  ) {
+    // Preserve complete file sections when the byte limit falls in a later section.
+    const boundary = diffStr.lastIndexOf(
+      "\ndiff --git ",
+      boundedDiff.length - TRUNCATION_MARKER.length - 1,
+    );
+    if (boundary >= 0) boundedDiff = `${diffStr.slice(0, boundary + 1)}${TRUNCATION_MARKER}`;
+  }
   const bounded = {
     ...item,
-    ...(diffStr === undefined ? {} : { diffStr: truncateDetail(diffStr) }),
+    ...(boundedDiff === undefined ? {} : { diffStr: boundedDiff }),
+    ...(errorMessage === undefined ? {} : { errorMessage: truncateDetail(errorMessage) }),
     ...(oldStr === undefined ? {} : { oldStr: truncateDetail(oldStr) }),
     ...(newStr === undefined ? {} : { newStr: truncateDetail(newStr) }),
   };
-  return bounded.diffStr === diffStr && bounded.oldStr === oldStr && bounded.newStr === newStr
+  return bounded.diffStr === diffStr &&
+    bounded.errorMessage === errorMessage &&
+    bounded.oldStr === oldStr &&
+    bounded.newStr === newStr
     ? item
     : bounded;
 }
@@ -175,10 +193,14 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
       };
     }
     case "file_change": {
-      const { diffStr, oldStr: _old, newStr: _new, ...projected } = item;
-      return item.status === "failed" && diffStr?.trim()
-        ? { ...projected, diffStr: truncateDetail(diffStr) }
-        : projected;
+      const { diffStr, errorMessage, oldStr: _old, newStr: _new, ...projected } = item;
+      return {
+        ...projected,
+        ...(errorMessage === undefined ? {} : { errorMessage: truncateDetail(errorMessage) }),
+        ...(item.status === "failed" && diffStr?.trim()
+          ? { diffStr: truncateDetail(diffStr) }
+          : {}),
+      };
     }
     case "subagent":
       return {

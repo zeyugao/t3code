@@ -68,6 +68,20 @@ describe("toolCallDiff", () => {
     }
   });
 
+  it("renders the first file's raw content in older multi-file Codex edits", () => {
+    const { patch } = toolCallDiff({
+      fileName: "added.ts",
+      changes: [
+        { operation: "add", path: "added.ts" },
+        { operation: "update", path: "second.ts" },
+      ],
+      diffStr: "diff --git is literal file content\nhello\n",
+    });
+    expect(getRenderablePatch(patch)?.files).toMatchObject([
+      { name: "added.ts", additionLines: ["diff --git is literal file content\n", "hello\n"] },
+    ]);
+  });
+
   it("keeps content-only writes out of the patch and preserves empty recorded content", () => {
     for (const operation of ["add", "delete"]) {
       expect(
@@ -96,6 +110,29 @@ describe("toolCallDiff", () => {
     ]);
   });
 
+  it("renders a multi-file patch with an empty addition and a pure rename", () => {
+    const { patch } = toolCallDiff({
+      fileName: "empty.ts",
+      changes: [
+        { operation: "add", path: "empty.ts" },
+        { operation: "update", path: "new name.ts", oldPath: "old name.ts" },
+      ],
+      diffStr:
+        "diff --git a/empty.ts b/empty.ts\nnew file mode 100644\n--- /dev/null\n+++ b/empty.ts\n" +
+        "diff --git a/old name.ts b/new name.ts\nsimilarity index 100%\nrename from old name.ts\nrename to new name.ts\n",
+    });
+    expect(
+      getRenderablePatch(patch)?.files.map(({ type, name, prevName }) => ({
+        type,
+        name,
+        prevName,
+      })),
+    ).toEqual([
+      { type: "new", name: "empty.ts", prevName: undefined },
+      { type: "rename-pure", name: "new name.ts", prevName: "old name.ts" },
+    ]);
+  });
+
   it("removes transport truncation markers before converting file contents", () => {
     const suffix = "\n… output truncated for transport";
     const diff = toolCallDiff({
@@ -110,6 +147,28 @@ describe("toolCallDiff", () => {
       content: [{ label: "Recorded content after", text: "content" }],
       truncated: true,
     });
+  });
+
+  it.each([
+    { status: "failed", operation: "update", diffStr: "@@ -1 +1 @@\n-before\n+after\n" },
+    { status: "interrupted", operation: "add", diffStr: "after\n" },
+  ])("renders recorded Codex edits with status $status", ({ status, operation, diffStr }) => {
+    const item = {
+      fileName: "applied.ts",
+      changes: [{ operation, path: "applied.ts" }],
+      diffStr,
+      status,
+    };
+    const rendered = getRenderablePatch(toolCallDiff(item).patch);
+    expect(rendered?.files[0]).toMatchObject({ name: "applied.ts", additionLines: ["after\n"] });
+  });
+
+  it("does not turn a fully omitted patch into empty file content", () => {
+    const changes = [{ operation: "add", path: "applied.ts" }];
+    const fileName = "applied.ts";
+    expect(
+      toolCallDiff({ fileName, changes, diffStr: "\n… output truncated for transport" }),
+    ).toEqual({ patch: "", content: [], truncated: true });
   });
 
   it("names files under the workspace relative to it in headers only", () => {
