@@ -5,6 +5,10 @@ import { consumeAndroidLaunchIntent } from "../../native/androidLaunchIntent";
 import { setAndroidThreadOnScreen } from "./androidNotifications";
 import { foregroundNotificationBehavior } from "./foregroundNotificationBehavior";
 import { routeAgentNotificationResponseOnce, threadDeepLinkOnScreen } from "./notificationPayload";
+import {
+  installAgentNotificationReconciliation,
+  isReadIosAgentNotification,
+} from "./notificationReconciliation";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 let deepLinkOnScreen: string | null = null;
@@ -22,10 +26,17 @@ export function setAgentNotificationPathname(pathname: string): void {
  */
 export function installAgentNotificationNavigation(navigate: (href: string) => void): () => void {
   let disposed = false;
+  const stopReconciliation = installAgentNotificationReconciliation();
   const handledResponseIds = new Set<string>();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
-      Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
+      Promise.resolve(
+        foregroundNotificationBehavior(
+          notification,
+          deepLinkOnScreen,
+          isReadIosAgentNotification(notification),
+        ),
+      ),
   });
 
   const handleResponse = (response: Notifications.NotificationResponse): void => {
@@ -51,6 +62,7 @@ export function installAgentNotificationNavigation(navigate: (href: string) => v
   return () => {
     disposed = true;
     subscription.remove();
+    stopReconciliation();
     Notifications.setNotificationHandler(null);
   };
 }

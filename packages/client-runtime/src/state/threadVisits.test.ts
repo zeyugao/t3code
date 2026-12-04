@@ -1,4 +1,4 @@
-import type { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import type { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 import { it as effectIt } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -45,7 +45,7 @@ interface Shell {
   readonly lastVisitedAt?: string | null;
   readonly opens?: { readonly openedAt: number } | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
-  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly source?: Parameters<typeof hasEndedAgentAwarenessRun>[0];
   readonly wokeAt?: string | null;
 }
 
@@ -219,7 +219,7 @@ it("reports a completion only when viewed, even if another client advanced the s
 
 it("does not resend the open a palette pick already sent", () => {
   using t = setup("thread-palette", { updatedAt: at(10), lastVisitedAt: at(0), latestRun: null });
-  claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
+  t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
   t.mount();
   expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10) }]);
 });

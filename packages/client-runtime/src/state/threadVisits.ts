@@ -9,7 +9,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { hasCompletedAgentAwareness } from "@t3tools/shared/agentAwareness";
+import { hasEndedAgentAwarenessRun } from "@t3tools/shared/agentAwareness";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import * as EnvironmentRegistry from "../connection/registry.ts";
@@ -39,7 +39,7 @@ interface VisitedShell {
   readonly lastVisitedAt?: string | null | undefined;
   readonly opens?: { readonly openedAt: number } | null | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
-  readonly source?: Parameters<typeof hasCompletedAgentAwareness>[0];
+  readonly source?: Parameters<typeof hasEndedAgentAwarenessRun>[0];
   readonly pendingSubagentRequest?: EnvironmentThreadShell["pendingSubagentRequest"];
   /**
    * When a wake the user is looking at took effect. Any wake newer than
@@ -160,21 +160,21 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       Date.parse(lastAcceptedUpdatedAt) >= targetVisitedAtMs);
 
   let lastReportedCompletion: string | null = null;
-      const seenCompletionFor = (shell: VisitedShell, visitedAt: string) => {
-        const completedAt = shell.latestRun?.completedAt;
-        if (
-          !hooks.reportSeenCompletions ||
-          !completedAt ||
-          shell.pendingSubagentRequest ||
-          (shell.source && !hasCompletedAgentAwareness(shell.source))
-        )
-          return undefined;
-        const completedAtMs = Date.parse(completedAt);
-        return completedAtMs <= Date.parse(visitedAt) &&
-          (lastReportedCompletion === null || completedAtMs > Date.parse(lastReportedCompletion))
-          ? completedAt
-          : undefined;
-      };
+  const seenCompletionFor = (shell: VisitedShell, visitedAt: string) => {
+    const completedAt = shell.latestRun?.completedAt;
+    if (
+      !hooks.reportSeenCompletions ||
+      !completedAt ||
+      shell.pendingSubagentRequest ||
+      (shell.source && !hasEndedAgentAwarenessRun(shell.source))
+    )
+      return undefined;
+    const completedAtMs = Date.parse(completedAt);
+    return completedAtMs <= Date.parse(visitedAt) &&
+      (lastReportedCompletion === null || completedAtMs > Date.parse(lastReportedCompletion))
+      ? completedAt
+      : undefined;
+  };
   const dispatch = (
     shell: VisitedShell,
     visitedAt: string,
@@ -212,7 +212,8 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
           accept(requestVisitedAt);
           return;
         }
-        if (seenCompletionAt && lastReportedCompletion === seenCompletionAt) lastReportedCompletion = null;
+        if (seenCompletionAt && lastReportedCompletion === seenCompletionAt)
+          lastReportedCompletion = null;
         const currentShell = hooks.shell();
         const baseline = { openedAtBefore, alreadySeenBefore };
         const openConfirmed = !opened || openConfirmedByShell(currentShell, baseline, visitedAtMs);
@@ -276,7 +277,8 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       retryPending &&
       lastAcceptedUpdatedAt !== null &&
       lastDispatchedUpdatedAt !== null &&
-      Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt) && !seenCompletionFor(shell,visitedAt)
+      Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt) &&
+      !seenCompletionFor(shell, visitedAt)
     ) {
       const dispatchedAtMs = Date.parse(lastDispatchedUpdatedAt);
       if (
@@ -314,7 +316,10 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       );
       return;
     }
-    if (seenCompletionFor(shell,visitedAt)) { dispatch(shell,visitedAt,false); return; }
+    if (seenCompletionFor(shell, visitedAt)) {
+      dispatch(shell, visitedAt, false);
+      return;
+    }
     const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
     if (!Number.isNaN(lastVisitedAtMs) && lastVisitedAtMs >= updatedAtMs) {
       // Already seen, so a later mark-unread stays sticky even when no open was sent.
@@ -394,7 +399,9 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         shell: () => registry.get(shellAtom),
         sessionGeneration: () => registry.get(sessionGenerationAtom),
         reportSeenCompletions: options.reportSeenCompletions,
-        viewing: () => options.isViewing?.() !== false && (viewingAtom === undefined || registry.get(viewingAtom)),
+        viewing: () =>
+          options.isViewing?.() !== false &&
+          (viewingAtom === undefined || registry.get(viewingAtom)),
         send: (target, done) => {
           void runAtomCommand(registry, options.visit, target, { reportFailure: false }).then(
             (result) => done(!AsyncResult.isFailure(result)),

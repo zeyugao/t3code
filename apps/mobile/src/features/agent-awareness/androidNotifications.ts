@@ -2,6 +2,9 @@ import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
 import { Linking, Platform } from "react-native";
 
+type AndroidAgentAlert = { id: string; items: string };
+type AndroidAlertReconciliation = AndroidAgentAlert & { resolved: number[] };
+
 interface AndroidAgentNotifications {
   configure(deviceId: string, userId: string, scheme: string, ongoingEnabled: boolean): void;
   clear(): void;
@@ -9,12 +12,26 @@ interface AndroidAgentNotifications {
   isWindowFocused?(): boolean;
   openLiveUpdateSettings?(): boolean;
   showShowcaseActivity?(scheme: string, data: Record<string, string>): void;
+  getAlerts?(accountId: string): Promise<AndroidAgentAlert[]>;
+  reconcileAlerts?(accountId: string, actions: AndroidAlertReconciliation[]): Promise<void>;
+  addListener?(event: "onAlertsChanged", listener: () => void): { remove(): void };
 }
 
 const native =
   Platform.OS === "android"
     ? requireOptionalNativeModule<AndroidAgentNotifications>("T3AgentNotifications")
     : null;
+
+export const getAndroidAgentAlerts = (accountId: string) =>
+  native?.getAlerts?.(accountId) ?? Promise.resolve([]);
+
+export const reconcileAndroidAgentAlerts = (
+  accountId: string,
+  actions: AndroidAlertReconciliation[],
+) => native?.reconcileAlerts?.(accountId, actions);
+
+export const listenForAndroidAgentAlerts = (listener: () => void) =>
+  native?.getAlerts ? native.addListener?.("onAlertsChanged", listener) : undefined;
 
 export function supportsAndroidAgentNotifications(): boolean {
   return typeof native?.configure === "function" && typeof native?.clear === "function";
