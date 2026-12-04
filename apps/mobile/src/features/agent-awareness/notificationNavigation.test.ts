@@ -28,6 +28,10 @@ vi.mock("../../native/androidLaunchIntent", () => ({
   consumeAndroidLaunchIntent: vi.fn(),
 }));
 vi.mock("./androidNotifications", () => ({ setAndroidThreadOnScreen: vi.fn() }));
+vi.mock("./notificationReconciliation", () => ({
+  installAgentNotificationReconciliation: () => () => {},
+  isReadIosAgentNotification: () => false,
+}));
 
 function responseWithData(data: Record<string, unknown>, identifier = "notification-1") {
   return {
