@@ -350,7 +350,11 @@ describe("GuestPage", () => {
       );
     await using screen = await render(<GuestPage />);
     await expect.element(screen.getByText("Latest reply")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Load earlier turns" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Load earlier turns" }).filter({
+        hasText: "Load earlier turns",
+      }),
+    );
     await expect.element(screen.getByText("Original user request")).toBeInTheDocument();
     expect(cursors).toEqual(["cursor-2", "cursor-1"]);
   });
