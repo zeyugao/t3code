@@ -7,6 +7,7 @@ import * as Duration from "effect/Duration";
 import * as Mac from "effect/crypto/Mac";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -104,7 +105,7 @@ const make = Effect.gen(function* () {
   const config = yield* RelayConfiguration.RelayConfiguration;
   const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
   const inbox = yield* HookInbox.HookInbox;
-  const emails = yield* AccountEmails.AccountEmails;
+  const emails = Option.getOrUndefined(yield* Effect.serviceOption(AccountEmails.AccountEmails));
   // unlinkEnvironmentRecord reads these from context; capture them once for the service.
   const unlinkContext =
     yield* Effect.context<Effect.Services<ReturnType<typeof unlinkEnvironmentRecord>>>();
@@ -268,7 +269,11 @@ const make = Effect.gen(function* () {
     const now = DateTime.formatIso(yield* DateTime.now);
     yield* db
       .insert(relayAccountDeletions)
-      .values({ userId: input.userId, requestedAt: now, notifyEmail: input.notifyEmail ?? null })
+      .values({
+        userId: input.userId,
+        requestedAt: now,
+        notifyEmail: emails === undefined ? null : (input.notifyEmail ?? null),
+      })
       .onConflictDoNothing()
       .pipe(
         Effect.mapError(
@@ -339,27 +344,30 @@ const make = Effect.gen(function* () {
         "relay.user_id": notice.userId,
       });
     }
-    const notices = yield* db
-      .select({
-        userId: relayAccountDeletions.userId,
-        notifyEmail: relayAccountDeletions.notifyEmail,
-      })
-      .from(relayAccountDeletions)
-      .where(
-        and(
-          isNotNull(relayAccountDeletions.notifyEmail),
-          gt(relayAccountDeletions.completedAt, giveUpBefore),
-        ),
-      )
-      .orderBy(
-        sql`${relayAccountDeletions.notifyFailedAt} asc nulls first`,
-        relayAccountDeletions.completedAt,
-      )
-      .limit(PENDING_BATCH_SIZE)
-      .pipe(Effect.mapError((cause) => new AccountDeletionQueueFailed({ cause })));
+    const notices =
+      emails === undefined
+        ? []
+        : yield* db
+            .select({
+              userId: relayAccountDeletions.userId,
+              notifyEmail: relayAccountDeletions.notifyEmail,
+            })
+            .from(relayAccountDeletions)
+            .where(
+              and(
+                isNotNull(relayAccountDeletions.notifyEmail),
+                gt(relayAccountDeletions.completedAt, giveUpBefore),
+              ),
+            )
+            .orderBy(
+              sql`${relayAccountDeletions.notifyFailedAt} asc nulls first`,
+              relayAccountDeletions.completedAt,
+            )
+            .limit(PENDING_BATCH_SIZE)
+            .pipe(Effect.mapError((cause) => new AccountDeletionQueueFailed({ cause })));
     let noticesSent = 0;
     for (const notice of notices) {
-      if (notice.notifyEmail === null) continue;
+      if (emails === undefined || notice.notifyEmail === null) continue;
       const sent = yield* Effect.exit(emails.sendDeletionNotice({ to: notice.notifyEmail }));
       if (sent._tag === "Failure") {
         yield* Effect.logWarning("Account deletion notice failed; retrying next sweep", {

@@ -111,16 +111,24 @@ describe("Clerk webhook", () => {
   });
 });
 
-const layerAccountDeletionTest = (fakeDb: RelayDb.RelayDb["Service"], calls: Array<string>) =>
+const layerAccountDeletionTest = (
+  fakeDb: RelayDb.RelayDb["Service"],
+  calls: Array<string>,
+  emailEnabled = true,
+) =>
   AccountDeletion.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(AccountEmails.AccountEmails, {
-          sendDeletionNotice: ({ to }) =>
-            to.startsWith("bounce")
-              ? Effect.fail(new AccountEmails.AccountEmailFailed({ cause: new Error("rejected") }))
-              : Effect.sync(() => void calls.push(`notice ${to}`)),
-        }),
+        emailEnabled
+          ? Layer.mock(AccountEmails.AccountEmails, {
+              sendDeletionNotice: ({ to }) =>
+                to.startsWith("bounce")
+                  ? Effect.fail(
+                      new AccountEmails.AccountEmailFailed({ cause: new Error("rejected") }),
+                    )
+                  : Effect.sync(() => void calls.push(`notice ${to}`)),
+            })
+          : Layer.empty,
         Layer.succeed(RelayDb.RelayDb, fakeDb),
         Layer.succeed(RelayDb.RelayTransactions, { withTransaction: (effect) => effect }),
         Layer.succeed(RelayConfiguration.RelayConfiguration, config),
@@ -161,6 +169,25 @@ const params = (condition: SQL | undefined) =>
   condition === undefined ? [] : dialect.sqlToQuery(condition).params;
 
 describe("AccountDeletion", () => {
+  it.effect("records deletion without retaining an address when email is unavailable", () => {
+    const inserted: Array<unknown> = [];
+    const fakeDb = {
+      insert: () => ({
+        values: (row: unknown) => ({
+          onConflictDoNothing: () => Effect.sync(() => void inserted.push(row)),
+        }),
+      }),
+    } as unknown as RelayDb.RelayDb["Service"];
+
+    return Effect.gen(function* () {
+      const accounts = yield* AccountDeletion.AccountDeletion;
+      yield* accounts.request({ userId: "user_1", notifyEmail: "person@example.com" });
+      expect(inserted).toEqual([
+        { userId: "user_1", requestedAt: expect.any(String), notifyEmail: null },
+      ]);
+    }).pipe(Effect.provide(layerAccountDeletionTest(fakeDb, [], false)));
+  });
+
   it.effect(
     "tears down tunnels, then locks each environment identity before deleting its rows",
     () => {
