@@ -227,21 +227,35 @@ export const layer = Api.make(
 
     const alchemyRuntimeContext: Alchemy.BaseRuntimeContext = yield* Cloudflare.Worker;
 
-    // Every stage sends from the production subdomain; only production owns it.
-    const accountEmailSender = AccountEmails.accountEmailSender(relayApiZoneName);
-    if (stage === MANAGED_ENDPOINT_ZONE_OWNER_STAGE) {
-      yield* Cloudflare.Email.SendingSubdomain("AccountEmailDomain", {
-        zoneId: relayApiZone.zoneId,
-        name: accountEmailSender.domain,
-        previewEnabled: false,
+    const makeAccountEmails = Effect.fnUntraced(function* () {
+      const enabled = yield* Config.Boolean("RELAY_ACCOUNT_EMAIL_ENABLED").pipe(
+        Config.withDefault(true),
+      );
+      if (!enabled) return Layer.empty;
+      // Every stage sends from the production subdomain; only production owns it.
+      const sender = AccountEmails.accountEmailSender(relayApiZoneName);
+      if (stage === MANAGED_ENDPOINT_ZONE_OWNER_STAGE) {
+        yield* Cloudflare.Email.SendingSubdomain("AccountEmailDomain", {
+          zoneId: relayApiZone.zoneId,
+          name: sender.domain,
+          previewEnabled: false,
+        });
+      }
+      const email = yield* Cloudflare.Email.Send(
+        yield* Cloudflare.Email.SendEmail("ACCOUNT_EMAIL", {
+          allowedSenderAddresses: [sender.address],
+        }),
+      );
+      return AccountEmails.layer({
+        from: sender.address,
+        send: (message) =>
+          email
+            .send(message)
+            .pipe(Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext)),
       });
-    }
-    const accountEmail = yield* Cloudflare.Email.Send(
-      yield* Cloudflare.Email.SendEmail("ACCOUNT_EMAIL", {
-        allowedSenderAddresses: [accountEmailSender.address],
-      }),
-    );
+    });
 
+    const layerAccountEmails = yield* makeAccountEmails();
     const loadSettings = Effect.gen(function* () {
       return RelayConfiguration.RelayConfiguration.of({
         relayIssuer: relayPublicOrigin,
@@ -344,14 +358,6 @@ export const layer = Api.make(
         ),
       }),
     );
-    const layerAccountEmails = AccountEmails.layer({
-      from: accountEmailSender.address,
-      send: (message) =>
-        accountEmail
-          .send(message)
-          .pipe(Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext)),
-    });
-
     const layerRuntime = RelayRuntime.layerRelayRuntime.pipe(
       Layer.provideMerge(
         layerCloudflareClients.pipe(
