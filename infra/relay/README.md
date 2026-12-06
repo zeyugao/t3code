@@ -130,6 +130,9 @@ Do not switch an existing deployment to this mode without migrating its data fir
 The fork's `overkite-relay.yml` workflow reads both connection strings from GitHub's `production`
 secrets and applies migrations before deploying. It uses the same Clerk, Cloudflare, Axiom and APNs
 configuration as the normal relay.
+To send account deletion notices from the fork, set `RELAY_ACCOUNT_EMAIL_ENABLED` to
+`true` in the `production` environment after configuring Cloudflare Email Sending and
+granting its deployment permissions. Account deletion is available without email.
 
 ### Deployment CI
 
