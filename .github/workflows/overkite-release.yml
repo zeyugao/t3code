@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       publish:
-        description: Publish a GitHub Release and send the iOS build to TestFlight
+        description: Publish a GitHub Release and send newly created tags to TestFlight
         default: false
         type: boolean
 
@@ -32,6 +32,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      source_sha: ${{ steps.version.outputs.source_sha }}
+      existing_tag: ${{ steps.version.outputs.existing_tag }}
     steps:
       - id: version
         shell: bash
@@ -46,6 +48,21 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          tag="refs/tags/v$VERSION"
+          source_sha="$GITHUB_SHA"
+          existing_tag=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            existing_tag=true
+          else
+            refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$tag" "$tag^{}")
+            if [[ -n "$refs" ]]; then
+              source_sha=$(awk -v tag="$tag" '$2 == tag { base = $1 } $2 == tag "^{}" { peeled = $1 } END { print (peeled ? peeled : base) }' <<< "$refs")
+              existing_tag=true
+            fi
+          fi
+          test -n "$source_sha"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "existing_tag=$existing_tag" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -88,10 +105,11 @@ jobs:
       - name: Checkout
         env:
           GIT_TERMINAL_PROMPT: "0"
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
         run: |
           git init .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git checkout --detach FETCH_HEAD
 
@@ -138,21 +156,18 @@ jobs:
           cp "native/resource-monitor/target/$RUST_TARGET/release/t3-resource-monitor" \
             "$RUNNER_TEMP/cli-monitor/$PLATFORM_KEY/t3-resource-monitor"
 
-      - name: Build macOS, sign, and notarize
+      - name: Build and sign macOS
         if: matrix.platform == 'mac'
         shell: bash
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           MACOS_PROVISIONING_PROFILE: ${{ secrets.MACOS_PROVISIONING_PROFILE }}
-          APPLE_NOTARY_PRIVATE_KEY: ${{ secrets.APPLE_NOTARY_PRIVATE_KEY }}
-          APPLE_API_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
-          APPLE_API_ISSUER: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
           T3CODE_APPLE_TEAM_ID: ZB269V8J92
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
         run: |
           set -euo pipefail
-          for name in CSC_LINK CSC_KEY_PASSWORD MACOS_PROVISIONING_PROFILE APPLE_NOTARY_PRIVATE_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+          for name in CSC_LINK CSC_KEY_PASSWORD MACOS_PROVISIONING_PROFILE; do
             if [ -z "${!name}" ]; then echo "::error::Missing desktop-release configuration: $name"; exit 1; fi
           done
           umask 077
@@ -161,7 +176,6 @@ jobs:
           trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || :; rm -rf "$keys"' EXIT
           printf '%s' "$CSC_LINK" | base64 -D > "$keys/certificate.p12"
           printf '%s' "$MACOS_PROVISIONING_PROFILE" | base64 -D > "$keys/overkite.provisionprofile"
-          printf '%s' "$APPLE_NOTARY_PRIVATE_KEY" > "$keys/AuthKey.p8"
           password=$(openssl rand -hex 24)
           security create-keychain -p "$password" "$keychain"
           security unlock-keychain -p "$password" "$keychain"
@@ -172,15 +186,23 @@ jobs:
           identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ { print $2; exit }')
           test -n "$identity"
           export T3CODE_CLI_MAC_SIGN_IDENTITY="$identity"
-          export APPLE_API_KEY="$keys/AuthKey.p8"
           export T3CODE_MACOS_PROVISIONING_PROFILE="$keys/overkite.provisionprofile"
-          unset APPLE_NOTARY_PRIVATE_KEY MACOS_PROVISIONING_PROFILE
+          unset MACOS_PROVISIONING_PROFILE
           node scripts/build-cli-archive.ts --platform mac --arch arm64 --version "$VERSION" \
-            --resource-monitor-dir "$RUNNER_TEMP/cli-monitor" --output-dir artifacts \
-            --notary-submission-file "$keys/cli-notarization"
-          vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 --build-version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-monitor" --output-dir artifacts
+          vp run dist:desktop:artifact --platform mac --target zip --arch arm64 --build-version "$VERSION" \
             --output-dir artifacts --skip-build --signed
-          node scripts/build-cli-archive.ts await-notarization --submission-file "$keys/cli-notarization"
+
+      - name: Upload signed macOS files for notarization
+        if: matrix.platform == 'mac'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-mac-arm64
+          path: |
+            artifacts/*.zip
+            artifacts/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Build Linux CLI
         if: matrix.platform == 'linux'
@@ -191,12 +213,148 @@ jobs:
             --resource-monitor-dir "$RUNNER_TEMP/cli-monitor" --output-dir artifacts
 
       - name: Smoke-test CLI archive
+        if: matrix.platform == 'linux'
         run: node scripts/smoke-cli-archive.ts --archive artifacts/t3-*.tar.gz --expect-version "$VERSION"
 
-      - name: Upload release files
+      - name: Upload Linux release files
+        if: matrix.platform == 'linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: overkite-${{ matrix.platform }}-${{ matrix.arch }}
+          path: artifacts/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  notarize:
+    needs: [prepare, build]
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: testflight
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      T3CODE_DESKTOP_APP_ID: me.elsanna.t3code.desktop
+      T3CODE_DESKTOP_PRODUCT_NAME: Overkite Code
+    steps:
+      - name: Checkout
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-mac-arm64
+          path: signed
+
+      - name: Install packaging dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Notarize the macOS app and CLI
+        shell: bash
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          for name in ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Missing testflight configuration: $name"; exit 1; fi
+          done
+          umask 077
+          keys=$(mktemp -d "$RUNNER_TEMP/overkite-notary.XXXXXXXX")
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$ASC_API_PRIVATE_KEY" > "$keys/AuthKey.p8"
+          unset ASC_API_PRIVATE_KEY
+          notary_args=(--key "$keys/AuthKey.p8" --key-id "$ASC_API_KEY_ID" --issuer "$ASC_API_ISSUER_ID")
+          desktop_zip="signed/T3-Code-$VERSION-arm64.zip"
+          cli_dir="t3-$VERSION-darwin-arm64"
+          mkdir -p "$RUNNER_TEMP/overkite-app"
+          ditto -x -k "$desktop_zip" "$RUNNER_TEMP/overkite-app"
+          app="$RUNNER_TEMP/overkite-app/$T3CODE_DESKTOP_PRODUCT_NAME.app"
+          codesign --verify --deep --strict "$app"
+          test -s "$app/Contents/Resources/app-update.yml"
+          tar -xzf "signed/$cli_dir.tar.gz" -C "$keys" "$cli_dir/t3"
+          codesign --verify --strict "$keys/$cli_dir/t3"
+          ditto -c -k --keepParent "$keys/$cli_dir/t3" "$keys/cli.zip"
+
+          submit() {
+            xcrun notarytool submit "$1" "${notary_args[@]}" --output-format json | jq -er '.id'
+          }
+          await_acceptance() {
+            local result
+            if result=$(xcrun notarytool wait "$1" "${notary_args[@]}" --output-format json) &&
+              jq -e '.status == "Accepted"' <<< "$result" > /dev/null; then
+              echo "Apple notarization accepted: $1"
+            else
+              echo "::error::Apple notarization did not accept $1: $result"
+              xcrun notarytool log "$1" "${notary_args[@]}" || true
+              return 1
+            fi
+          }
+          cli_id=$(submit "$keys/cli.zip")
+          desktop_id=$(submit "$desktop_zip")
+          await_acceptance "$cli_id"
+          await_acceptance "$desktop_id"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+
+      - name: Package the notarized app for distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/overkite-app/$T3CODE_DESKTOP_PRODUCT_NAME.app"
+          stage="$RUNNER_TEMP/overkite-package"
+          resources="$stage/apps/desktop/resources"
+          mkdir -p "$resources" artifacts
+          cp -R apps/desktop/resources/dmg "$resources/"
+          icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")
+          cp "$app/Contents/Resources/${icon%.icns}.icns" "$resources/icon.icns"
+          (
+            cd scripts
+            node --input-type=module - "$stage" "$resources" "$VERSION" <<'NODE'
+          import * as NodeServices from "@effect/platform-node/NodeServices";
+          import * as Effect from "effect/Effect";
+          import * as FileSystem from "effect/FileSystem";
+          import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
+          import { createBuildConfig, resolveDesktopUpdateChannel, stageDesktopDmgBackground } from "./build-desktop-artifact.ts";
+
+          const [stage, resources, version] = process.argv.slice(2);
+          await Effect.runPromise(Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const build = yield* createBuildConfig("mac", "dmg", version, false, false, undefined, undefined, false, "arm64");
+            yield* stageDesktopDmgBackground(resources, resolveDesktopUpdateChannel(version), false);
+            yield* fs.writeFileString(`${stage}/package.json`, JSON.stringify({
+              name: "t3code",
+              version,
+              buildVersion: version,
+              description: "Desktop app for coding agents",
+              author: "T3 Tools",
+              devDependencies: { electron: desktopPackage.dependencies.electron },
+              build,
+            }));
+          }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+          NODE
+          )
+          vp exec --filter @t3tools/desktop -- electron-builder --projectDir "$stage" \
+            --prepackaged "$app" --mac --arm64 --publish never
+          cp "$stage"/dist/*.dmg "$stage"/dist/*.zip "$stage"/dist/*.blockmap "$stage/dist/latest-mac.yml" artifacts/
+          cp "signed/t3-$VERSION-darwin-arm64.tar.gz" artifacts/
+
+      - name: Smoke-test CLI archive
+        run: node scripts/smoke-cli-archive.ts --archive artifacts/t3-*.tar.gz --expect-version "$VERSION"
+
+      - name: Upload macOS release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overkite-mac-arm64
           path: |
             artifacts/*.dmg
             artifacts/*.zip
@@ -207,7 +365,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: [prepare, build]
+    needs: [prepare, notarize]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
@@ -224,6 +382,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          EXISTING_TAG: ${{ needs.prepare.outputs.existing_tag }}
         run: |
           set -euo pipefail
           cd artifacts
@@ -232,22 +392,22 @@ jobs:
           for target in darwin-arm64 linux-x64 linux-arm64; do test -s "t3-$VERSION-$target.tar.gz"; done
           sha256sum t3-*.tar.gz > SHA256SUMS
           if existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null); then
-            if [ "$existing" != "$GITHUB_SHA" ]; then
+            if [ "$existing" != "$SOURCE_SHA" ]; then
               echo "::error::$tag already points to a different commit."
               exit 1
             fi
-          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          elif [[ "$EXISTING_TAG" == true ]]; then
             echo "::error::Could not resolve the pushed tag $tag."
             exit 1
           fi
-          tag_args=(--target "$GITHUB_SHA")
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          tag_args=(--target "$SOURCE_SHA")
+          if [[ "$EXISTING_TAG" == true ]]; then
             tag_args=(--verify-tag)
           fi
           gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" --title "Overkite Code $VERSION" --generate-notes --latest
 
       - name: Submit a manually published tag to TestFlight
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.existing_tag != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
