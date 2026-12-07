@@ -82,6 +82,7 @@ it.effect("negotiates compact guest SSE snapshots and history pages on the wire"
             GuestShareService,
             GuestShareService.of({
               create: () => unused("create"),
+              extend: () => unused("extend"),
               redeem: () => unused("redeem"),
               check: () => unused("check"),
               submit: () => unused("submit"),
