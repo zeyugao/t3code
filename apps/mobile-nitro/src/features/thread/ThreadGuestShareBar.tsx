@@ -10,15 +10,22 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { GuestShareId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadGuestMessage, ThreadGuestShare } from "@t3tools/contracts/guestShare";
+import {
+  guestShareExpirationTime,
+  type ThreadGuestMessage,
+  type ThreadGuestShare,
+} from "@t3tools/contracts/guestShare";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { type ReactNode, useMemo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
+import { useDeadlinePassed } from "../../state/threadList.ts";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -65,7 +72,7 @@ export function useStopGuestSharing(onStopped?: () => void) {
     if (busy) return;
     const confirmed = await confirm({
       title: m(msg("Stop sharing?")),
-      message: m(msg("The guest loses access and the link stops working.")),
+      message: m(msg("Everyone using the link loses access.")),
       confirmText: m(msg("Stop sharing")),
       destructive: true,
     });
@@ -84,32 +91,17 @@ export function useStopGuestSharing(onStopped?: () => void) {
   return { stopSharing, busy };
 }
 
-/**
- * apps/mobile's ThreadGuestShareBar: owner controls for an active guest link above the composer.
- */
-export function ThreadGuestShareBar(props: {
+export function ThreadGuestShareBar({
+  threadRef,
+  share,
+}: {
   readonly threadRef: ScopedThreadRef;
-  readonly canOperateThread: boolean;
+  readonly share: ThreadGuestShare;
 }) {
-  const { threadRef } = props;
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const theme = useTheme();
   const m = useMessages();
-  const share = useThreadGuestShare(threadRef);
-  const { stopSharing, busy } = useStopGuestSharing();
-  const [expiredAt, setExpiredAt] = useState<string | null>(null);
-  const expiresAt = share?.expiresAt;
-
-  useEffect(() => {
-    if (expiresAt === undefined) return;
-    const timer = setTimeout(
-      () => setExpiredAt(expiresAt),
-      Math.max(0, Date.parse(expiresAt) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
-
-  if (!share) return null;
-
+  const expired = useDeadlinePassed(guestShareExpirationTime(share.expiresAt));
   return (
     <View
       layout={{
@@ -118,7 +110,6 @@ export function ThreadGuestShareBar(props: {
         gap: 8,
         paddingLeft: 4,
         paddingRight: 4,
-        paddingBottom: 4,
       }}
     >
       <Icon name="person.2" size={12} color={theme.muted} />
@@ -129,18 +120,18 @@ export function ThreadGuestShareBar(props: {
         iosRenderer="label"
         layout={{ flex: 1, minWidth: 0 }}
       >
-        {expiredAt === share.expiresAt
+        {expired
           ? m(msg("Guest link expired"))
           : share.guestName === null
             ? m(msg("Guest link active"))
             : m(msg`${{ guestName: share.guestName }} is a guest`)}
       </Text>
       <Button
-        label={m(msg("Stop sharing"))}
+        label={m(msg("Details"))}
         tone="text"
-        compact
-        disabled={busy || !props.canOperateThread}
-        onPress={() => void stopSharing(threadRef, share.id)}
+        onPress={() =>
+          navigation.push("ThreadGuestShare", { ...threadRef, detailsShareId: share.id })
+        }
       />
     </View>
   );

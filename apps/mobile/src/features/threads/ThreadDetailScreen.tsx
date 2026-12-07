@@ -282,9 +282,8 @@ import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
-import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
-import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
+import { ThreadComposerStatusRows } from "./ThreadComposerStatusRows";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -2319,16 +2318,12 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
                     />
-                    <ThreadGuestShareBar
+                    <ThreadComposerStatusRows
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
+                      sideChats={props.sideChats ?? []}
+                      onCloseSideChats={props.onCloseSideChats}
                     />
-                    {props.sideChats?.length ? (
-                      <ThreadSideChatsRow
-                        sideChats={props.sideChats}
-                        onClose={props.onCloseSideChats}
-                      />
-                    ) : null}
                     {props.onCloseBackground && backgroundLine ? (
                       <ThreadStatusLine
                         line={backgroundLine}
