@@ -3925,6 +3925,8 @@
       }
     ]
   ],
+  "ab95754868c76804": "Nigdy nie wygasa",
+  "6ec4b1012d829a5a": "1 rok",
   "12ebc88b678d7a97": "Zgłoszeń tego hosta nie można jeszcze przeglądać.",
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
@@ -10653,11 +10655,19 @@
   "8d28dd7db37deb81": "Nie udało się utworzyć linku gościa.",
   "f6c27c57a1184b52": "Link gościa",
   "f6d06308dde2a062": "Kopiuj",
+  "03f9bd2b75f50443": "Każdy, kto ma link, może dołączyć.",
   "738d62a1279097dd": "Nowy link kończy bieżący.",
+  "dcfa9ef2fbcbf946": "Wygasa po",
+  "e99e4f88c2647948": "Przed utworzeniem nowego linku wyślij lub odrzuć oczekujące wiadomości gości w wątku.",
   "790f22fda326432d": "Link działa jednorazowo i wygasa po 24 godzinach.",
   "22b64f4a5b05269d": "Tworzenie...",
   "ec5e89ce54bc1048": "Utwórz link",
+  "a9dd431339f45fa6": "Link gościa wygasł",
+  "335ef1e6788c9f5b": ["Link dla gości wygasa ", ["date"]],
   "e2b5f170e6809236": [["guestName"], " jest gościem"],
+  "d17f65dd7450170f": "Przedłuż ważność linku dla gości",
+  "84583e2439a6605e": "Nie udało się przedłużyć linku dla gości",
+  "93e7e0067274e4b7": "Przedłuż o",
   "012e3236dca5e881": "Link gościa aktywny",
   "46215f972e430c49": "Gość",
   "360366a33f235a20": [
@@ -10675,10 +10685,11 @@
   "ff14af278ec777a8": ["Zamknij wiadomość od ", ["guestName"]],
   "8f08cbfce09b2162": ["Wyślij wiadomość od ", ["guestName"]],
   "1b8e5125412bfefb": "Udostępnij gościowi",
-  "356ec2ce33231586": "Gość widzi wątek tak jak Ty, łącznie z wynikami poleceń i rozumowaniem agenta. Każda wiadomość od niego czeka na Ciebie.",
+  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody.",
   "abd89e9eefedf11b": "Gotowe",
+  "4025cf11cc8a4596": "Przedłuż",
   "18d166056c1ab6ff": "Przestań udostępniać",
-  "7a2d510eac9e4587": "Link gościa wygasł",
+  "ae393257aed99acc": "Przedłuż ważność linku dla gości",
   "a43197fc01c3931b": "Nie udało się przenieść wątku.",
   "f8aff030f772cdeb": "Komputer, na którym kontynuować",
   "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
@@ -13600,6 +13611,7 @@
   "5ff008032f77bf33": "Dołącz",
   "bbdf85f06b8cc315": "Właściciel widzi Twoje imię i zatwierdza każdą wiadomość, zanim dotrze ona do agenta.",
   "dc1543f009a27f50": "Właściciel zatwierdza każdą wiadomość",
+  "52b719b657758475": ["Pozostało ", ["days"], " dni"],
   "adbd941b0bcc0657": ["Pozostało ", ["hours"], " h"],
   "ef237bd6b17dbad7": ["Pozostało ", ["minutes"], " min"],
   "9c9580fffa6eb6c2": ["Możesz załączyć do wiadomości maksymalnie ", ["count"], " plików."],
@@ -20071,10 +20083,10 @@
       "count",
       "plural",
       {
+        "one": [["count"], " dzień"],
         "few": [["count"], " dni"],
         "many": [["count"], " dni"],
-        "one": [["count"], " dzień"],
-        "other": [["count"], " dni"]
+        "other": [["count"], " dnia"]
       }
     ]
   ],

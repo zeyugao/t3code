@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { formatGuestLinkDeadline } from "@t3tools/client-runtime/state/guest-share";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  guestShareExpirationTime,
   type ChatAttachment,
   type ScopedThreadRef,
   type ThreadGuestMessage,
@@ -15,12 +17,15 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { type ReactNode, useMemo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { useEnvironmentScope } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useDeadlinePassed } from "../../state/threadList.ts";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -64,21 +69,17 @@ export function ThreadGuestShareBar(props: {
   readonly canOperateThread: boolean;
 }) {
   const { threadRef } = props;
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const share = useThreadGuestShare(threadRef);
+  const canExtend = useAtomValue(
+    serverEnvironment.extendGuestShare.permissionAtom(threadRef.environmentId),
+  );
   const [busy, setBusy] = useState(false);
-  const [expiredAt, setExpiredAt] = useState<string | null>(null);
-  const expiresAt = share?.expiresAt;
-
-  useEffect(() => {
-    if (expiresAt === undefined) return;
-    const timer = setTimeout(
-      () => setExpiredAt(expiresAt),
-      Math.max(0, Date.parse(expiresAt) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const deadline = share === null ? null : guestShareExpirationTime(share.expiresAt);
+  const expired = useDeadlinePassed(deadline);
 
   if (!share) return null;
   const disabled = busy || !props.canOperateThread;
@@ -87,7 +88,7 @@ export function ThreadGuestShareBar(props: {
     if (disabled) return;
     const confirmed = await confirm({
       title: m(msg("Stop sharing?")),
-      message: m(msg("The guest loses access and the link stops working.")),
+      message: m(msg("Everyone using the link loses access.")),
       confirmText: m(msg("Stop sharing")),
       destructive: true,
     });
@@ -115,13 +116,30 @@ export function ThreadGuestShareBar(props: {
       }}
     >
       <Icon name="person.2" size={12} color={theme.muted} />
-      <Text fontSize={12} color={theme.muted} numberOfLines={1} layout={{ flex: 1, minWidth: 0 }}>
-        {expiredAt === share.expiresAt
+      <Text fontSize={12} color={theme.muted} numberOfLines={2} layout={{ flex: 1, minWidth: 0 }}>
+        {expired
           ? m(msg("Guest link expired"))
-          : share.guestName === null
-            ? m(msg("Guest link active"))
-            : m(msg`${{ guestName: share.guestName }} is a guest`)}
+          : deadline === null
+            ? m(msg("Never expires"))
+            : share.reusable === true
+              ? m(
+                  msg`Guest link expires ${{ date: formatGuestLinkDeadline(share.expiresAt, locale) }}`,
+                )
+              : share.guestName === null
+                ? m(msg("Guest link active"))
+                : m(msg`${{ guestName: share.guestName }} is a guest`)}
       </Text>
+      {share.reusable === true && canExtend && !expired && deadline !== null ? (
+        <Button
+          label={m(msg("Extend"))}
+          tone="text"
+          compact
+          disabled={busy}
+          onPress={() =>
+            navigation.push("ThreadGuestShare", { ...threadRef, extendShareId: share.id })
+          }
+        />
+      ) : null}
       <Button
         label={m(msg("Stop sharing"))}
         tone="text"

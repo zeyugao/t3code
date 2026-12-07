@@ -1024,7 +1024,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         type: "pendingGuest",
         key: `pending-guest:${pending.id}`,
         data: {
-          guestName: guestShare?.guestName ?? m(msg("Guest")),
+          guestName: pending.guest?.name ?? guestShare?.guestName ?? m(msg("Guest")),
           message: pending,
         },
       });

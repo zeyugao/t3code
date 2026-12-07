@@ -5,6 +5,7 @@ import {
   GUEST_ROUTE_PREFIX,
   GUEST_SHARE_PARAM,
   GuestMessageId,
+  guestShareExpirationTime,
   type GuestRedeemRequest,
   type GuestShareView,
   type GuestThreadModel,
@@ -501,7 +502,7 @@ function GuestThread({
 }
 
 function ExpiryLabel({ expiresAt }: { readonly expiresAt: string }) {
-  const expired = useDeadlinePassed(Date.parse(expiresAt));
+  const expired = useDeadlinePassed(guestShareExpirationTime(expiresAt));
   const nowMinute = useNowMinute();
   const m = useMessages();
   return (

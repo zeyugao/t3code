@@ -13,6 +13,7 @@ import {
   IssueTrackerKind,
   SecretProviderId,
   ThreadId,
+  GuestShareId,
   TurnItemId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -342,13 +343,23 @@ it.effect("hands out a link code or a guest link only within what the session it
           tag,
         ): tag is Exclude<
           keyof typeof RPC_REQUIRED_SCOPES,
-          typeof WS_METHODS.peerLinksPairLink | typeof WS_METHODS.guestShareCreate
-        > => tag !== WS_METHODS.peerLinksPairLink && tag !== WS_METHODS.guestShareCreate,
+          | typeof WS_METHODS.peerLinksPairLink
+          | typeof WS_METHODS.guestShareCreate
+          | typeof WS_METHODS.guestShareExtend
+        > =>
+          tag !== WS_METHODS.peerLinksPairLink &&
+          tag !== WS_METHODS.guestShareCreate &&
+          tag !== WS_METHODS.guestShareExtend,
       ),
     );
     let handled = 0;
     const environmentId = EnvironmentId.make("environment-box");
     const threadId = ThreadId.make("thread-1");
+    const extend = {
+      threadId,
+      shareId: GuestShareId.make("share-1"),
+      duration: 1 as const,
+    };
     const handlers = Layer.mergeAll(
       group.toLayerHandler(WS_METHODS.peerLinksPairLink, () =>
         Effect.sync(() => {
@@ -364,6 +375,11 @@ it.effect("hands out a link code or a guest link only within what the session it
       ),
       group.toLayerHandler(WS_METHODS.guestShareCreate, () =>
         Effect.sync(() => handled++).pipe(Effect.andThen(Effect.die("no share in this test"))),
+      ),
+      group.toLayerHandler(WS_METHODS.guestShareExtend, () =>
+        Effect.sync(() => {
+          handled++;
+        }),
       ),
     );
     const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
@@ -381,6 +397,13 @@ it.effect("hands out a link code or a guest link only within what the session it
     expect(
       yield* manager[WS_METHODS.guestShareCreate]({ threadId }).pipe(Effect.flip),
     ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+    expect(yield* manager[WS_METHODS.guestShareExtend](extend).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: AuthOrchestrationReadScope,
+    });
+    const operator = yield* clientWith([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]);
+    expect(yield* operator[WS_METHODS.guestShareExtend](extend).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: AuthAccessWriteScope,
+    });
 
     const supervisor = yield* clientWith([
       AuthAccessWriteScope,
@@ -401,6 +424,8 @@ it.effect("hands out a link code or a guest link only within what the session it
     expect(handled).toBe(1);
     yield* supervisor[WS_METHODS.guestShareCreate]({ threadId }).pipe(Effect.exit);
     expect(handled).toBe(2);
+    yield* supervisor[WS_METHODS.guestShareExtend](extend);
+    expect(handled).toBe(3);
   }).pipe(Effect.scoped),
 );
 

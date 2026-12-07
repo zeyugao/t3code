@@ -11,11 +11,22 @@ import {
 } from "./baseSchemas.ts";
 
 /**
- * A guest share lets one unauthenticated browser watch a thread over T3 Connect and propose
+ * A guest share lets unauthenticated browsers watch a thread over T3 Connect and propose
  * messages the owner must send or dismiss. The thread projection holds this public state; the
  * credentials are derived from the share id with a server key and never stored.
  */
 export const GUEST_SHARE_TTL_MS = 24 * 60 * 60 * 1000;
+export const GUEST_SHARE_DURATIONS = [1, 2, 3, 5, 7, 14, 30, "year", "never"] as const;
+export const GuestShareDuration = Schema.Literals(GUEST_SHARE_DURATIONS);
+export type GuestShareDuration = typeof GuestShareDuration.Type;
+
+// Keep the expiry field an ISO timestamp for existing clients and stored thread projections.
+export const GUEST_SHARE_NO_EXPIRY = "9999-12-31T23:59:59.000Z";
+
+export function guestShareExpirationTime(expiresAt: string): number | null {
+  const time = Date.parse(expiresAt);
+  return time >= Date.parse(GUEST_SHARE_NO_EXPIRY) ? null : time;
+}
 export const GUEST_MESSAGE_MAX_LENGTH = 4_000;
 export const GUEST_NAME_MAX_LENGTH = 40;
 export const GUEST_PENDING_MESSAGE_LIMIT = 3;
@@ -30,11 +41,19 @@ export const GUEST_PENDING_ATTACHMENT_BYTES_LIMIT = 20 * 1024 * 1024;
 export const ThreadGuestMessageStatus = Schema.Literals(["pending", "sent", "dismissed"]);
 export type ThreadGuestMessageStatus = typeof ThreadGuestMessageStatus.Type;
 
+export const GuestParticipant = Schema.Struct({
+  id: Schema.String.check(Schema.isUUID()),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(GUEST_NAME_MAX_LENGTH)),
+});
+export type GuestParticipant = typeof GuestParticipant.Type;
+
 export const ThreadGuestMessage = Schema.Struct({
   id: GuestMessageId,
   text: Schema.String,
   status: ThreadGuestMessageStatus,
   submittedAt: IsoDateTime,
+  /** Legacy one-time shares store the name on the share itself. */
+  guest: Schema.optionalKey(GuestParticipant),
   /** The thread's attachments, deleted if the message is dismissed. Absent on older messages. */
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
 });
@@ -46,7 +65,8 @@ export const ThreadGuestShare = Schema.Struct({
   host: TrimmedNonEmptyString,
   createdAt: IsoDateTime,
   expiresAt: IsoDateTime,
-  /** Set once, when the guest redeems the link. */
+  reusable: Schema.optionalKey(Schema.Literal(true)),
+  /** Set once when a legacy one-time link is redeemed. */
   guestName: Schema.NullOr(TrimmedNonEmptyString),
   messages: Schema.Array(ThreadGuestMessage),
 });
@@ -55,8 +75,21 @@ export type ThreadGuestShare = typeof ThreadGuestShare.Type;
 export const pendingGuestMessageCount = (share: ThreadGuestShare | null | undefined): number =>
   share?.messages.filter((message) => message.status === "pending").length ?? 0;
 
-export const GuestShareCreateInput = Schema.Struct({ threadId: ThreadId });
+export const GuestShareCreateInput = Schema.Struct({
+  threadId: ThreadId,
+  reusable: Schema.optionalKey(Schema.Literal(true)),
+  duration: Schema.optionalKey(GuestShareDuration),
+  /** Show this reusable link again only while it is still active. */
+  existingShareId: Schema.optionalKey(GuestShareId),
+});
 export type GuestShareCreateInput = typeof GuestShareCreateInput.Type;
+
+export const GuestShareExtendInput = Schema.Struct({
+  threadId: ThreadId,
+  shareId: GuestShareId,
+  duration: GuestShareDuration,
+});
+export type GuestShareExtendInput = typeof GuestShareExtendInput.Type;
 
 export const GuestShareCreateResult = Schema.Struct({
   url: TrimmedNonEmptyString,
@@ -85,6 +118,17 @@ export class GuestShareCreateError extends Schema.TaggedError<GuestShareCreateEr
   },
 ) {
   override get message(): string {
+    return GUEST_SHARE_CREATE_MESSAGES[this.reason];
+  }
+}
+
+export class GuestShareExtendError extends Schema.TaggedError<GuestShareExtendError>()(
+  "GuestShareExtendError",
+  { reason: Schema.Literals(["disabled", "connect_unavailable", "inactive", "update_failed"]) },
+) {
+  override get message(): string {
+    if (this.reason === "inactive") return "This guest link is no longer active.";
+    if (this.reason === "update_failed") return "Could not extend guest link";
     return GUEST_SHARE_CREATE_MESSAGES[this.reason];
   }
 }

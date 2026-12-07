@@ -292,7 +292,12 @@ export function detailScreens(m: MessageResolver) {
       <DetailStack.Screen
         name="ThreadGuestShare"
         component={ThreadGuestShareScreen}
-        options={{ title: m(msg("Share with guest")) }}
+        options={({ route }) => ({
+          title:
+            route.params.extendShareId === undefined
+              ? m(msg("Share with guest"))
+              : m(msg("Extend guest link")),
+        })}
       />
       <DetailStack.Screen
         name="ThreadHandoff"

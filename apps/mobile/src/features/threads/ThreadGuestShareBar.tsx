@@ -1,31 +1,42 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
+  formatGuestLinkDeadline,
+  guestShareExtendErrorMessage,
+} from "@t3tools/client-runtime/state/guest-share";
+import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  guestShareExpirationTime,
   type ChatAttachment,
+  type GuestShareDuration,
   type ScopedThreadRef,
   type ThreadGuestMessage,
   type ThreadGuestShare,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg, useGT } from "gt-react-native";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
+import { type ReactNode, useMemo, useState } from "react";
+import { Platform, ScrollView, View } from "react-native";
 
 import { Button } from "../../components/ui/Button";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
+import { Sheet } from "../../components/ui/Sheet";
 import { m } from "../../i18n/messages";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { useDeadlinePassed } from "../../lib/clock";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { GUEST_PENDING_BUBBLE_CLASS_NAME, GuestMessageName } from "./guestMessageStyle";
+import { ThreadGuestShareDuration } from "./ThreadGuestShareDuration";
 
 const NO_GUEST_SHARE_ATOM = Atom.make<ThreadGuestShare | null>(null);
 
@@ -66,30 +77,47 @@ export function ThreadGuestShareBar(props: {
 }) {
   const { threadRef } = props;
   const gt = useGT();
+  const messages = useMessages();
+  const locale = useFormattingLocale();
   const share = useThreadGuestShare(threadRef);
   const closeGuestShare = useAtomCommand(threadEnvironment.closeGuestShare, "stop guest sharing");
+  const extendGuestShare = useAtomCommand(serverEnvironment.extendGuestShare, {
+    reportFailure: false,
+  });
+  const canExtend = useAtomValue(
+    serverEnvironment.extendGuestShare.permissionAtom(threadRef?.environmentId ?? null),
+  );
   const [busy, setBusy] = useState(false);
-  // The server keeps an expired link so waiting messages stay resolvable; the label flips when
-  // it expires.
-  // Keyed by the expiry, so a replaced link (even one already expired) gets its own timer.
-  const [expiredAt, setExpiredAt] = useState<string | null>(null);
-  const expiresAt = share?.expiresAt;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- arms a timer that flips the share label when the guest link expires
-  useEffect(() => {
-    if (expiresAt === undefined) return;
-    const timer = setTimeout(
-      () => setExpiredAt(expiresAt),
-      Math.max(0, Date.parse(expiresAt) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const [extension, setExtension] = useState<{
+    shareId: ThreadGuestShare["id"];
+    duration: GuestShareDuration;
+  } | null>(null);
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const deadline = share === null ? null : guestShareExpirationTime(share.expiresAt);
+  const expired = useDeadlinePassed(deadline);
   if (threadRef === null || !share) return null;
 
   const disabled = busy || !props.canOperateThread;
+  const editing = extension?.shareId === share.id && deadline !== null ? extension : null;
+  const extend = async () => {
+    if (busy || expired || !canExtend || editing === null) return;
+    setBusy(true);
+    setExtendError(null);
+    const result = await extendGuestShare({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, shareId: share.id, duration: editing.duration },
+    });
+    setBusy(false);
+    if (result._tag === "Success") {
+      setExtension(null);
+    } else if (!isAtomCommandInterrupted(result)) {
+      setExtendError(guestShareExtendErrorMessage(squashAtomCommandFailure(result), messages));
+    }
+  };
   const stopSharing = () =>
     Dialog.confirm({
       title: gt`Stop sharing?`,
-      message: gt`The guest loses access and the link stops working.`,
+      message: gt`Everyone using the link loses access.`,
       confirmText: gt`Stop sharing`,
       destructive: true,
       onConfirm: () => {
@@ -108,14 +136,66 @@ export function ThreadGuestShareBar(props: {
   return (
     <View className="flex-row items-center gap-2 px-4 pb-2">
       <SymbolView name="person.2" size={12} tintColorClassName="accent-foreground-muted" />
-      <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-        {expiredAt === share.expiresAt
+      <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={2}>
+        {expired
           ? gt`Guest link expired`
-          : share.guestName === null
-            ? gt`Guest link active`
-            : gt`${{ guestName: share.guestName }} is a guest`}
+          : deadline === null
+            ? gt`Never expires`
+            : share.reusable === true
+              ? gt`Guest link expires ${{ date: formatGuestLinkDeadline(share.expiresAt, locale) }}`
+              : share.guestName === null
+                ? gt`Guest link active`
+                : gt`${{ guestName: share.guestName }} is a guest`}
       </Text>
+      {share.reusable === true && canExtend && !expired && deadline !== null ? (
+        <Button
+          label={gt`Extend`}
+          accessibilityLabel={gt`Extend guest link`}
+          tone="text"
+          disabled={busy}
+          onPress={() => {
+            setExtendError(null);
+            setExtension({ shareId: share.id, duration: 1 });
+          }}
+        />
+      ) : null}
       <Button label={gt`Stop sharing`} tone="text" disabled={disabled} onPress={stopSharing} />
+      {editing !== null ? (
+        <Sheet
+          title={gt`Extend guest link`}
+          onClose={() => setExtension(null)}
+          dismissDisabled={busy}
+        >
+          <ScrollView
+            contentInsetAdjustmentBehavior={Platform.OS === "ios" ? "automatic" : "never"}
+            contentContainerClassName="gap-4 px-5 pt-4 pb-6"
+          >
+            <ThreadGuestShareDuration
+              label={gt`Extend by`}
+              value={editing.duration}
+              disabled={busy}
+              onChange={(duration) => {
+                setExtendError(null);
+                setExtension({ shareId: share.id, duration });
+              }}
+            />
+            {extendError !== null || expired ? (
+              <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+                {extendError ?? gt`Guest link expired`}
+              </Text>
+            ) : null}
+            <Button
+              label={gt`Extend`}
+              tone="primary"
+              size="large"
+              fullWidth
+              loading={busy}
+              disabled={!canExtend || expired}
+              onPress={() => void extend()}
+            />
+          </ScrollView>
+        </Sheet>
+      ) : null}
     </View>
   );
 }

@@ -694,6 +694,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.delete":
     case "thread.guest-share.open":
     case "thread.guest-share.redeem":
+    case "thread.guest-share.extend":
     case "thread.guest-share.close":
     case "thread.guest-message.submit":
     case "thread.guest-message.dismiss":
@@ -17262,6 +17263,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":
+      case "thread.guest-share.extend":
       case "thread.guest-share.close":
       case "thread.guest-message.submit":
       case "thread.guest-message.dismiss":
@@ -17698,7 +17700,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.interrupt.unresponsive" ||
           command.type === "thread.stop" ||
           command.type === "subagent.stop" ||
-          // Closing a share again, or after it ended, is not an error.
+          // Reopening a reusable link or closing an ended share can leave the thread as it is.
+          (command.type === "thread.guest-share.open" && command.reusable === true) ||
           command.type === "thread.guest-share.close" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
