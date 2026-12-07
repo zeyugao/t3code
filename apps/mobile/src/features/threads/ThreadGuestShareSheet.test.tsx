@@ -30,7 +30,16 @@ vi.mock("@effect/atom-react", () => ({
     select
       ? select(atom.value)
       : atom.value === "thread"
-        ? { projection: { thread: { updatedAt: DateTime.makeUnsafe(created.updatedAt) } } }
+        ? {
+            projection: {
+              thread: {
+                updatedAt: DateTime.makeUnsafe(created.updatedAt),
+                archivedAt: null,
+                deletedAt: null,
+                guestShare: created.share,
+              },
+            },
+          }
         : atom.value,
 }));
 vi.mock("../../state/server", () => ({
@@ -56,6 +65,7 @@ vi.mock("./ThreadGuestShareBar", () => ({
         },
 }));
 vi.mock("../../components/ui/AppText", () => ({ AppText: Slot }));
+vi.mock("./ThreadGuestShareDuration", () => ({ ThreadGuestShareDuration: () => null }));
 vi.mock("../../components/ui/Button", () => ({
   Button: ({
     label,

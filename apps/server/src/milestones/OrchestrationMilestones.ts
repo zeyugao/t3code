@@ -96,11 +96,6 @@ const make = Effect.gen(function* () {
         resolution,
       });
     if (share !== null) {
-      const guest: MilestoneActor = {
-        type: "guest",
-        id: share.id,
-        ...(share.guestName === null ? {} : { label: share.guestName }),
-      };
       for (const message of share.messages) {
         if (message.status !== "pending") {
           if (before.has(message.id)) resolved(share.id, message.id, message.status);
@@ -108,8 +103,13 @@ const make = Effect.gen(function* () {
         }
         pending.set(message.id, share.id);
         if (before.has(message.id) || !isNew(message.submittedAt)) continue;
+        const label = message.guest?.name ?? share.guestName;
         out.push({
-          ...envelope(`thread.guest_request:${message.id}`, thread, occurredAt, guest),
+          ...envelope(`thread.guest_request:${message.id}`, thread, occurredAt, {
+            type: "guest",
+            id: message.guest?.id ?? share.id,
+            ...(label === null ? {} : { label }),
+          }),
           type: "thread.guest_request",
           shareId: share.id,
           guestMessageId: message.id,

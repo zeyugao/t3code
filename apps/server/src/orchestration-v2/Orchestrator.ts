@@ -752,6 +752,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.delete":
     case "thread.guest-share.open":
     case "thread.guest-share.redeem":
+    case "thread.guest-share.extend":
     case "thread.guest-share.close":
     case "thread.guest-message.submit":
     case "thread.guest-message.dismiss":
@@ -18320,6 +18321,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":
+      case "thread.guest-share.extend":
       case "thread.guest-share.close":
       case "thread.guest-message.submit":
       case "thread.guest-message.dismiss":
@@ -18783,7 +18785,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.stop" ||
           (command.type === "run.interrupt" && command.allowAlreadySettled === true) ||
           command.type === "subagent.stop" ||
-          // Closing a share again, or after it ended, is not an error.
+          // Reopening a reusable link, restoring a guest, or closing an ended share can be a no-op.
+          (command.type === "thread.guest-share.open" && command.reusable === true) ||
+          (command.type === "thread.guest-share.redeem" && command.guestId !== undefined) ||
           command.type === "thread.guest-share.close" ||
           command.type === "queued-run.reorder" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
