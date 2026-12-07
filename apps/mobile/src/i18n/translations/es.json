@@ -58,6 +58,7 @@
   "a3a757da09429992": "Trabajo en segundo plano",
   "ee013911cb499b1e": "Pull requests vinculadas",
   "ee6c5844f9bfa854": "Compartir con un invitado",
+  "80eacbdc4cca9d4e": "Detalles del enlace de invitación",
   "338147cdb95ab166": "Continuar en otra máquina",
   "73ec94623d406aa9": "Continuar sin proyecto",
   "498701a5b08b60f0": "Mover el hilo a un proyecto",
@@ -317,17 +318,6 @@
   "79be67c8885af022": "Volver a conectar",
   "d3525873a1d4f72a": "Nueva pestaña",
   "25ac3bfd75b701a9": ["Nuevo dispositivo conectado a ", ["environment"]],
-  "eafabd7f251f7a5b": [
-    "Nuevo dispositivo conectado a ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " entorno"],
-        "other": [["count"], " entornos"]
-      }
-    ]
-  ],
   "dc169b011b0738a6": [
     ["device"],
     " se conectó a través de ",
@@ -346,25 +336,6 @@
     " a través de ",
     ["product"],
     ". Si no fuiste tú, quítalos en Ajustes → Acceso en T3 Code en ese ordenador."
-  ],
-  "264a434905bff2fe": [
-    ["device"],
-    " se conectó a través de ",
-    ["product"],
-    ". Si no fuiste tú, quítalo en Ajustes → Acceso en T3 Code en cada ordenador."
-  ],
-  "6d9f3fb9c7f97392": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " dispositivo se conectó"],
-        "other": [["count"], " dispositivos se conectaron"]
-      }
-    ],
-    " a través de ",
-    ["product"],
-    ". Si no fuiste tú, quítalos en Ajustes → Acceso en T3 Code en cada ordenador."
   ],
   "1b724aa461039271": "Denegar",
   "24cb27df6ff1c9fc": "Aprobar",
@@ -909,14 +880,14 @@
   "c64ab020a8d1c210": "Modelo",
   "aaefb2f83f151149": "Predeterminado",
   "0487e070e5500e83": "Antiguo",
+  "7c8d8879807f87f4": "Mostrar menos",
+  "31339673e5f0d894": "Mostrar más",
   "9102cb0042528fe0": "Modo de ejecución",
   "7ea4418c69b344ce": "Opciones",
   "3affeaee1763fbcb": "Favoritos",
   "64f1aeaf473ec492": "No hay modelos coincidentes",
   "7aad45683a1c4096": "No hay modelos favoritos",
   "d6fc8b1c41dc890e": "No hay modelos disponibles",
-  "056a7d2d40da10d3": "Solo favoritos",
-  "3810eda57e4cf9bb": "Mostrar modelos antiguos",
   "c5d0d5f1f2266b17": "Buscar un modelo",
   "8c56b3d0091c0616": "actual",
   "7b40332712128cb9": "worktree",
@@ -1501,8 +1472,6 @@
   "aab252b6f21fd9e3": "Editar",
   "a23adc330fb9a3a3": "Mostrar menos",
   "c269e209043238c5": "Mostrar más",
-  "7c8d8879807f87f4": "Mostrar menos",
-  "31339673e5f0d894": "Mostrar más",
   "9ff8fea51677383d": "Comprobaciones completadas",
   "157fff4c984665e4": "Comprobaciones con fallos",
   "e4069c27c3532b77": "Comprobaciones en curso",
@@ -3657,31 +3626,42 @@
   "d5fc26bc0e251a53": "No hay nada ejecutándose en segundo plano.",
   "52dc93a40982a2a0": "No se pudo actualizar el hilo",
   "2ac326714c36ea39": "Detener",
-  "c5385a5c132bc69a": "¿Dejar de compartir?",
-  "cbd275d81dc7eb35": "El invitado pierde el acceso y el enlace deja de funcionar.",
-  "cf022fee5e77cd2f": "Dejar de compartir",
-  "850ba6fd38377f70": "No se pudo dejar de compartir",
   "a9dd431339f45fa6": "El enlace de invitado caducó",
   "012e3236dca5e881": "Enlace de invitado activo",
   "e2b5f170e6809236": [["guestName"], " es un invitado"],
+  "c1e424b1544bf550": "Detalles",
   "b3aad2dbbbd74823": "No se pudo enviar el mensaje del invitado",
   "3bb3bdfb5d4897f5": "No se pudo descartar el mensaje del invitado",
   "a9c009ddc444e832": "Descartar",
   "07e1ec06abd2c4fd": "Enviar",
-  "e99e4f88c2647948": "Envía o descarta los mensajes pendientes del invitado en el hilo antes de crear un enlace nuevo.",
-  "db30c2a1ad04dfa0": "Hay mensajes del invitado en espera",
-  "8d28dd7db37deb81": "No se pudo crear un enlace de invitado.",
-  "28c84c847635a0eb": "Envíalo a una persona. Solo se puede usar una vez y caduca en 24 horas.",
-  "54346cbaeca965aa": "Copiar",
-  "f44720e2f763e775": "El invitado ve el hilo tal como lo ves tú, incluidas la salida de los comandos y el razonamiento del agente. Cada mensaje que envía queda en espera hasta que lo revises.",
+  "e99e4f88c2647948": "Envía o descarta los mensajes de invitados pendientes en el hilo antes de crear un enlace nuevo.",
   "4ed77e52e0fef492": "Este hilo se eliminó.",
   "1074b03709914a69": "Comprobando si hay un enlace activo…",
   "900d7be28ea35e56": [["name"], " es un invitado. Un enlace nuevo revoca su acceso."],
   "7f75c7b4869e90d2": "Hay un enlace de invitado activo. Un enlace nuevo desactiva el actual.",
-  "790f22fda326432d": "El enlace solo se puede usar una vez y caduca en 24 horas.",
+  "db30c2a1ad04dfa0": "Hay mensajes del invitado en espera",
+  "8d28dd7db37deb81": "No se pudo crear un enlace de invitado.",
+  "03f9bd2b75f50443": "Cualquiera que tenga el enlace puede unirse.",
+  "28c84c847635a0eb": "Envíalo a una persona. Solo se puede usar una vez y caduca en 24 horas.",
+  "54346cbaeca965aa": "Copiar",
+  "f1d5bf7d6fa3e790": "Los invitados pueden ver el hilo, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje de un invitado requiere tu aprobación.",
+  "dcfa9ef2fbcbf946": "Caduca después de",
   "6c334e6bf0ceb470": "Creando enlace…",
+  "dbe183a9dbab32db": "Mostrar enlace",
   "d0d9c69b2d8345d7": "Crear enlace nuevo",
   "ec5e89ce54bc1048": "Crear enlace",
+  "d99a22dc0de6b790": "No se pudo obtener el enlace de invitación",
+  "c5385a5c132bc69a": "¿Dejar de compartir?",
+  "7c4d3f4b15279f9d": "Todas las personas que usen el enlace perderán el acceso.",
+  "cf022fee5e77cd2f": "Dejar de compartir",
+  "850ba6fd38377f70": "No se pudo dejar de compartir",
+  "ed33d2ac47b4e7c5": "Este enlace de invitado ya no está activo.",
+  "335ef1e6788c9f5b": ["El enlace de invitación caduca el ", ["date"]],
+  "4b0147c5b16e770f": "Ampliar",
+  "93e7e0067274e4b7": "Ampliar por",
+  "a445c39215f545eb": ["Nueva caducidad: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Ampliar",
+  "b9d8d436e74b94f2": "Copiar enlace",
   "f98692d4248cd7c5": "No se pudo convertir en un hilo normal",
   "54636ba8f7b5d514": "Este hilo se movió aquí a través de un vínculo limitado",
   "e12d120334726a46": [
@@ -3917,7 +3897,6 @@
   "82be4cf064746ea6": "Falló la configuración del worktree",
   "593ab30020cdb089": "Falló el script de configuración",
   "969bb2ebedd0a18d": "Worktree listo",
-  "c1e424b1544bf550": "Detalles",
   "9f8348a59b2613e2": "Configuración en segundo plano",
   "46f608cd8fa95054": "Worktree listo, falló el script de configuración",
   "817181fac980f349": "Cancelar configuración",
@@ -6095,6 +6074,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Revisó los servidores MCP ", ["count"], " vez"],
+        "other": ["Revisó los servidores MCP ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó revisar los servidores MCP ", ["count"], " vez"],
+        "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Configuró ", ["count"], " servidor MCP"],
+        "other": ["Configuró ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó configurar ", ["count"], " servidor MCP"],
+        "other": ["Intentó configurar ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Quitó ", ["count"], " servidor MCP"],
+        "other": ["Quitó ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó quitar ", ["count"], " servidor MCP"],
+        "other": ["Intentó quitar ", ["count"], " servidores MCP"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -7660,6 +7699,22 @@
       }
     ]
   ],
+  "84583e2439a6605e": "No se pudo ampliar el enlace de invitación",
+  "ab95754868c76804": "No caduca nunca",
+  "6ec4b1012d829a5a": "1 año",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " invitado"],
+        "other": [["count"], " invitados"]
+      }
+    ]
+  ],
+  "3b920b9d4a91546f": "Caducado",
+  "8d407e827a657891": "Queda menos de un minuto",
+  "bebce1b489dc90e1": ["Tiempo restante: ", ["duration"]],
   "12ebc88b678d7a97": "Todavía no se pueden explorar las issues de este host.",
   "bee6095ec0820dd2": "Sin conexión. Añade tu clave de API personal para listar sus issues.",
   "6c9e9697e0097edd": "Sin conexión. Añade tu token de API para listar sus issues.",
@@ -7838,6 +7893,8 @@
   "775c4a4f12684201": "Necesita tu respuesta",
   "7648cd8201317d85": "Falló",
   "cfc3f175863ddf0f": "Detenido",
+  "7b4c5b2f6a7cacd3": "El hilo ha cambiado. Selecciona un mensaje para volver atrás de nuevo.",
+  "b4166372ce095fd6": "Se agotó el tiempo de espera para volver atrás en el hilo.",
   "914c456caa0095e0": ["Cargando plugins de ", ["provider"]],
   "51922e4821d3a5fd": ["Iniciando servidores MCP de ", ["provider"]],
   "c357fbf49a743a2a": ["Cargando hooks de ", ["provider"]],
@@ -8093,6 +8150,16 @@
       {
         "one": [["count"], " agente terminado"],
         "other": [["count"], " agentes terminados"]
+      }
+    ]
+  ],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agente en ejecución"],
+        "other": [["count"], " agentes en ejecución"]
       }
     ]
   ],
@@ -9657,6 +9724,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listó los servidores MCP",
+        "declined": "Se rechazó listar los servidores MCP",
+        "failed": "No se pudieron listar los servidores MCP",
+        "inProgress": "Listando servidores MCP",
+        "other": "Listando servidores MCP",
+        "stopped": "Se detuvo el listado de servidores MCP"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Configuró un servidor MCP",
+        "declined": "Se rechazó configurar un servidor MCP",
+        "failed": "No se pudo configurar un servidor MCP",
+        "inProgress": "Configurando un servidor MCP",
+        "other": "Configurando un servidor MCP",
+        "stopped": "Se detuvo la configuración de un servidor MCP"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Quitó un servidor MCP",
+        "declined": "Se rechazó quitar un servidor MCP",
+        "failed": "No se pudo quitar un servidor MCP",
+        "inProgress": "Quitando un servidor MCP",
+        "other": "Quitando un servidor MCP",
+        "stopped": "Se detuvo la eliminación de un servidor MCP"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -9878,6 +9987,8 @@
   "fa8fc2599c4baea4": ["Se rechazó ", ["program"]],
   "9381c8db61c7b0d4": ["Se detuvo ", ["program"]],
   "2916e741be39d31d": ["Se ejecutó ", ["program"]],
+  "4bb4b32106c1f2a9": "Contenido registrado antes",
+  "3c508acf751e65ff": "Contenido registrado después",
   "49b406b255637447": "Vista previa limitada a archivos de menos de 50 MB.",
   "ad271893f311ae30": "Este archivo comprimido contiene más de 2048 entradas.",
   "81cddad25a0e45f4": "Una ruta del archivo comprimido es demasiado larga para previsualizarla.",
@@ -10067,6 +10178,9 @@
   "4dd1e2dd1d52ded5": "Actualizar las preferencias del entorno",
   "ed540e076c53684e": "Leer los temas",
   "d2adc348f98c2ee6": "Cambiar el tema",
+  "97c5edf5963a188d": "Listar servidores MCP",
+  "eb9a5eca00ab1289": "Configurar un servidor MCP",
+  "8c543c73a3b7c3f5": "Quitar un servidor MCP",
   "5d0073f8f89c6872": "Abrir un hilo de proyecto",
   "4409a4deca3eda41": "Listar proyectos",
   "f9e808763f69d497": "Leer un proyecto",
@@ -10448,6 +10562,8 @@
   "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
   "7ecfc36e54bf413d": "Ese mensaje ya empezó. Tu edición ha vuelto al cuadro de mensaje.",
   "0bb45e49433354bd": "Ese mensaje ya empezó, así que se descartó la edición.",
+  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
+  "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
   "463fcb12d9b63828": "No se pudo aplicar la selección de modelo",
   "7e29ccd5cb6fa639": ["No se guardó esta selección de modelo. ", ["detail"]],
   "9d0c24b338fe5036": [
@@ -10777,6 +10893,7 @@
   "a2727c6c78833ec4": "No se pudieron conservar los mensajes en cola.",
   "c10c63f28bc019af": "No se pudieron restaurar los mensajes en cola.",
   "25ea9413fd563724": "No se pudo emparejar con el entorno.",
+  "197540259e659e3f": "Se eliminarán los borradores de archivos sin guardar de esta conexión.",
   "ba2b444c4aebc6ec": "Esta conexión no puede actualizar la rama del hilo.",
   "9ca21d8f7622f31a": "Los adjuntos no están listos",
   "e8e508394f9ae7ab": "Espera a que terminen las subidas o reintenta las fallidas.",
@@ -10944,6 +11061,36 @@
   "607d719bf7cd6933": ["Activar ", ["environment"]],
   "a35685d9ad9de747": "Cargando entornos en la nube vinculados.",
   "91ca3ba7b2f9d6b6": "No hay más entornos en la nube vinculados.",
+  "eafabd7f251f7a5b": [
+    "Nuevo dispositivo conectado a ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " entorno"],
+        "other": [["count"], " entornos"]
+      }
+    ]
+  ],
+  "264a434905bff2fe": [
+    ["device"],
+    " se conectó a través de ",
+    ["product"],
+    ". Si no fuiste tú, quítalo en Ajustes → Acceso en T3 Code en cada ordenador."
+  ],
+  "6d9f3fb9c7f97392": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " dispositivo se conectó"],
+        "other": [["count"], " dispositivos se conectaron"]
+      }
+    ],
+    " a través de ",
+    ["product"],
+    ". Si no fuiste tú, quítalos en Ajustes → Acceso en T3 Code en cada ordenador."
+  ],
   "30da3cd3e5597bc9": "Qué probar",
   "561f8e3097bf9636": ["Contraer los detalles de ", ["environment"]],
   "e3bd74271920fc48": ["Expandir los detalles de ", ["environment"]],
@@ -11089,10 +11236,37 @@
   "666bf5f70f91f9d2": "Retroceder 15 segundos",
   "5971649eec406dd6": "Avanzar 15 segundos",
   "393214c42bc1b7a0": "No se pudo reproducir este audio. Inténtalo de nuevo o guárdalo para abrirlo en otra app.",
+  "521caf9857df69d0": "¿Reemplazar la última versión?",
+  "25c625c2545234f3": "Tu borrador sustituirá la versión que acabas de ver.",
+  "44b35526644a4fe0": "Reemplazar",
+  "43b5c8bb15b1344c": "Este archivo se está editando en otra vista. Vuelve a abrirlo para continuar.",
+  "63d6287888b281b4": "Esta conexión ya no permite guardar archivos.",
+  "46fa02c9765ec0bb": "El archivo editado es demasiado grande para guardarlo.",
+  "294c02452794a76f": "El archivo cambió en el ordenador. Se conserva tu borrador.",
+  "09b53a0d9d5462cd": "Se eliminó el archivo del ordenador. Se conserva tu borrador.",
+  "db9986ad779a340c": "No se confirmó el guardado. Vuelve a intentarlo cuando haya conexión.",
+  "fb08ecfd2a11f54e": "No se pudo cargar la versión más reciente. Se conserva tu borrador.",
+  "c8616ed4111c8259": "Vuelve a conectarte para guardar. Tu borrador se conserva en este dispositivo.",
+  "7889014562dba9e2": "¿Descartar el borrador sin guardar?",
+  "ab5f392a477e78d2": "Descartar borrador",
+  "122088bd443d5260": "Salir de la edición",
+  "4c919495b65b6e4e": "Copiar borrador",
+  "10d56eb5df73c359": "No se pudo guardar el borrador en este dispositivo.",
+  "c357d44254a42bdc": "Ver última versión",
+  "b43f03d5c2dbbe3b": "Código fuente del archivo",
+  "41f48b83ad618820": "Última versión",
+  "e92fd8730914d422": "Cerrar los demás archivos",
+  "553623e05e4215d6": "Pestañas de archivos",
+  "b2b0196ed100a298": "Cambios sin guardar",
+  "a9da278d73fa80ae": "Volver al chat",
+  "195408eb265c7db4": "Cerrar archivos",
   "21737fd15a710fa9": "Abrir archivo",
+  "bf4969cb30747dfe": "Mostrar archivos abiertos",
+  "4facca5bdfaf5323": "Explorar archivos",
   "e659068c7ee0070c": ["Cargando ", ["name"]],
   "d7d246c541306dd2": "Prueba otra búsqueda.",
   "542dfedb71a8bb8d": "El espacio de trabajo está vacío.",
+  "8ecdfaea692c0588": "No hay archivos abiertos",
   "b8006d44bea13e81": "Hay más resultados de búsqueda. Afina la búsqueda para verlos.",
   "d7cc941298fa5884": "Archivos no disponibles",
   "4d8592f80d61f581": "No se encontraron archivos",
@@ -11101,11 +11275,18 @@
   "f6709876b351298a": "Cerrar búsqueda de archivos",
   "8b04579c5177e4c7": "Borrar búsqueda de archivos",
   "17b6d4a362afabc4": "Actualizar archivos",
-  "a9da278d73fa80ae": "Volver al chat",
   "9888330e39630ded": "Abriendo archivos...",
+  "454007390f02a2f4": "No se pudieron cargar los borradores locales",
+  "f1bf9d6cfa4525dd": "Demasiados borradores sin guardar",
+  "4d927f2b3a7e57a7": "Guarda o descarta otro borrador antes de editar este archivo.",
+  "8be174f47ff9692d": "¿Cerrar el archivo con cambios sin guardar?",
+  "762bfaea14ee061e": "Conservar borrador",
   "db0ba6dfd35ed1db": "Terminar selección",
-  "1215afca9f8fa0a9": "Abrir PDF",
   "19a9b9806761347e": "Actualizar",
+  "1215afca9f8fa0a9": "Abrir PDF",
+  "6793cda4d291b706": "Cerrar archivo",
+  "86b75ad4917a1cf7": "Continuar la edición",
+  "2c06435d55ed1192": "Editar archivo",
   "3def8ad09982590d": "La ruta de este archivo no es válida.",
   "e2428d6c91729176": ["Abrir vista previa a pantalla completa de ", ["name"]],
   "b9743b02c1cb496d": "No se pudo renderizar la imagen.",
@@ -11163,6 +11344,7 @@
       ]
     }
   ],
+  "d4d03d551a405047": "Borradores de archivos",
   "da26d922c7e1895b": ["Forzar detención de ", ["name"]],
   "c4664e872a13bbbb": "Filtrar hilos por entorno",
   "52df2c66071357de": "Filtrar hilos por proyecto",
@@ -11170,9 +11352,11 @@
   "f046283284b14165": "Abre los ajustes del entorno",
   "c690eb4cecfe1ee0": "Mostrar hilos de todos los entornos",
   "95777969dc4e701b": "Mostrar hilos de todos los proyectos",
-  "c9490daa2b447b64": "¿Descartar borrador?",
   "002002033d8524aa": ["Se quitará «", ["title"], "»."],
+  "c9490daa2b447b64": "¿Descartar borrador?",
   "1abf6226cbbaa6cb": "Descartar",
+  "860c41b2506a095d": "Es posible que el terminal siga en ejecución.",
+  "a6f4892252bb0fc9": "Descartar de todos modos",
   "12a912f709be37d3": "No se pudo quitar la tarea pendiente.",
   "ec7b0cdfbad3781b": "Búsquedas recientes",
   "864ca44018ff0359": "Borrar historial de búsqueda",
@@ -11720,9 +11904,13 @@
   "7a5d1c9379d91c1d": "Último turno",
   "7e1351b99dc87a64": "Turno",
   "5278f972c1aa05e9": "Repositorio",
+  "acbdfc4e4334926f": "Mostrar archivos como lista",
+  "d7f97b6265b7dc0d": "Mostrar archivos como árbol",
   "2d6b4e67d9dec4b0": "No hay diffs de revisión",
   "7d35634b7d263808": "Este hilo no tiene diffs de turno listos y el diff del worktree está vacío.",
+  "89a9b0978998f956": "Contenido vacío.",
   "3431477a42a1792e": "Este diff está vacío.",
+  "0c034466ee848dbd": "No hay ningún parche disponible para esta selección.",
   "ea27dee4af84c962": "Diff parcial",
   "c3ceec490d628d41": "Revisión no disponible",
   "e2688849f060f4c9": [
@@ -11742,6 +11930,7 @@
   "2c5bf0d0534bc852": "No se pudo cargar el diff. Selecciona el archivo para reintentarlo.",
   "8787cd7cbc42d9c9": "Selecciona un diff",
   "96e7eff0afd7ffac": "Actualizar diff actual",
+  "c2f4bd407c5724e2": "No se pudo editar el archivo",
   "9c239cd8bbce4799": "Nombre de la cuenta",
   "58e26374ba52ebca": ["Carpeta de configuración de ", ["provider"]],
   "2ba0f280f63fb82d": ["Buscar modelos de ", ["provider"]],
@@ -12151,6 +12340,11 @@
   "a2921f05005996dc": "La terminal nativa no está disponible. Se usa texto como alternativa.",
   "44cf6b259a833938": "Abre la terminal para iniciar un shell.",
   "ea129bd569aedf8f": "escribe y pulsa Retorno",
+  "5588e4e52b6225b1": "Teclas de flecha",
+  "d21039b9621be7a7": "Flecha arriba",
+  "91ebbb425ed98892": "Flecha abajo",
+  "c9ec5fd8308c90b9": "Flecha izquierda",
+  "4bbd443acbc27a55": "Flecha derecha",
   "6a76da9d92da023f": ["Línea ", ["number"], ": ", ["line"]],
   "90de47fa94f44b62": "Toca la primera y la última línea para seleccionar un rango.",
   "59d1d5892fa0fffc": "Selecciona menos líneas para no superar el límite de contexto.",
@@ -12158,6 +12352,7 @@
   "31a015355ca74dc7": "Hilo no disponible",
   "06f2a471c549be90": "Esta ruta de terminal necesita un hilo y un espacio de trabajo activos.",
   "92f2abd803e5398b": "Adjuntar salida",
+  "a7a5f250087f3203": ["Tecla ", ["key"]],
   "1f0617ea7c1c6041": "Adjuntar la salida visible",
   "d8253f319a36de54": "El uso compartido de tokens de ChatGPT está activo",
   "38686ba99bc82e59": "El uso compartido de ChatGPT está activado",
@@ -12175,6 +12370,10 @@
   ],
   "43c5fbd02c6f330a": "Mostrar menos",
   "918cd5477d0c0e9b": "Mostrar el mensaje completo",
+  "3e36a2d818bd32b9": "Ejecutar en segundo plano",
+  "2eb40841ed8d1712": "Historial de salida",
+  "b229208950c48df2": "Salida anterior",
+  "a59cdd55c791dba5": "Cerrar historial de salida",
   "4be158f9c86c2b99": "No hay menciones coincidentes.",
   "9202658afc17a39b": "No se encontraron skills.",
   "4381c94345c4140e": "No hay comandos coincidentes.",
@@ -12205,6 +12404,7 @@
   "bddfc683c21e1362": "Esto es todo lo que sale de tu máquina. No se envía nada hasta que toques Enviar.",
   "bf19826f81484328": "Incluir la conversación",
   "ddb7e6f8ce99e657": "Solo quien pueda ejecutar agentes en esta máquina puede enviarlo o rechazarlo.",
+  "0a669d9783403000": "Abrir diff",
   "47d48991411b7be7": "Mantener la sesión actual",
   "c3b53d05717c10dd": "Control de versiones",
   "f857fb59247dda45": "¿Mover este hilo a otra máquina?",
@@ -12507,15 +12707,19 @@
   "008cfd4cecc13fd4": ["Detener el flujo de trabajo ", ["label"]],
   "c601a451642efad7": ["Deteniendo el agente ", ["label"]],
   "30fce0881e60f363": ["Detener el agente ", ["label"]],
+  "2f1833ad03b2c8e2": "Agentes anteriores",
+  "97979066245a093e": ["Mostrar ", ["count"], " más"],
   "721cb639ea5ceb9c": "Agente gestionado por el proveedor. Su trabajo aparece en la transcripción.",
   "80c7d5ba3fa1bc47": "Abre el hilo de este agente",
   "1d6d80b2f96bbc4e": ["Abre una vista de solo lectura del hilo de este agente en ", ["label"]],
+  "2a61b633ec5035a5": "Aún no hay agentes",
   "9f8dd2a1ed8088ef": ["Reordenar ", ["title"]],
   "dc00611d101531f3": "Subir y Bajar reordenan dentro de esta sección. Las demás acciones mueven entre secciones.",
   "667bf02685203ecc": "Cerrar Organizar hilos",
   "7f26d39b2e4645a9": "Cargando",
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
   "aa485acaeb072b16": "Arrastra para reordenar, fijar o resolver. Los cambios se guardan al soltar.",
+  "8e87a705b94895b2": "En ejecución",
   "f23bdd9e60895d3b": ["Abrir el subagente ", ["label"]],
   "c3ae82e703d6e80b": "No hay nada ejecutándose en segundo plano.",
   "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
@@ -12563,17 +12767,31 @@
   "dbfac68a98ec122a": ["Abrir la pregunta de ", ["title"]],
   "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
   "38333eaa6421616f": "Borrar objetivo",
+  "df8851caf9987a0c": "No se pudo retroceder en la conversación",
+  "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
+  "e76beb2588dc1109": ["No hay una instantánea anterior para: ", ["repositories"]],
+  "610f839389fc092f": "¿Editar desde aquí?",
+  "1d06c93ac16ae779": "Se eliminarán este mensaje y todos los posteriores. El texto y los archivos adjuntos volverán al editor.",
+  "75beb0745e8088e9": "Se eliminarán este mensaje y todos los posteriores. El texto y los archivos adjuntos volverán al editor. Restaurar los archivos también deshace tus cambios.",
+  "50929c5aabf537e6": "Retroceder y conservar los cambios",
+  "0548d03c9b20dae3": "Revertir también los repositorios",
+  "578c5e17788600b9": "Revertir también los archivos",
   "b502327429c3d723": "Comentarios de la aprobación",
   "95954cda3130bded": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
   "3dc87739c7bec663": "No se pudo editar el mensaje",
+  "6d5f581f1b7f7260": "No se pudo responder a este mensaje",
+  "8fdc0885636efadc": "Quita algunos elementos de contexto del borrador y vuelve a intentarlo.",
   "2d70e3b344c65591": "No se pudo mostrar la conversación",
   "3931dd33281646aa": "Iniciando la tarea…",
+  "0d6d366bbbfd7ebe": "Volviendo atrás en la conversación",
   "1e4799a24780496c": "Copiar enlace del prompt",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
   "a2195e7a986c1341": "Pendiente",
   "c2cd1abeed1da46d": "Compactación del contexto",
   "c37f986818531665": "Editar mensaje pendiente",
+  "6e597eeb80483dda": "Editar desde aquí",
   "de5331276861cb54": "Copiar mensaje",
+  "11fc20f20336b19a": "Responder a esta respuesta",
   "afe99176d9110617": "Bifurcar desde esta respuesta",
   "6742616f8bdf1698": ["Bifurcación de ", ["title"]],
   "5280dada1f877583": "Compartir respuesta",
@@ -12600,6 +12818,7 @@
   "980ec2f26bf88a09": "Prueba a copiar este contexto de nuevo.",
   "0cd2f28e806054ac": "Copiar skill",
   "173bb3a942561a0e": "Sesión nueva",
+  "df4264a13829e7f0": "Cargando mensajes…",
   "e068ab7312d3a55a": "Traspaso de contexto pendiente",
   "0eacc25529bfcee6": "Cargando actividad omitida…",
   "b305d7ec9afe74c5": "Cargar actividad omitida",
@@ -12608,18 +12827,20 @@
   "7635dd64bbbe10ec": "Abrir automatización",
   "36e611becc48c0fc": "No hay scripts del proyecto",
   "e4cc0c9d2dab4b7a": "Este proyecto aún no tiene scripts guardados",
-  "ff14af278ec777a8": ["Descartar el mensaje de ", ["guestName"]],
-  "8f08cbfce09b2162": ["Enviar el mensaje de ", ["guestName"]],
   "fc276e57fc0e5c99": "No se pudo compartir el enlace",
   "3e1fb0fa426dd629": "Cópialo en su lugar.",
-  "c0a91279ab9b7a3e": "Envíalo a una persona. Solo se puede usar una vez y caduca en 24 horas.",
-  "356ec2ce33231586": "El invitado ve el hilo tal como lo ves tú, incluidas la salida de los comandos y el razonamiento del agente. Cada mensaje que envía queda en espera hasta que lo revises.",
-  "11bb30071c8d00e4": "El enlace solo se puede usar una vez y caduca en 24 horas.",
+  "ff14af278ec777a8": ["Descartar el mensaje de ", ["guestName"]],
+  "8f08cbfce09b2162": ["Enviar el mensaje de ", ["guestName"]],
+  "f05c8af03f6989ed": "Los invitados pueden ver el hilo, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje de un invitado requiere tu aprobación.",
   "f174b5d3c91658f9": "El hilo se mueve con su conversación y su código, incluidos los commits que no has enviado y los cambios sin confirmar. Esta copia pasa a ser de solo lectura.",
   "a87c05459518cd4a": "Aún hay un mensaje pendiente de envío en este dispositivo. Envíalo o descártalo primero.",
   "7fa8a4d836b4d075": "Esta máquina no tiene máquinas vinculadas. Vincula una en Ajustes desde la app de escritorio o la web.",
-  "195408eb265c7db4": "Cerrar archivos",
   "e24e37b097fc521a": ["Abrir en ", ["editor"]],
+  "113f94797ab87dd9": "Cerrar detalles del chat",
+  "3ed9c97f8d57c3ee": "Detalles del chat",
+  "6c6b7cecfed0e54c": "Turnos",
+  "54667f9a590bed16": "Cargar turnos anteriores",
+  "95e434270986b514": "Cargando turnos anteriores…",
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Pausar audio",
@@ -12632,6 +12853,9 @@
   "5576fbfe6ee82d77": "Cargando hilos…",
   "234faf7d865dd9e7": "No se pudo buscar en los mensajes de los hilos",
   "de4527462589ccca": ["No hay hilos en ", ["project"]],
+  "795989502de991f3": "Servidores",
+  "f70dcd91536eb023": "Ventana de contexto",
+  "dadb6af552f6aecb": "No hay detalles del chat disponibles.",
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
   "5d10a3131a8d5949": "Automatización",
   "4fb2612d7b539d95": "No se pudo reanudar la cola",
@@ -12685,7 +12909,9 @@
   "fd0e3dabf28f6c06": "Ajustes del hilo",
   "92482884b20a2264": "Cancelar ajustes del hilo",
   "686ff5c5493e3e5b": "Filtros de modelos",
+  "056a7d2d40da10d3": "Solo favoritos",
   "c1899370994a56c8": "Proveedor",
+  "3810eda57e4cf9bb": "Mostrar modelos antiguos",
   "6981a79a41fb2188": "Guardar",
   "58ca2fa0558f5710": "Hecho",
   "44e006e05711cd76": "Opción",
@@ -12694,6 +12920,7 @@
   "fb66d39aaa1fec32": ["Abrir el chat lateral ", ["title"], ", necesita aprobación"],
   "3ed6c4abd72e6b31": ["Abrir el chat lateral ", ["title"], ", necesita una respuesta"],
   "0393de22f4c75ab3": "Chats laterales",
+  "1c68be4c9de9626d": "No hay turnos en la conversación cargada",
   "7f2677966de2725a": ["Flujo de trabajo ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Contrae el flujo de trabajo",
   "b176915355b94aa1": "Abre la fase actual",
@@ -12733,7 +12960,6 @@
     ]
   ],
   "ad759f5617a56aad": "Su hilo aún no está disponible",
-  "2a61b633ec5035a5": "Aún no hay agentes",
   "0ee67c40e79362f8": "Falta la carpeta de trabajo",
   "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
   "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
@@ -12918,7 +13144,6 @@
   "c090d9a671e29ce6": "Vuelve a conectar este entorno para cargar la conversación.",
   "b93a0fc300745519": "No se pudieron sincronizar los mensajes",
   "31bba4f1e8eedc76": "Sincronizando mensajes…",
-  "df4264a13829e7f0": "Cargando mensajes…",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -12929,6 +13154,7 @@
       }
     ]
   ],
+  "edb38fdc9f7c97fa": "Borrador sin enviar",
   "c28d4acb59f3bc45": "mensajes en cola para enviar",
   "c222cb94d9e147e5": "regenerando título",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
@@ -13414,7 +13640,6 @@
   "649cf2b56d20bc6c": "Los repositorios aparecen aquí cuando este hilo los modifica.",
   "712008dc3d24f18f": "Este hilo aún no tiene worktrees de repositorio.",
   "c40dd083ef2241c1": "Mostrar menos",
-  "97979066245a093e": ["Mostrar ", ["count"], " más"],
   "969c326dfa29e816": "Otros repositorios…",
   "81b1680c7d256484": ["Añadiendo un worktree de ", ["name"], "…"],
   "391e76391af3a049": "Añadir a este hilo un repositorio seguido",
@@ -13430,205 +13655,5 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "8c543c73a3b7c3f5": "Quitar un servidor MCP",
-  "97c5edf5963a188d": "Listar servidores MCP",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Revisó los servidores MCP ", ["count"], " vez"],
-        "other": ["Revisó los servidores MCP ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Listó los servidores MCP",
-        "declined": "Se rechazó listar los servidores MCP",
-        "failed": "No se pudieron listar los servidores MCP",
-        "inProgress": "Listando servidores MCP",
-        "other": "Listando servidores MCP",
-        "stopped": "Se detuvo el listado de servidores MCP"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Quitó ", ["count"], " servidor MCP"],
-        "other": ["Quitó ", ["count"], " servidores MCP"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "Configurar un servidor MCP",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Configuró un servidor MCP",
-        "declined": "Se rechazó configurar un servidor MCP",
-        "failed": "No se pudo configurar un servidor MCP",
-        "inProgress": "Configurando un servidor MCP",
-        "other": "Configurando un servidor MCP",
-        "stopped": "Se detuvo la configuración de un servidor MCP"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Configuró ", ["count"], " servidor MCP"],
-        "other": ["Configuró ", ["count"], " servidores MCP"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Quitó un servidor MCP",
-        "declined": "Se rechazó quitar un servidor MCP",
-        "failed": "No se pudo quitar un servidor MCP",
-        "inProgress": "Quitando un servidor MCP",
-        "other": "Quitando un servidor MCP",
-        "stopped": "Se detuvo la eliminación de un servidor MCP"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó configurar ", ["count"], " servidor MCP"],
-        "other": ["Intentó configurar ", ["count"], " servidores MCP"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó quitar ", ["count"], " servidor MCP"],
-        "other": ["Intentó quitar ", ["count"], " servidores MCP"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó revisar los servidores MCP ", ["count"], " vez"],
-        "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "7b4c5b2f6a7cacd3": "El hilo ha cambiado. Selecciona un mensaje para volver atrás de nuevo.",
-  "b4166372ce095fd6": "Se agotó el tiempo de espera para volver atrás en el hilo.",
-  "50afe6811d267db9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agente en ejecución"],
-        "other": [["count"], " agentes en ejecución"]
-      }
-    ]
-  ],
-  "4bb4b32106c1f2a9": "Contenido registrado antes",
-  "3c508acf751e65ff": "Contenido registrado después",
-  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
-  "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
-  "197540259e659e3f": "Se eliminarán los borradores de archivos sin guardar de esta conexión.",
-  "521caf9857df69d0": "¿Reemplazar la última versión?",
-  "25c625c2545234f3": "Tu borrador sustituirá la versión que acabas de ver.",
-  "44b35526644a4fe0": "Reemplazar",
-  "43b5c8bb15b1344c": "Este archivo se está editando en otra vista. Vuelve a abrirlo para continuar.",
-  "63d6287888b281b4": "Esta conexión ya no permite guardar archivos.",
-  "46fa02c9765ec0bb": "El archivo editado es demasiado grande para guardarlo.",
-  "294c02452794a76f": "El archivo cambió en el ordenador. Se conserva tu borrador.",
-  "09b53a0d9d5462cd": "Se eliminó el archivo del ordenador. Se conserva tu borrador.",
-  "db9986ad779a340c": "No se confirmó el guardado. Vuelve a intentarlo cuando haya conexión.",
-  "fb08ecfd2a11f54e": "No se pudo cargar la versión más reciente. Se conserva tu borrador.",
-  "c8616ed4111c8259": "Vuelve a conectarte para guardar. Tu borrador se conserva en este dispositivo.",
-  "7889014562dba9e2": "¿Descartar el borrador sin guardar?",
-  "ab5f392a477e78d2": "Descartar borrador",
-  "122088bd443d5260": "Salir de la edición",
-  "4c919495b65b6e4e": "Copiar borrador",
-  "10d56eb5df73c359": "No se pudo guardar el borrador en este dispositivo.",
-  "c357d44254a42bdc": "Ver última versión",
-  "b43f03d5c2dbbe3b": "Código fuente del archivo",
-  "41f48b83ad618820": "Última versión",
-  "e92fd8730914d422": "Cerrar los demás archivos",
-  "553623e05e4215d6": "Pestañas de archivos",
-  "b2b0196ed100a298": "Cambios sin guardar",
-  "bf4969cb30747dfe": "Mostrar archivos abiertos",
-  "4facca5bdfaf5323": "Explorar archivos",
-  "8ecdfaea692c0588": "No hay archivos abiertos",
-  "454007390f02a2f4": "No se pudieron cargar los borradores locales",
-  "f1bf9d6cfa4525dd": "Demasiados borradores sin guardar",
-  "4d927f2b3a7e57a7": "Guarda o descarta otro borrador antes de editar este archivo.",
-  "8be174f47ff9692d": "¿Cerrar el archivo con cambios sin guardar?",
-  "762bfaea14ee061e": "Conservar borrador",
-  "6793cda4d291b706": "Cerrar archivo",
-  "86b75ad4917a1cf7": "Continuar la edición",
-  "2c06435d55ed1192": "Editar archivo",
-  "d4d03d551a405047": "Borradores de archivos",
-  "860c41b2506a095d": "Es posible que el terminal siga en ejecución.",
-  "a6f4892252bb0fc9": "Descartar de todos modos",
-  "acbdfc4e4334926f": "Mostrar archivos como lista",
-  "d7f97b6265b7dc0d": "Mostrar archivos como árbol",
-  "89a9b0978998f956": "Contenido vacío.",
-  "0c034466ee848dbd": "No hay ningún parche disponible para esta selección.",
-  "c2f4bd407c5724e2": "No se pudo editar el archivo",
-  "5588e4e52b6225b1": "Teclas de flecha",
-  "d21039b9621be7a7": "Flecha arriba",
-  "91ebbb425ed98892": "Flecha abajo",
-  "c9ec5fd8308c90b9": "Flecha izquierda",
-  "4bbd443acbc27a55": "Flecha derecha",
-  "a7a5f250087f3203": ["Tecla ", ["key"]],
-  "3e36a2d818bd32b9": "Ejecutar en segundo plano",
-  "2eb40841ed8d1712": "Historial de salida",
-  "b229208950c48df2": "Salida anterior",
-  "a59cdd55c791dba5": "Cerrar historial de salida",
-  "0a669d9783403000": "Abrir diff",
-  "2f1833ad03b2c8e2": "Agentes anteriores",
-  "8e87a705b94895b2": "En ejecución",
-  "df8851caf9987a0c": "No se pudo retroceder en la conversación",
-  "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
-  "e76beb2588dc1109": ["No hay una instantánea anterior para: ", ["repositories"]],
-  "610f839389fc092f": "¿Editar desde aquí?",
-  "1d06c93ac16ae779": "Se eliminarán este mensaje y todos los posteriores. El texto y los archivos adjuntos volverán al editor.",
-  "75beb0745e8088e9": "Se eliminarán este mensaje y todos los posteriores. El texto y los archivos adjuntos volverán al editor. Restaurar los archivos también deshace tus cambios.",
-  "50929c5aabf537e6": "Retroceder y conservar los cambios",
-  "0548d03c9b20dae3": "Revertir también los repositorios",
-  "578c5e17788600b9": "Revertir también los archivos",
-  "6d5f581f1b7f7260": "No se pudo responder a este mensaje",
-  "8fdc0885636efadc": "Quita algunos elementos de contexto del borrador y vuelve a intentarlo.",
-  "0d6d366bbbfd7ebe": "Volviendo atrás en la conversación",
-  "6e597eeb80483dda": "Editar desde aquí",
-  "11fc20f20336b19a": "Responder a esta respuesta",
-  "113f94797ab87dd9": "Cerrar detalles del chat",
-  "3ed9c97f8d57c3ee": "Detalles del chat",
-  "6c6b7cecfed0e54c": "Turnos",
-  "54667f9a590bed16": "Cargar turnos anteriores",
-  "95e434270986b514": "Cargando turnos anteriores…",
-  "795989502de991f3": "Servidores",
-  "f70dcd91536eb023": "Ventana de contexto",
-  "dadb6af552f6aecb": "No hay detalles del chat disponibles.",
-  "1c68be4c9de9626d": "No hay turnos en la conversación cargada",
-  "edb38fdc9f7c97fa": "Borrador sin enviar"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

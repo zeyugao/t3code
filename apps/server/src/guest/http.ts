@@ -9,7 +9,6 @@ import {
   GUEST_SHARE_PARAM,
   GUEST_MESSAGE_MAX_ATTACHMENT_BYTES,
   GUEST_MESSAGE_MAX_ATTACHMENTS,
-  GUEST_SHARE_TTL_MS,
   GuestRedeemRequest,
   GuestStreamEvent,
   GuestSubmitRequest,
@@ -82,6 +81,17 @@ const sessionFor = (request: HttpServerRequest.HttpServerRequest, shareId: strin
 const requestedShareId = (request: HttpServerRequest.HttpServerRequest) =>
   new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(GUEST_SHARE_PARAM);
 
+// Keep browser identity past an extended link's former deadline. Authorization still checks the
+// share on every request. Successful page loads and stream reconnects refresh this cookie.
+const withGuestCookie = (shareId: string, token: string) =>
+  HttpServerResponse.setCookie(guestSessionCookieName(shareId), token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: GUEST_ROUTE_PREFIX,
+    maxAge: Duration.days(30),
+  });
+
 /** The session for the share the request names in `?share=`. */
 const sessionToken = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
   sessionFor(request, requestedShareId(request)),
@@ -115,13 +125,7 @@ const redeemRoute = HttpRouter.add(
     return yield* guestShares.redeem(body.value).pipe(
       Effect.flatMap(({ token, shareId }) =>
         HttpServerResponse.empty({ status: 204, headers: NO_STORE }).pipe(
-          HttpServerResponse.setCookie(guestSessionCookieName(shareId), token, {
-            httpOnly: true,
-            secure: true,
-            sameSite: "strict",
-            path: GUEST_ROUTE_PREFIX,
-            maxAge: Duration.millis(GUEST_SHARE_TTL_MS),
-          }),
+          withGuestCookie(shareId, token),
         ),
       ),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
@@ -204,9 +208,16 @@ const streamRoute = HttpRouter.add(
   "GET",
   `${GUEST_ROUTE_PREFIX}/stream`,
   Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const shareId = requestedShareId(request);
+    if (shareId === null)
+      return yield* errorResponse(new GuestShareAccessError({ reason: "invalid" }));
+    const token = sessionFor(request, shareId);
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.stream(yield* sessionToken).pipe(
-      Effect.map((events) => eventStreamResponse(events, encodeStreamEvent)),
+    return yield* guestShares.stream(token, shareId).pipe(
+      Effect.flatMap((events) =>
+        eventStreamResponse(events, encodeStreamEvent).pipe(withGuestCookie(shareId, token)),
+      ),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
     );
   }),
@@ -217,11 +228,20 @@ const sessionRoute = HttpRouter.add(
   "GET",
   `${GUEST_ROUTE_PREFIX}/session`,
   Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const shareId = requestedShareId(request);
+    if (shareId === null)
+      return yield* errorResponse(new GuestShareAccessError({ reason: "invalid" }));
+    const token = sessionFor(request, shareId);
     const guestShares = yield* GuestShareService;
     return yield* guestShares
-      .check(yield* sessionToken)
+      .check(token, shareId)
       .pipe(
-        Effect.as(HttpServerResponse.empty({ status: 204, headers: NO_STORE })),
+        Effect.andThen(
+          HttpServerResponse.empty({ status: 204, headers: NO_STORE }).pipe(
+            withGuestCookie(shareId, token),
+          ),
+        ),
         Effect.catchTags({ GuestShareAccessError: errorResponse }),
       );
   }),

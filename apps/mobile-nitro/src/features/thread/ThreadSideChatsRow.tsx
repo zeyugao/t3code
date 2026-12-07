@@ -1,13 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg } from "gt-i18n";
-import { useMemo } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { environmentThreadShells } from "../../state/threads.ts";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -20,28 +17,18 @@ import { useThreadInspectorPreviewOpener } from "./threadInspectorContext.ts";
  * so its approvals and questions can be answered; a long press deletes one.
  */
 export function ThreadSideChatsRow(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
+  readonly sideChats: ReadonlyArray<EnvironmentThreadShell>;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const openInspectorPreview = useThreadInspectorPreviewOpener();
-  const ref = useMemo(
-    () => ({ environmentId: props.environmentId, threadId: props.threadId }),
-    [props.environmentId, props.threadId],
-  );
-  const sideChats = useAtomValue(environmentThreadShells.sideChatsAtom(ref));
-  if (sideChats.length === 0) return null;
-
   return (
     <View
       layout={{
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        paddingTop: 4,
-        paddingBottom: 4,
         paddingLeft: 4,
       }}
     >
@@ -62,7 +49,7 @@ export function ThreadSideChatsRow(props: {
             paddingRight: 12,
           }}
         >
-          {sideChats.map((sideChat) => {
+          {props.sideChats.map((sideChat) => {
             const needs =
               sideChat.hasPendingApprovals || sideChat.pendingSubagentRequest === "approval"
                 ? "approval"
@@ -89,14 +76,14 @@ export function ThreadSideChatsRow(props: {
                     if (openInspectorPreview !== null) {
                       openInspectorPreview({
                         type: "thread",
-                        environmentId: props.environmentId,
+                        environmentId: sideChat.environmentId,
                         threadId: sideChat.id,
                         title: sideChat.title,
                       });
                       return;
                     }
                     navigation.push("Thread", {
-                      environmentId: props.environmentId,
+                      environmentId: sideChat.environmentId,
                       threadId: sideChat.id,
                       title: sideChat.title,
                       subtitle: "",

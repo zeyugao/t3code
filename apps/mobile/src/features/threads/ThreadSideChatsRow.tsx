@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react-native";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 
@@ -6,7 +6,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { useSideChats } from "../../state/entities";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 
@@ -15,18 +14,15 @@ import { useOpenLinkedThread } from "./useOpenLinkedThread";
  * answered from the phone; a long press deletes one.
  */
 export function ThreadSideChatsRow(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
+  readonly sideChats: ReadonlyArray<EnvironmentThreadShell>;
 }) {
-  const sideChats = useSideChats({ environmentId: props.environmentId, threadId: props.threadId });
   const openLinkedThread = useOpenLinkedThread();
   const { confirmDeleteThread } = useThreadListActions();
   const gt = useGT();
-  if (sideChats.length === 0) return null;
   return (
     <View
       className={cn(
-        "flex-row items-center gap-2 py-2 pl-4",
+        "flex-row items-center gap-2 pl-4",
         Platform.OS === "android" ? "bg-thread-canvas" : "bg-screen",
       )}
     >
@@ -40,7 +36,7 @@ export function ThreadSideChatsRow(props: {
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
         <View className="flex-row gap-1 pr-4">
-          {sideChats.map((sideChat) => {
+          {props.sideChats.map((sideChat) => {
             const needs =
               sideChat.hasPendingApprovals || sideChat.pendingSubagentRequest === "approval"
                 ? "approval"
@@ -79,7 +75,10 @@ export function ThreadSideChatsRow(props: {
                     if (event.nativeEvent.actionName === "delete") confirmDeleteThread(sideChat);
                   }}
                   onPress={() =>
-                    openLinkedThread({ environmentId: props.environmentId, threadId: sideChat.id })
+                    openLinkedThread({
+                      environmentId: sideChat.environmentId,
+                      threadId: sideChat.id,
+                    })
                   }
                 >
                   {needs === null ? null : (

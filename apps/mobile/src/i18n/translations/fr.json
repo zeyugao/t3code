@@ -58,6 +58,7 @@
   "a3a757da09429992": "Travail en arrière-plan",
   "ee013911cb499b1e": "Pull requests associées",
   "ee6c5844f9bfa854": "Partager avec un invité",
+  "80eacbdc4cca9d4e": "Détails du lien invité",
   "338147cdb95ab166": "Continuer sur une autre machine",
   "73ec94623d406aa9": "Continuer sans projet",
   "498701a5b08b60f0": "Déplacer la conversation vers un projet",
@@ -324,17 +325,6 @@
   "79be67c8885af022": "Se reconnecter",
   "d3525873a1d4f72a": "Nouvel onglet",
   "25ac3bfd75b701a9": ["Nouvel appareil connecté à ", ["environment"]],
-  "eafabd7f251f7a5b": [
-    "Nouvel appareil connecté à ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " environnement"],
-        "other": [["count"], " environnements"]
-      }
-    ]
-  ],
   "dc169b011b0738a6": [
     ["device"],
     " s’est connecté via ",
@@ -353,25 +343,6 @@
     " via ",
     ["product"],
     ". Si ce n’était pas vous, supprimez-les dans Paramètres → Accès de T3 Code sur cet ordinateur."
-  ],
-  "264a434905bff2fe": [
-    ["device"],
-    " s’est connecté via ",
-    ["product"],
-    ". Si ce n’était pas vous, supprimez-le dans Paramètres → Accès de T3 Code sur chaque ordinateur."
-  ],
-  "6d9f3fb9c7f97392": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " appareil s’est connecté"],
-        "other": [["count"], " appareils se sont connectés"]
-      }
-    ],
-    " via ",
-    ["product"],
-    ". Si ce n’était pas vous, supprimez-les dans Paramètres → Accès de T3 Code sur chaque ordinateur."
   ],
   "1b724aa461039271": "Refuser",
   "24cb27df6ff1c9fc": "Approuver",
@@ -916,14 +887,14 @@
   "c64ab020a8d1c210": "Modèle",
   "aaefb2f83f151149": "Par défaut",
   "0487e070e5500e83": "Ancien",
+  "7c8d8879807f87f4": "Afficher moins",
+  "31339673e5f0d894": "Afficher plus",
   "9102cb0042528fe0": "Exécution",
   "7ea4418c69b344ce": "Options",
   "3affeaee1763fbcb": "Favoris",
   "64f1aeaf473ec492": "Aucun modèle correspondant",
   "7aad45683a1c4096": "Aucun modèle favori",
   "d6fc8b1c41dc890e": "Aucun modèle disponible",
-  "056a7d2d40da10d3": "Favoris uniquement",
-  "3810eda57e4cf9bb": "Afficher les anciens modèles",
   "c5d0d5f1f2266b17": "Trouver un modèle",
   "8c56b3d0091c0616": "actuelle",
   "7b40332712128cb9": "worktree",
@@ -1514,8 +1485,6 @@
   "aab252b6f21fd9e3": "Modifier",
   "a23adc330fb9a3a3": "Afficher moins",
   "c269e209043238c5": "Afficher plus",
-  "7c8d8879807f87f4": "Afficher moins",
-  "31339673e5f0d894": "Afficher plus",
   "9ff8fea51677383d": "Vérifications terminées",
   "157fff4c984665e4": "Vérifications en échec",
   "e4069c27c3532b77": "Vérifications en cours",
@@ -3674,31 +3643,42 @@
   "d5fc26bc0e251a53": "Rien ne s’exécute en arrière-plan.",
   "52dc93a40982a2a0": "Impossible de mettre à jour le fil",
   "2ac326714c36ea39": "Arrêter",
-  "c5385a5c132bc69a": "Arrêter le partage ?",
-  "cbd275d81dc7eb35": "L’invité perd l’accès et le lien cesse de fonctionner.",
-  "cf022fee5e77cd2f": "Arrêter le partage",
-  "850ba6fd38377f70": "Impossible d’arrêter le partage",
   "a9dd431339f45fa6": "Lien invité expiré",
   "012e3236dca5e881": "Lien invité actif",
   "e2b5f170e6809236": [["guestName"], " est invité"],
+  "c1e424b1544bf550": "Détails",
   "b3aad2dbbbd74823": "Impossible d’envoyer le message de l’invité",
   "3bb3bdfb5d4897f5": "Impossible d’ignorer le message de l’invité",
   "a9c009ddc444e832": "Ignorer",
   "07e1ec06abd2c4fd": "Envoyer",
-  "e99e4f88c2647948": "Envoyez ou ignorez les messages de l'invité en attente dans le fil avant de créer un nouveau lien.",
-  "db30c2a1ad04dfa0": "Des messages de l'invité sont en attente",
-  "8d28dd7db37deb81": "Impossible de créer un lien invité.",
-  "28c84c847635a0eb": "Envoyez-le à une personne. Il est à usage unique et expire dans 24 heures.",
-  "54346cbaeca965aa": "Copier",
-  "f44720e2f763e775": "L'invité voit le fil comme vous, y compris les sorties des commandes et le raisonnement de l'agent. Chaque message qu'il envoie attend votre intervention.",
+  "e99e4f88c2647948": "Envoyez ou ignorez les messages d’invités en attente dans la discussion avant de créer un nouveau lien.",
   "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "1074b03709914a69": "Recherche d'un lien actif…",
   "900d7be28ea35e56": [["name"], " est invité. Un nouveau lien met fin à son accès."],
   "7f75c7b4869e90d2": "Un lien invité est actif. Un nouveau lien désactive le lien actuel.",
-  "790f22fda326432d": "Le lien est à usage unique et expire dans 24 heures.",
+  "db30c2a1ad04dfa0": "Des messages de l'invité sont en attente",
+  "8d28dd7db37deb81": "Impossible de créer un lien invité.",
+  "03f9bd2b75f50443": "Toute personne disposant du lien peut rejoindre la discussion.",
+  "28c84c847635a0eb": "Envoyez-le à une personne. Il est à usage unique et expire dans 24 heures.",
+  "54346cbaeca965aa": "Copier",
+  "f1d5bf7d6fa3e790": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé.",
+  "dcfa9ef2fbcbf946": "Expire après",
   "6c334e6bf0ceb470": "Création du lien…",
+  "dbe183a9dbab32db": "Afficher le lien",
   "d0d9c69b2d8345d7": "Créer un nouveau lien",
   "ec5e89ce54bc1048": "Créer un lien",
+  "d99a22dc0de6b790": "Impossible d’obtenir le lien d’invitation",
+  "c5385a5c132bc69a": "Arrêter le partage ?",
+  "7c4d3f4b15279f9d": "Toutes les personnes qui utilisent le lien perdront leur accès.",
+  "cf022fee5e77cd2f": "Arrêter le partage",
+  "850ba6fd38377f70": "Impossible d’arrêter le partage",
+  "ed33d2ac47b4e7c5": "Ce lien invité n’est plus actif.",
+  "335ef1e6788c9f5b": ["Le lien d’invitation expire le ", ["date"]],
+  "4b0147c5b16e770f": "Prolonger",
+  "93e7e0067274e4b7": "Prolonger de",
+  "a445c39215f545eb": ["Nouvelle expiration : ", ["date"]],
+  "dea2ef8d7bdba1f1": "Prolonger",
+  "b9d8d436e74b94f2": "Copier le lien",
   "f98692d4248cd7c5": "Impossible d’en faire un fil normal",
   "54636ba8f7b5d514": "Ce fil a été déplacé ici via un lien limité",
   "e12d120334726a46": [
@@ -3930,7 +3910,6 @@
   "82be4cf064746ea6": "Échec de la configuration du worktree",
   "593ab30020cdb089": "Le script de configuration a échoué",
   "969bb2ebedd0a18d": "Worktree prêt",
-  "c1e424b1544bf550": "Détails",
   "9f8348a59b2613e2": "Configuration en arrière-plan",
   "46f608cd8fa95054": "Worktree prêt, échec du script de configuration",
   "817181fac980f349": "Annuler la configuration",
@@ -6126,6 +6105,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Serveurs MCP vérifiés ", ["count"], " fois"],
+        "other": ["Serveurs MCP vérifiés ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"],
+        "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " serveur MCP configuré"],
+        "other": ["", ["count"], " serveurs MCP configurés"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de configuration de ", ["count"], " serveur MCP"],
+        "other": ["Tentative de configuration de ", ["count"], " serveurs MCP"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " serveur MCP retiré"],
+        "other": ["", ["count"], " serveurs MCP retirés"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de retrait de ", ["count"], " serveur MCP"],
+        "other": ["Tentative de retrait de ", ["count"], " serveurs MCP"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -7707,6 +7746,22 @@
       }
     ]
   ],
+  "84583e2439a6605e": "Impossible de prolonger le lien d’invitation",
+  "ab95754868c76804": "N’expire jamais",
+  "6ec4b1012d829a5a": "1 an",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " invité"],
+        "other": [["count"], " invités"]
+      }
+    ]
+  ],
+  "3b920b9d4a91546f": "Expiré",
+  "8d407e827a657891": "Moins d’une minute restante",
+  "bebce1b489dc90e1": [["duration"], " restant"],
   "12ebc88b678d7a97": "Les tickets de cet hôte ne peuvent pas encore être consultés.",
   "bee6095ec0820dd2": "Non connecté. Ajoutez votre clé d’API personnelle pour lister ses tickets.",
   "6c9e9697e0097edd": "Non connecté. Ajoutez votre jeton d’API pour lister ses tickets.",
@@ -7885,6 +7940,8 @@
   "775c4a4f12684201": "Attend votre réponse",
   "7648cd8201317d85": "Échec",
   "cfc3f175863ddf0f": "Arrêté",
+  "7b4c5b2f6a7cacd3": "Le fil a changé. Sélectionnez un message pour revenir en arrière à nouveau.",
+  "b4166372ce095fd6": "Délai dépassé en attendant le retour en arrière du fil.",
   "914c456caa0095e0": ["Chargement des plugins de ", ["provider"]],
   "51922e4821d3a5fd": ["Démarrage des serveurs MCP de ", ["provider"]],
   "c357fbf49a743a2a": ["Chargement des hooks de ", ["provider"]],
@@ -8140,6 +8197,16 @@
       {
         "one": [["count"], " agent terminé"],
         "other": [["count"], " agents terminés"]
+      }
+    ]
+  ],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent en cours d’exécution"],
+        "other": [["count"], " agents en cours d’exécution"]
       }
     ]
   ],
@@ -9704,6 +9771,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Serveurs MCP listés",
+        "declined": "Liste des serveurs MCP refusée",
+        "failed": "Impossible de lister les serveurs MCP",
+        "inProgress": "Liste des serveurs MCP en cours",
+        "other": "Liste des serveurs MCP en cours",
+        "stopped": "Liste des serveurs MCP arrêtée"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Serveur MCP configuré",
+        "declined": "Configuration d'un serveur MCP refusée",
+        "failed": "Impossible de configurer un serveur MCP",
+        "inProgress": "Configuration d'un serveur MCP",
+        "other": "Configuration d'un serveur MCP",
+        "stopped": "Configuration d'un serveur MCP arrêtée"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Serveur MCP retiré",
+        "declined": "Retrait d'un serveur MCP refusé",
+        "failed": "Impossible de retirer un serveur MCP",
+        "inProgress": "Retrait d'un serveur MCP",
+        "other": "Retrait d'un serveur MCP",
+        "stopped": "Retrait d'un serveur MCP arrêté"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -9925,6 +10034,8 @@
   "fa8fc2599c4baea4": [["program"], " refusé"],
   "9381c8db61c7b0d4": [["program"], " arrêté"],
   "2916e741be39d31d": [["program"], " exécuté"],
+  "4bb4b32106c1f2a9": "Contenu enregistré avant",
+  "3c508acf751e65ff": "Contenu enregistré après",
   "49b406b255637447": "Aperçu limité aux fichiers de moins de 50 Mo.",
   "ad271893f311ae30": "Cette archive contient plus de 2 048 entrées.",
   "81cddad25a0e45f4": "Un chemin de l’archive est trop long pour l’aperçu.",
@@ -10114,6 +10225,9 @@
   "4dd1e2dd1d52ded5": "Mettre à jour les préférences de l’environnement",
   "ed540e076c53684e": "Lire les thèmes",
   "d2adc348f98c2ee6": "Définir le thème",
+  "97c5edf5963a188d": "Lister les serveurs MCP",
+  "eb9a5eca00ab1289": "Configurer un serveur MCP",
+  "8c543c73a3b7c3f5": "Retirer un serveur MCP",
   "5d0073f8f89c6872": "Lancer un fil de projet",
   "4409a4deca3eda41": "Lister les projets",
   "f9e808763f69d497": "Lire un projet",
@@ -10501,6 +10615,8 @@
   "ee22957b5fbb641a": "Cette connexion ne peut pas rechercher dans les fichiers de l’hôte.",
   "7ecfc36e54bf413d": "Ce message a déjà démarré. Votre modification est de retour dans la zone de saisie.",
   "0bb45e49433354bd": "Ce message a déjà démarré, la modification a donc été abandonnée.",
+  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
+  "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
   "463fcb12d9b63828": "Impossible d’appliquer le choix du modèle",
   "7e29ccd5cb6fa639": ["Ce choix de modèle n’a pas été enregistré. ", ["detail"]],
   "9d0c24b338fe5036": [
@@ -10830,6 +10946,7 @@
   "a2727c6c78833ec4": "Impossible de conserver les messages en file d’attente.",
   "c10c63f28bc019af": "Impossible de restaurer les messages en file d’attente.",
   "25ea9413fd563724": "Échec de l’appairage avec l’environnement.",
+  "197540259e659e3f": "Les brouillons de fichiers non enregistrés de cette connexion seront supprimés.",
   "ba2b444c4aebc6ec": "Cette connexion ne peut pas mettre à jour la branche du fil.",
   "9ca21d8f7622f31a": "Les pièces jointes ne sont pas prêtes",
   "e8e508394f9ae7ab": "Attendez la fin des envois, ou relancez les envois échoués.",
@@ -10995,6 +11112,36 @@
   "607d719bf7cd6933": ["Activer ", ["environment"]],
   "a35685d9ad9de747": "Chargement des environnements cloud associés.",
   "91ca3ba7b2f9d6b6": "Aucun autre environnement cloud associé.",
+  "eafabd7f251f7a5b": [
+    "Nouvel appareil connecté à ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environnement"],
+        "other": [["count"], " environnements"]
+      }
+    ]
+  ],
+  "264a434905bff2fe": [
+    ["device"],
+    " s’est connecté via ",
+    ["product"],
+    ". Si ce n’était pas vous, supprimez-le dans Paramètres → Accès de T3 Code sur chaque ordinateur."
+  ],
+  "6d9f3fb9c7f97392": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " appareil s’est connecté"],
+        "other": [["count"], " appareils se sont connectés"]
+      }
+    ],
+    " via ",
+    ["product"],
+    ". Si ce n’était pas vous, supprimez-les dans Paramètres → Accès de T3 Code sur chaque ordinateur."
+  ],
   "30da3cd3e5597bc9": "À essayer",
   "561f8e3097bf9636": ["Réduire les détails de ", ["environment"]],
   "e3bd74271920fc48": ["Développer les détails de ", ["environment"]],
@@ -11139,10 +11286,37 @@
   "666bf5f70f91f9d2": "Reculer de 15 secondes",
   "5971649eec406dd6": "Avancer de 15 secondes",
   "393214c42bc1b7a0": "Cet audio n’a pas pu être lu. Réessayez ou enregistrez-le pour l’ouvrir dans une autre app.",
+  "521caf9857df69d0": "Remplacer la dernière version ?",
+  "25c625c2545234f3": "Votre brouillon remplacera la version que vous venez de consulter.",
+  "44b35526644a4fe0": "Remplacer",
+  "43b5c8bb15b1344c": "Ce fichier est en cours de modification dans une autre vue. Rouvrez-le pour continuer.",
+  "63d6287888b281b4": "Cette connexion ne permet plus d’enregistrer des fichiers.",
+  "46fa02c9765ec0bb": "Le fichier modifié est trop volumineux pour être enregistré.",
+  "294c02452794a76f": "Le fichier a changé sur l’ordinateur. Votre brouillon est conservé.",
+  "09b53a0d9d5462cd": "Le fichier a été supprimé sur l’ordinateur. Votre brouillon est conservé.",
+  "db9986ad779a340c": "L’enregistrement n’a pas été confirmé. Réessayez après la reconnexion.",
+  "fb08ecfd2a11f54e": "Impossible de charger la dernière version. Votre brouillon est conservé.",
+  "c8616ed4111c8259": "Reconnectez-vous pour enregistrer. Votre brouillon est conservé sur cet appareil.",
+  "7889014562dba9e2": "Abandonner le brouillon non enregistré ?",
+  "ab5f392a477e78d2": "Abandonner le brouillon",
+  "122088bd443d5260": "Quitter la modification",
+  "4c919495b65b6e4e": "Copier le brouillon",
+  "10d56eb5df73c359": "Impossible d’enregistrer le brouillon sur cet appareil.",
+  "c357d44254a42bdc": "Voir la dernière version",
+  "b43f03d5c2dbbe3b": "Code source du fichier",
+  "41f48b83ad618820": "Dernière version",
+  "e92fd8730914d422": "Fermer les autres fichiers",
+  "553623e05e4215d6": "Onglets de fichiers",
+  "b2b0196ed100a298": "Modifications non enregistrées",
+  "a9da278d73fa80ae": "Retour à la discussion",
+  "195408eb265c7db4": "Fermer les fichiers",
   "21737fd15a710fa9": "Ouvrir le fichier",
+  "bf4969cb30747dfe": "Afficher les fichiers ouverts",
+  "4facca5bdfaf5323": "Parcourir les fichiers",
   "e659068c7ee0070c": ["Chargement de ", ["name"]],
   "d7d246c541306dd2": "Essayez une autre recherche.",
   "542dfedb71a8bb8d": "L’espace de travail est vide.",
+  "8ecdfaea692c0588": "Aucun fichier ouvert",
   "b8006d44bea13e81": "D’autres résultats sont disponibles. Affinez votre recherche pour les voir.",
   "d7cc941298fa5884": "Fichiers indisponibles",
   "4d8592f80d61f581": "Aucun fichier trouvé",
@@ -11151,11 +11325,18 @@
   "f6709876b351298a": "Fermer la recherche de fichiers",
   "8b04579c5177e4c7": "Effacer la recherche de fichiers",
   "17b6d4a362afabc4": "Actualiser les fichiers",
-  "a9da278d73fa80ae": "Retour à la discussion",
   "9888330e39630ded": "Ouverture des fichiers...",
+  "454007390f02a2f4": "Impossible de charger les brouillons de fichiers locaux",
+  "f1bf9d6cfa4525dd": "Trop de brouillons de fichiers non enregistrés",
+  "4d927f2b3a7e57a7": "Enregistrez ou abandonnez un autre brouillon avant de modifier ce fichier.",
+  "8be174f47ff9692d": "Fermer le fichier avec des modifications non enregistrées ?",
+  "762bfaea14ee061e": "Conserver le brouillon",
   "db0ba6dfd35ed1db": "Sélection terminée",
-  "1215afca9f8fa0a9": "Ouvrir le PDF",
   "19a9b9806761347e": "Actualiser",
+  "1215afca9f8fa0a9": "Ouvrir le PDF",
+  "6793cda4d291b706": "Fermer le fichier",
+  "86b75ad4917a1cf7": "Reprendre la modification",
+  "2c06435d55ed1192": "Modifier le fichier",
   "3def8ad09982590d": "Ce chemin de fichier n’est pas valide.",
   "e2428d6c91729176": ["Ouvrir l’aperçu plein écran de ", ["name"]],
   "b9743b02c1cb496d": "L’image n’a pas pu être affichée.",
@@ -11213,6 +11394,7 @@
       ]
     }
   ],
+  "d4d03d551a405047": "Brouillons de fichiers",
   "da26d922c7e1895b": ["Forcer l’arrêt de ", ["name"]],
   "c4664e872a13bbbb": "Filtrer les fils par environnement",
   "52df2c66071357de": "Filtrer les fils par projet",
@@ -11220,9 +11402,11 @@
   "f046283284b14165": "Ouvre les paramètres de l’environnement",
   "c690eb4cecfe1ee0": "Afficher les fils de tous les environnements",
   "95777969dc4e701b": "Afficher les fils de tous les projets",
-  "c9490daa2b447b64": "Supprimer le brouillon ?",
   "002002033d8524aa": ["« ", ["title"], " » sera supprimé."],
+  "c9490daa2b447b64": "Supprimer le brouillon ?",
   "1abf6226cbbaa6cb": "Abandonner",
+  "860c41b2506a095d": "Le terminal est peut-être toujours en cours d’exécution.",
+  "a6f4892252bb0fc9": "Ignorer et supprimer",
   "12a912f709be37d3": "La tâche en attente n’a pas pu être supprimée.",
   "ec7b0cdfbad3781b": "Recherches récentes",
   "864ca44018ff0359": "Effacer l'historique de recherche",
@@ -11770,9 +11954,13 @@
   "7a5d1c9379d91c1d": "Dernier tour",
   "7e1351b99dc87a64": "Tour",
   "5278f972c1aa05e9": "Dépôt",
+  "acbdfc4e4334926f": "Afficher les fichiers en liste",
+  "d7f97b6265b7dc0d": "Afficher les fichiers en arborescence",
   "2d6b4e67d9dec4b0": "Aucun diff à relire",
   "7d35634b7d263808": "Ce fil n’a aucun diff de tour prêt et le diff du worktree est vide.",
+  "89a9b0978998f956": "Contenu vide.",
   "3431477a42a1792e": "Ce diff est vide.",
+  "0c034466ee848dbd": "Aucun patch disponible pour cette sélection.",
   "ea27dee4af84c962": "Diff partiel",
   "c3ceec490d628d41": "Revue indisponible",
   "e2688849f060f4c9": [
@@ -11792,6 +11980,7 @@
   "2c5bf0d0534bc852": "Impossible de charger le diff. Sélectionnez le fichier pour réessayer.",
   "8787cd7cbc42d9c9": "Sélectionnez un diff",
   "96e7eff0afd7ffac": "Actualiser le diff actuel",
+  "c2f4bd407c5724e2": "Échec de la modification du fichier",
   "9c239cd8bbce4799": "Nom du compte",
   "58e26374ba52ebca": ["Dossier de configuration ", ["provider"]],
   "2ba0f280f63fb82d": ["Rechercher des modèles ", ["provider"]],
@@ -12197,6 +12386,11 @@
   "a2921f05005996dc": "Terminal natif indisponible. Utilisation de la version texte.",
   "44cf6b259a833938": "Ouvrez le terminal pour démarrer un shell.",
   "ea129bd569aedf8f": "tapez puis appuyez sur Retour",
+  "5588e4e52b6225b1": "Touches fléchées",
+  "d21039b9621be7a7": "Flèche haut",
+  "91ebbb425ed98892": "Flèche bas",
+  "c9ec5fd8308c90b9": "Flèche gauche",
+  "4bbd443acbc27a55": "Flèche droite",
   "6a76da9d92da023f": ["Ligne ", ["number"], " : ", ["line"]],
   "90de47fa94f44b62": "Touchez la première et la dernière ligne pour sélectionner une plage.",
   "59d1d5892fa0fffc": "Sélectionnez moins de lignes pour respecter la limite de contexte.",
@@ -12204,6 +12398,7 @@
   "31a015355ca74dc7": "Fil indisponible",
   "06f2a471c549be90": "Cette route de terminal nécessite un fil et un espace de travail actifs.",
   "92f2abd803e5398b": "Joindre la sortie",
+  "a7a5f250087f3203": ["Touche ", ["key"]],
   "1f0617ea7c1c6041": "Joindre la sortie visible",
   "d8253f319a36de54": "Le partage de jetons ChatGPT est actif",
   "38686ba99bc82e59": "Le partage ChatGPT est activé",
@@ -12221,6 +12416,10 @@
   ],
   "43c5fbd02c6f330a": "Afficher moins",
   "918cd5477d0c0e9b": "Afficher le message complet",
+  "3e36a2d818bd32b9": "Exécuter en arrière-plan",
+  "2eb40841ed8d1712": "Historique des logs",
+  "b229208950c48df2": "Sortie précédente",
+  "a59cdd55c791dba5": "Fermer l’historique des logs",
   "4be158f9c86c2b99": "Aucune mention correspondante.",
   "9202658afc17a39b": "Aucun skill trouvé.",
   "4381c94345c4140e": "Aucune commande correspondante.",
@@ -12251,6 +12450,7 @@
   "bddfc683c21e1362": "Voici tout ce qui quitte votre machine. Rien n'est envoyé tant que vous n'appuyez pas sur Envoyer.",
   "bf19826f81484328": "Inclure la conversation",
   "ddb7e6f8ce99e657": "Seule une personne autorisée à exécuter des agents sur cette machine peut l'envoyer ou le refuser.",
+  "0a669d9783403000": "Ouvrir le diff",
   "47d48991411b7be7": "Garder la session actuelle",
   "c3b53d05717c10dd": "Gestion de versions",
   "f857fb59247dda45": "Déplacer ce fil vers une autre machine ?",
@@ -12554,15 +12754,19 @@
   "008cfd4cecc13fd4": ["Arrêter le workflow ", ["label"]],
   "c601a451642efad7": ["Arrêt de l’agent ", ["label"]],
   "30fce0881e60f363": ["Arrêter l’agent ", ["label"]],
+  "2f1833ad03b2c8e2": "Agents précédents",
+  "97979066245a093e": ["Afficher ", ["count"], " de plus"],
   "721cb639ea5ceb9c": "Agent géré par le fournisseur. Son travail apparaît dans la transcription.",
   "80c7d5ba3fa1bc47": "Ouvre le fil de cet agent",
   "1d6d80b2f96bbc4e": ["Ouvre une vue en lecture seule du fil de cet agent sur ", ["label"]],
+  "2a61b633ec5035a5": "Pas encore d’agent",
   "9f8dd2a1ed8088ef": ["Réordonner ", ["title"]],
   "dc00611d101531f3": "Monter et Descendre réordonnent dans cette section. Les autres actions déplacent entre les sections.",
   "667bf02685203ecc": "Fermer l’organisation des fils",
   "7f26d39b2e4645a9": "Chargement",
   "b655b62eded46c1a": "Impossible de charger les fils plus anciens. Réessayer",
   "aa485acaeb072b16": "Faites glisser pour réordonner, épingler ou clore. Les modifications sont enregistrées au dépôt.",
+  "8e87a705b94895b2": "En cours",
   "f23bdd9e60895d3b": ["Ouvrir le sous-agent ", ["label"]],
   "c3ae82e703d6e80b": "Rien ne s’exécute en arrière-plan.",
   "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
@@ -12610,17 +12814,31 @@
   "dbfac68a98ec122a": ["Ouvrir la question de ", ["title"]],
   "3f4ff0cbfbaa6f2b": "Reprendre l’objectif",
   "38333eaa6421616f": "Effacer l’objectif",
+  "df8851caf9987a0c": "Impossible de revenir en arrière dans la conversation",
+  "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
+  "e76beb2588dc1109": ["Aucun instantané antérieur pour : ", ["repositories"]],
+  "610f839389fc092f": "Modifier à partir d’ici ?",
+  "1d06c93ac16ae779": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie.",
+  "75beb0745e8088e9": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie. Restaurer les fichiers annule aussi vos propres modifications.",
+  "50929c5aabf537e6": "Revenir en arrière et garder les modifications",
+  "0548d03c9b20dae3": "Restaurer aussi les dépôts",
+  "578c5e17788600b9": "Restaurer aussi les fichiers",
   "b502327429c3d723": "Retour sur l’approbation",
   "95954cda3130bded": "Envoyez votre réponse à l’approbation sans pièces jointes ni contexte ajouté.",
   "3dc87739c7bec663": "Impossible de modifier le message",
+  "6d5f581f1b7f7260": "Impossible de répondre à ce message",
+  "8fdc0885636efadc": "Retirez quelques éléments de contexte du brouillon et réessayez.",
   "2d70e3b344c65591": "La conversation n’a pas pu être affichée",
   "3931dd33281646aa": "Démarrage de la tâche…",
+  "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
   "1e4799a24780496c": "Copier le lien du prompt",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " jetons"],
   "a2195e7a986c1341": "En attente",
   "c2cd1abeed1da46d": "Compactage du contexte",
   "c37f986818531665": "Modifier le message en attente",
+  "6e597eeb80483dda": "Modifier à partir d’ici",
   "de5331276861cb54": "Copier le message",
+  "11fc20f20336b19a": "Répondre à cette réponse",
   "afe99176d9110617": "Créer un fork depuis cette réponse",
   "6742616f8bdf1698": ["Fork de ", ["title"]],
   "5280dada1f877583": "Partager la réponse",
@@ -12647,6 +12865,7 @@
   "980ec2f26bf88a09": "Essayez de copier à nouveau ce contexte.",
   "0cd2f28e806054ac": "Copier le skill",
   "173bb3a942561a0e": "Nouvelle session",
+  "df4264a13829e7f0": "Chargement des messages…",
   "e068ab7312d3a55a": "Transfert de contexte en attente",
   "0eacc25529bfcee6": "Chargement de l’activité ignorée…",
   "b305d7ec9afe74c5": "Charger l’activité ignorée",
@@ -12655,18 +12874,20 @@
   "7635dd64bbbe10ec": "Ouvrir l’automatisation",
   "36e611becc48c0fc": "Aucun script de projet",
   "e4cc0c9d2dab4b7a": "Ce projet n’a pas encore de script enregistré",
-  "ff14af278ec777a8": ["Ignorer le message de ", ["guestName"]],
-  "8f08cbfce09b2162": ["Envoyer le message de ", ["guestName"]],
   "fc276e57fc0e5c99": "Impossible de partager le lien",
   "3e1fb0fa426dd629": "Copiez-le à la place.",
-  "c0a91279ab9b7a3e": "Envoyez-le à une personne. Il est à usage unique et expire dans 24 heures.",
-  "356ec2ce33231586": "L'invité voit le fil comme vous, y compris les sorties des commandes et le raisonnement de l'agent. Chaque message qu'il envoie attend votre intervention.",
-  "11bb30071c8d00e4": "Le lien est à usage unique et expire dans 24 heures.",
+  "ff14af278ec777a8": ["Ignorer le message de ", ["guestName"]],
+  "8f08cbfce09b2162": ["Envoyer le message de ", ["guestName"]],
+  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé.",
   "f174b5d3c91658f9": "Le fil est déplacé avec sa conversation et son code, y compris les commits non poussés et les modifications non commitées. Cette copie passe en lecture seule.",
   "a87c05459518cd4a": "Un message attend encore d’être envoyé depuis cet appareil. Envoyez-le ou supprimez-le d’abord.",
   "7fa8a4d836b4d075": "Cette machine n’a aucune machine associée. Associez-en une dans les Paramètres de l’app de bureau ou du web.",
-  "195408eb265c7db4": "Fermer les fichiers",
   "e24e37b097fc521a": ["Ouvrir dans ", ["editor"]],
+  "113f94797ab87dd9": "Fermer les détails de la conversation",
+  "3ed9c97f8d57c3ee": "Détails de la conversation",
+  "6c6b7cecfed0e54c": "Tours",
+  "54667f9a590bed16": "Charger les tours précédents",
+  "95e434270986b514": "Chargement des tours précédents…",
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Mettre l’audio en pause",
@@ -12679,6 +12900,9 @@
   "5576fbfe6ee82d77": "Chargement des fils…",
   "234faf7d865dd9e7": "Impossible de rechercher dans les messages des fils",
   "de4527462589ccca": ["Aucun fil dans ", ["project"]],
+  "795989502de991f3": "Serveurs",
+  "f70dcd91536eb023": "Fenêtre de contexte",
+  "dadb6af552f6aecb": "Aucun détail de conversation disponible.",
   "660cc8dae49b790d": "Impossible d’envoyer le message en file d’attente",
   "5d10a3131a8d5949": "Automatisation",
   "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
@@ -12732,7 +12956,9 @@
   "fd0e3dabf28f6c06": "Paramètres du fil",
   "92482884b20a2264": "Annuler les paramètres du fil",
   "686ff5c5493e3e5b": "Filtres de modèles",
+  "056a7d2d40da10d3": "Favoris uniquement",
   "c1899370994a56c8": "Fournisseur",
+  "3810eda57e4cf9bb": "Afficher les anciens modèles",
   "6981a79a41fb2188": "Enregistrer",
   "58ca2fa0558f5710": "Terminé",
   "44e006e05711cd76": "Option",
@@ -12741,6 +12967,7 @@
   "fb66d39aaa1fec32": ["Ouvrir la discussion annexe ", ["title"], ", approbation requise"],
   "3ed6c4abd72e6b31": ["Ouvrir la discussion annexe ", ["title"], ", réponse requise"],
   "0393de22f4c75ab3": "Discussions annexes",
+  "1c68be4c9de9626d": "Aucun tour dans la conversation chargée",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Réduit le workflow",
   "b176915355b94aa1": "Ouvre la phase actuelle",
@@ -12780,7 +13007,6 @@
     ]
   ],
   "ad759f5617a56aad": "Son fil n’est pas encore disponible",
-  "2a61b633ec5035a5": "Pas encore d’agent",
   "0ee67c40e79362f8": "Dossier de travail introuvable",
   "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
@@ -12968,7 +13194,6 @@
   "c090d9a671e29ce6": "Reconnectez cet environnement pour charger la conversation.",
   "b93a0fc300745519": "Impossible de synchroniser les messages",
   "31bba4f1e8eedc76": "Synchronisation des messages…",
-  "df4264a13829e7f0": "Chargement des messages…",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -12979,6 +13204,7 @@
       }
     ]
   ],
+  "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "c28d4acb59f3bc45": "messages en file d’attente d’envoi",
   "c222cb94d9e147e5": "régénération du titre",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
@@ -13459,7 +13685,6 @@
   "649cf2b56d20bc6c": "Les dépôts apparaissent ici dès que ce fil les modifie.",
   "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
   "c40dd083ef2241c1": "Afficher moins",
-  "97979066245a093e": ["Afficher ", ["count"], " de plus"],
   "969c326dfa29e816": "Autres dépôts…",
   "81b1680c7d256484": ["Ajout d’un worktree de ", ["name"], "…"],
   "391e76391af3a049": "Ajouter un dépôt suivi à ce fil",
@@ -13475,205 +13700,5 @@
   "1ab119761e56e578": "Définit les apparences claire et sombre",
   "24acaf6376f08666": ["Thème ", ["theme"]],
   "fc81bc22e1922b68": ["Apparence ", ["mode"]],
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "8c543c73a3b7c3f5": "Retirer un serveur MCP",
-  "97c5edf5963a188d": "Lister les serveurs MCP",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Serveurs MCP vérifiés ", ["count"], " fois"],
-        "other": ["Serveurs MCP vérifiés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Serveurs MCP listés",
-        "declined": "Liste des serveurs MCP refusée",
-        "failed": "Impossible de lister les serveurs MCP",
-        "inProgress": "Liste des serveurs MCP en cours",
-        "other": "Liste des serveurs MCP en cours",
-        "stopped": "Liste des serveurs MCP arrêtée"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["", ["count"], " serveur MCP retiré"],
-        "other": ["", ["count"], " serveurs MCP retirés"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "Configurer un serveur MCP",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Serveur MCP configuré",
-        "declined": "Configuration d'un serveur MCP refusée",
-        "failed": "Impossible de configurer un serveur MCP",
-        "inProgress": "Configuration d'un serveur MCP",
-        "other": "Configuration d'un serveur MCP",
-        "stopped": "Configuration d'un serveur MCP arrêtée"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["", ["count"], " serveur MCP configuré"],
-        "other": ["", ["count"], " serveurs MCP configurés"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Serveur MCP retiré",
-        "declined": "Retrait d'un serveur MCP refusé",
-        "failed": "Impossible de retirer un serveur MCP",
-        "inProgress": "Retrait d'un serveur MCP",
-        "other": "Retrait d'un serveur MCP",
-        "stopped": "Retrait d'un serveur MCP arrêté"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de configuration de ", ["count"], " serveur MCP"],
-        "other": ["Tentative de configuration de ", ["count"], " serveurs MCP"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de retrait de ", ["count"], " serveur MCP"],
-        "other": ["Tentative de retrait de ", ["count"], " serveurs MCP"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"],
-        "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "7b4c5b2f6a7cacd3": "Le fil a changé. Sélectionnez un message pour revenir en arrière à nouveau.",
-  "b4166372ce095fd6": "Délai dépassé en attendant le retour en arrière du fil.",
-  "50afe6811d267db9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agent en cours d’exécution"],
-        "other": [["count"], " agents en cours d’exécution"]
-      }
-    ]
-  ],
-  "4bb4b32106c1f2a9": "Contenu enregistré avant",
-  "3c508acf751e65ff": "Contenu enregistré après",
-  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
-  "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
-  "197540259e659e3f": "Les brouillons de fichiers non enregistrés de cette connexion seront supprimés.",
-  "521caf9857df69d0": "Remplacer la dernière version ?",
-  "25c625c2545234f3": "Votre brouillon remplacera la version que vous venez de consulter.",
-  "44b35526644a4fe0": "Remplacer",
-  "43b5c8bb15b1344c": "Ce fichier est en cours de modification dans une autre vue. Rouvrez-le pour continuer.",
-  "63d6287888b281b4": "Cette connexion ne permet plus d’enregistrer des fichiers.",
-  "46fa02c9765ec0bb": "Le fichier modifié est trop volumineux pour être enregistré.",
-  "294c02452794a76f": "Le fichier a changé sur l’ordinateur. Votre brouillon est conservé.",
-  "09b53a0d9d5462cd": "Le fichier a été supprimé sur l’ordinateur. Votre brouillon est conservé.",
-  "db9986ad779a340c": "L’enregistrement n’a pas été confirmé. Réessayez après la reconnexion.",
-  "fb08ecfd2a11f54e": "Impossible de charger la dernière version. Votre brouillon est conservé.",
-  "c8616ed4111c8259": "Reconnectez-vous pour enregistrer. Votre brouillon est conservé sur cet appareil.",
-  "7889014562dba9e2": "Abandonner le brouillon non enregistré ?",
-  "ab5f392a477e78d2": "Abandonner le brouillon",
-  "122088bd443d5260": "Quitter la modification",
-  "4c919495b65b6e4e": "Copier le brouillon",
-  "10d56eb5df73c359": "Impossible d’enregistrer le brouillon sur cet appareil.",
-  "c357d44254a42bdc": "Voir la dernière version",
-  "b43f03d5c2dbbe3b": "Code source du fichier",
-  "41f48b83ad618820": "Dernière version",
-  "e92fd8730914d422": "Fermer les autres fichiers",
-  "553623e05e4215d6": "Onglets de fichiers",
-  "b2b0196ed100a298": "Modifications non enregistrées",
-  "bf4969cb30747dfe": "Afficher les fichiers ouverts",
-  "4facca5bdfaf5323": "Parcourir les fichiers",
-  "8ecdfaea692c0588": "Aucun fichier ouvert",
-  "454007390f02a2f4": "Impossible de charger les brouillons de fichiers locaux",
-  "f1bf9d6cfa4525dd": "Trop de brouillons de fichiers non enregistrés",
-  "4d927f2b3a7e57a7": "Enregistrez ou abandonnez un autre brouillon avant de modifier ce fichier.",
-  "8be174f47ff9692d": "Fermer le fichier avec des modifications non enregistrées ?",
-  "762bfaea14ee061e": "Conserver le brouillon",
-  "6793cda4d291b706": "Fermer le fichier",
-  "86b75ad4917a1cf7": "Reprendre la modification",
-  "2c06435d55ed1192": "Modifier le fichier",
-  "d4d03d551a405047": "Brouillons de fichiers",
-  "860c41b2506a095d": "Le terminal est peut-être toujours en cours d’exécution.",
-  "a6f4892252bb0fc9": "Ignorer et supprimer",
-  "acbdfc4e4334926f": "Afficher les fichiers en liste",
-  "d7f97b6265b7dc0d": "Afficher les fichiers en arborescence",
-  "89a9b0978998f956": "Contenu vide.",
-  "0c034466ee848dbd": "Aucun patch disponible pour cette sélection.",
-  "c2f4bd407c5724e2": "Échec de la modification du fichier",
-  "5588e4e52b6225b1": "Touches fléchées",
-  "d21039b9621be7a7": "Flèche haut",
-  "91ebbb425ed98892": "Flèche bas",
-  "c9ec5fd8308c90b9": "Flèche gauche",
-  "4bbd443acbc27a55": "Flèche droite",
-  "a7a5f250087f3203": ["Touche ", ["key"]],
-  "3e36a2d818bd32b9": "Exécuter en arrière-plan",
-  "2eb40841ed8d1712": "Historique des logs",
-  "b229208950c48df2": "Sortie précédente",
-  "a59cdd55c791dba5": "Fermer l’historique des logs",
-  "0a669d9783403000": "Ouvrir le diff",
-  "2f1833ad03b2c8e2": "Agents précédents",
-  "8e87a705b94895b2": "En cours",
-  "df8851caf9987a0c": "Impossible de revenir en arrière dans la conversation",
-  "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
-  "e76beb2588dc1109": ["Aucun instantané antérieur pour : ", ["repositories"]],
-  "610f839389fc092f": "Modifier à partir d’ici ?",
-  "1d06c93ac16ae779": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie.",
-  "75beb0745e8088e9": "Ce message et tous les suivants seront supprimés. Le texte et les pièces jointes reviennent dans le champ de saisie. Restaurer les fichiers annule aussi vos propres modifications.",
-  "50929c5aabf537e6": "Revenir en arrière et garder les modifications",
-  "0548d03c9b20dae3": "Restaurer aussi les dépôts",
-  "578c5e17788600b9": "Restaurer aussi les fichiers",
-  "6d5f581f1b7f7260": "Impossible de répondre à ce message",
-  "8fdc0885636efadc": "Retirez quelques éléments de contexte du brouillon et réessayez.",
-  "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
-  "6e597eeb80483dda": "Modifier à partir d’ici",
-  "11fc20f20336b19a": "Répondre à cette réponse",
-  "113f94797ab87dd9": "Fermer les détails de la conversation",
-  "3ed9c97f8d57c3ee": "Détails de la conversation",
-  "6c6b7cecfed0e54c": "Tours",
-  "54667f9a590bed16": "Charger les tours précédents",
-  "95e434270986b514": "Chargement des tours précédents…",
-  "795989502de991f3": "Serveurs",
-  "f70dcd91536eb023": "Fenêtre de contexte",
-  "dadb6af552f6aecb": "Aucun détail de conversation disponible.",
-  "1c68be4c9de9626d": "Aucun tour dans la conversation chargée",
-  "edb38fdc9f7c97fa": "Brouillon non envoyé"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

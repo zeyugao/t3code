@@ -5,6 +5,7 @@ import {
   GUEST_ROUTE_PREFIX,
   GUEST_SHARE_PARAM,
   GuestMessageId,
+  guestShareExpirationTime,
   type GuestRedeemRequest,
   type GuestShareView,
   type GuestThreadModel,
@@ -16,6 +17,10 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import {
+  formatGuestLinkDeadline,
+  formatGuestLinkRemaining,
+} from "@t3tools/client-runtime/state/guest-share";
 import {
   EMPTY_EARLIER_HISTORY_CONTINUATION_BUDGET,
   nextEarlierHistoryContinuationBudget,
@@ -54,9 +59,9 @@ import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   applyGuestStreamEvent,
-  formatGuestExpiry,
   guestAttachmentUrl,
   guestMediaUrl,
   createGuestAttachmentUrls,
@@ -501,13 +506,28 @@ function GuestThread({
 }
 
 function ExpiryLabel({ expiresAt }: { readonly expiresAt: string }) {
-  const expired = useDeadlinePassed(Date.parse(expiresAt));
+  const deadline = guestShareExpirationTime(expiresAt);
+  const expired = useDeadlinePassed(deadline);
   const nowMinute = useNowMinute();
   const m = useMessages();
+  const locale = useFormattingLocale();
+  const countdown = expired
+    ? m(msg("Expired"))
+    : formatGuestLinkRemaining(expiresAt, Date.parse(`${nowMinute}Z`), locale, m);
+  if (deadline === null || expired) {
+    return <span className="shrink-0 text-xs text-muted-foreground">{countdown}</span>;
+  }
   return (
-    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-      {expired ? m(msg("Expired")) : formatGuestExpiry(expiresAt, Date.parse(`${nowMinute}Z`), m)}
-    </span>
+    <Popover>
+      <PopoverTrigger render={<Button size="xs" variant="ghost-muted" />}>
+        <span className="tabular-nums">{countdown}</span>
+      </PopoverTrigger>
+      <PopoverPopup align="end" padding="compact">
+        <time dateTime={expiresAt} className="text-sm">
+          {m(msg`Guest link expires ${{ date: formatGuestLinkDeadline(expiresAt, locale) }}`)}
+        </time>
+      </PopoverPopup>
+    </Popover>
   );
 }
 

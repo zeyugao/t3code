@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  guestShareExpirationTime,
   type ChatAttachment,
   type ScopedThreadRef,
   type ThreadGuestMessage,
@@ -15,17 +16,20 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { type ReactNode, useMemo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
+import { useDeadlinePassed } from "../../state/threadList.ts";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { alert, confirm } from "../../ui/uikit.ts";
+import { alert } from "../../ui/uikit.ts";
 import { GuestMessageName, guestPendingBorderColor } from "./guestMessageStyle.tsx";
 
 const NO_GUEST_SHARE_ATOM = Atom.make<ThreadGuestShare | null>(null);
@@ -56,53 +60,17 @@ function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown,
   }
 }
 
-/**
- * apps/mobile's ThreadGuestShareBar: owner controls for an active guest link above the composer.
- */
-export function ThreadGuestShareBar(props: {
+export function ThreadGuestShareBar({
+  threadRef,
+  share,
+}: {
   readonly threadRef: ScopedThreadRef;
-  readonly canOperateThread: boolean;
+  readonly share: ThreadGuestShare;
 }) {
-  const { threadRef } = props;
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const theme = useTheme();
   const m = useMessages();
-  const share = useThreadGuestShare(threadRef);
-  const [busy, setBusy] = useState(false);
-  const [expiredAt, setExpiredAt] = useState<string | null>(null);
-  const expiresAt = share?.expiresAt;
-
-  useEffect(() => {
-    if (expiresAt === undefined) return;
-    const timer = setTimeout(
-      () => setExpiredAt(expiresAt),
-      Math.max(0, Date.parse(expiresAt) - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
-
-  if (!share) return null;
-  const disabled = busy || !props.canOperateThread;
-
-  const stopSharing = async () => {
-    if (disabled) return;
-    const confirmed = await confirm({
-      title: m(msg("Stop sharing?")),
-      message: m(msg("The guest loses access and the link stops working.")),
-      confirmText: m(msg("Stop sharing")),
-      destructive: true,
-    });
-    if (!confirmed) return;
-    setBusy(true);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      threadEnvironment.closeGuestShare,
-      { environmentId: threadRef.environmentId, input: { threadId: threadRef.threadId } },
-      { reportFailure: false },
-    );
-    setBusy(false);
-    alertOnFailure(mNow(msg("Could not stop sharing")), result);
-  };
-
+  const expired = useDeadlinePassed(guestShareExpirationTime(share.expiresAt));
   return (
     <View
       layout={{
@@ -111,23 +79,22 @@ export function ThreadGuestShareBar(props: {
         gap: 8,
         paddingLeft: 4,
         paddingRight: 4,
-        paddingBottom: 4,
       }}
     >
       <Icon name="person.2" size={12} color={theme.muted} />
       <Text fontSize={12} color={theme.muted} numberOfLines={1} layout={{ flex: 1, minWidth: 0 }}>
-        {expiredAt === share.expiresAt
+        {expired
           ? m(msg("Guest link expired"))
           : share.guestName === null
             ? m(msg("Guest link active"))
             : m(msg`${{ guestName: share.guestName }} is a guest`)}
       </Text>
       <Button
-        label={m(msg("Stop sharing"))}
+        label={m(msg("Details"))}
         tone="text"
-        compact
-        disabled={disabled}
-        onPress={() => void stopSharing()}
+        onPress={() =>
+          navigation.push("ThreadGuestShare", { ...threadRef, detailsShareId: share.id })
+        }
       />
     </View>
   );

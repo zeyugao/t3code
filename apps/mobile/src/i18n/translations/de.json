@@ -61,6 +61,7 @@
   "a3a757da09429992": "Hintergrundarbeit",
   "ee013911cb499b1e": "Verknüpfte Pull Requests",
   "ee6c5844f9bfa854": "Mit Gast teilen",
+  "80eacbdc4cca9d4e": "Details zum Gastlink",
   "338147cdb95ab166": "Auf einem anderen Rechner fortsetzen",
   "73ec94623d406aa9": "Ohne Projekt fortfahren",
   "498701a5b08b60f0": "Thread in ein Projekt verschieben",
@@ -328,18 +329,6 @@
   "79be67c8885af022": "Neu verbinden",
   "d3525873a1d4f72a": "Neuer Tab",
   "25ac3bfd75b701a9": ["Neues Gerät bei ", ["environment"], " angemeldet"],
-  "eafabd7f251f7a5b": [
-    "Neues Gerät bei ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Umgebung"],
-        "other": [["count"], " Umgebungen"]
-      }
-    ],
-    " angemeldet"
-  ],
   "dc169b011b0738a6": [
     ["device"],
     " hat sich über ",
@@ -358,25 +347,6 @@
     " sich über ",
     ["product"],
     " verbunden. Warst du das nicht, entferne sie in T3 Code auf diesem Computer unter Einstellungen → Zugriff."
-  ],
-  "264a434905bff2fe": [
-    ["device"],
-    " hat sich über ",
-    ["product"],
-    " verbunden. Warst du das nicht, entferne es in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
-  ],
-  "6d9f3fb9c7f97392": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Gerät hat"],
-        "other": [["count"], " Geräte haben"]
-      }
-    ],
-    " sich über ",
-    ["product"],
-    " verbunden. Warst du das nicht, entferne sie in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
   ],
   "1b724aa461039271": "Ablehnen",
   "24cb27df6ff1c9fc": "Genehmigen",
@@ -924,14 +894,14 @@
   "c64ab020a8d1c210": "Modell",
   "aaefb2f83f151149": "Standard",
   "0487e070e5500e83": "Veraltet",
+  "7c8d8879807f87f4": "Weniger anzeigen",
+  "31339673e5f0d894": "Mehr anzeigen",
   "9102cb0042528fe0": "Laufzeit",
   "7ea4418c69b344ce": "Optionen",
   "3affeaee1763fbcb": "Favoriten",
   "64f1aeaf473ec492": "Keine passenden Modelle",
   "7aad45683a1c4096": "Keine Lieblingsmodelle",
   "d6fc8b1c41dc890e": "Keine verfügbaren Modelle",
-  "056a7d2d40da10d3": "Nur Favoriten",
-  "3810eda57e4cf9bb": "Veraltete Modelle anzeigen",
   "c5d0d5f1f2266b17": "Modell suchen",
   "8c56b3d0091c0616": "aktuell",
   "7b40332712128cb9": "Worktree",
@@ -1503,8 +1473,6 @@
   "aab252b6f21fd9e3": "Bearbeiten",
   "a23adc330fb9a3a3": "Weniger anzeigen",
   "c269e209043238c5": "Mehr anzeigen",
-  "7c8d8879807f87f4": "Weniger anzeigen",
-  "31339673e5f0d894": "Mehr anzeigen",
   "9ff8fea51677383d": "Checks abgeschlossen",
   "157fff4c984665e4": "Checks fehlgeschlagen",
   "e4069c27c3532b77": "Checks laufen",
@@ -3632,31 +3600,42 @@
   "d5fc26bc0e251a53": "Im Hintergrund läuft nichts.",
   "52dc93a40982a2a0": "Thread konnte nicht aktualisiert werden",
   "2ac326714c36ea39": "Stoppen",
-  "c5385a5c132bc69a": "Freigabe beenden?",
-  "cbd275d81dc7eb35": "Der Gast verliert den Zugriff und der Link funktioniert nicht mehr.",
-  "cf022fee5e77cd2f": "Freigabe beenden",
-  "850ba6fd38377f70": "Freigabe konnte nicht beendet werden",
   "a9dd431339f45fa6": "Gastlink abgelaufen",
   "012e3236dca5e881": "Gastlink aktiv",
   "e2b5f170e6809236": [["guestName"], " ist Gast"],
+  "c1e424b1544bf550": "Details",
   "b3aad2dbbbd74823": "Gastnachricht konnte nicht gesendet werden",
   "3bb3bdfb5d4897f5": "Gastnachricht konnte nicht geschlossen werden",
   "a9c009ddc444e832": "Verwerfen",
   "07e1ec06abd2c4fd": "Senden",
   "e99e4f88c2647948": "Sende oder verwirf ausstehende Gastnachrichten im Thread, bevor du einen neuen Link erstellst.",
-  "db30c2a1ad04dfa0": "Gastnachrichten warten",
-  "8d28dd7db37deb81": "Gastlink konnte nicht erstellt werden.",
-  "28c84c847635a0eb": "Sende ihn an eine Person. Er kann einmal verwendet werden und läuft nach 24 Stunden ab.",
-  "54346cbaeca965aa": "Kopieren",
-  "f44720e2f763e775": "Der Gast sieht den Thread genauso wie du, einschließlich Befehlsausgaben und der Überlegungen des Agenten. Jede Nachricht, die der Gast sendet, wartet auf dich.",
   "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",
   "1074b03709914a69": "Aktiver Link wird gesucht…",
   "900d7be28ea35e56": [["name"], " ist Gast. Ein neuer Link beendet den Zugriff."],
   "7f75c7b4869e90d2": "Ein Gastlink ist aktiv. Ein neuer Link ersetzt den aktuellen.",
-  "790f22fda326432d": "Der Link kann einmal verwendet werden und läuft nach 24 Stunden ab.",
+  "db30c2a1ad04dfa0": "Gastnachrichten warten",
+  "8d28dd7db37deb81": "Gastlink konnte nicht erstellt werden.",
+  "03f9bd2b75f50443": "Jeder mit dem Link kann beitreten.",
+  "28c84c847635a0eb": "Sende ihn an eine Person. Er kann einmal verwendet werden und läuft nach 24 Stunden ab.",
+  "54346cbaeca965aa": "Kopieren",
+  "f1d5bf7d6fa3e790": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "dcfa9ef2fbcbf946": "Läuft ab nach",
   "6c334e6bf0ceb470": "Link wird erstellt…",
+  "dbe183a9dbab32db": "Link anzeigen",
   "d0d9c69b2d8345d7": "Neuen Link erstellen",
   "ec5e89ce54bc1048": "Link erstellen",
+  "d99a22dc0de6b790": "Gastlink konnte nicht abgerufen werden",
+  "c5385a5c132bc69a": "Freigabe beenden?",
+  "7c4d3f4b15279f9d": "Alle, die den Link verwenden, verlieren den Zugriff.",
+  "cf022fee5e77cd2f": "Freigabe beenden",
+  "850ba6fd38377f70": "Freigabe konnte nicht beendet werden",
+  "ed33d2ac47b4e7c5": "Dieser Gastlink ist nicht mehr aktiv.",
+  "335ef1e6788c9f5b": ["Gastlink läuft am ", ["date"], " ab"],
+  "4b0147c5b16e770f": "Verlängern",
+  "93e7e0067274e4b7": "Verlängern um",
+  "a445c39215f545eb": ["Neuer Ablauf: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Verlängern",
+  "b9d8d436e74b94f2": "Link kopieren",
   "f98692d4248cd7c5": "Der Thread konnte nicht zu einem normalen Thread gemacht werden",
   "54636ba8f7b5d514": "Dieser Thread wurde über eine eingeschränkte Verknüpfung hierher verschoben",
   "e12d120334726a46": [
@@ -3886,7 +3865,6 @@
   "82be4cf064746ea6": "Worktree-Einrichtung fehlgeschlagen",
   "593ab30020cdb089": "Setup-Skript fehlgeschlagen",
   "969bb2ebedd0a18d": "Worktree bereit",
-  "c1e424b1544bf550": "Details",
   "9f8348a59b2613e2": "Einrichtung im Hintergrund",
   "46f608cd8fa95054": "Worktree bereit, Setup-Skript fehlgeschlagen",
   "817181fac980f349": "Einrichtung abbrechen",
@@ -6074,6 +6052,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["MCP-Server ", ["count"], "-mal geprüft"],
+        "other": ["MCP-Server ", ["count"], "-mal geprüft"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"],
+        "other": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " MCP-Server eingerichtet"],
+        "other": ["", ["count"], " MCP-Server eingerichtet"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " MCP-Server einzurichten"],
+        "other": ["Versucht, ", ["count"], " MCP-Server einzurichten"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " MCP-Server entfernt"],
+        "other": ["", ["count"], " MCP-Server entfernt"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " MCP-Server zu entfernen"],
+        "other": ["Versucht, ", ["count"], " MCP-Server zu entfernen"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -7675,6 +7713,22 @@
       }
     ]
   ],
+  "84583e2439a6605e": "Gastlink konnte nicht verlängert werden",
+  "ab95754868c76804": "Läuft nie ab",
+  "6ec4b1012d829a5a": "1 Jahr",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Gast"],
+        "other": [["count"], " Gäste"]
+      }
+    ]
+  ],
+  "3b920b9d4a91546f": "Abgelaufen",
+  "8d407e827a657891": "Weniger als eine Minute übrig",
+  "bebce1b489dc90e1": [["duration"], " übrig"],
   "12ebc88b678d7a97": "Issues dieses Hosts können noch nicht angezeigt werden.",
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
@@ -7853,6 +7907,8 @@
   "775c4a4f12684201": "Braucht deine Eingabe",
   "7648cd8201317d85": "Fehlgeschlagen",
   "cfc3f175863ddf0f": "Gestoppt",
+  "7b4c5b2f6a7cacd3": "Der Thread hat sich geändert. Wähle eine Nachricht, um erneut zurückzuspulen.",
+  "b4166372ce095fd6": "Zeitüberschreitung beim Warten auf das Zurückspulen des Threads.",
   "914c456caa0095e0": [["provider"], "-Plugins werden geladen"],
   "51922e4821d3a5fd": [["provider"], "-MCP-Server werden gestartet"],
   "c357fbf49a743a2a": [["provider"], "-Hooks werden geladen"],
@@ -8108,6 +8164,16 @@
       {
         "one": [["count"], " Agent fertig"],
         "other": [["count"], " Agenten fertig"]
+      }
+    ]
+  ],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Agent läuft"],
+        "other": [["count"], " Agenten laufen"]
       }
     ]
   ],
@@ -9692,6 +9758,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP-Server aufgelistet",
+        "declined": "Auflisten der MCP-Server abgelehnt",
+        "failed": "MCP-Server konnten nicht aufgelistet werden",
+        "inProgress": "MCP-Server werden aufgelistet",
+        "other": "MCP-Server werden aufgelistet",
+        "stopped": "Auflisten der MCP-Server abgebrochen"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP-Server eingerichtet",
+        "declined": "Einrichten des MCP-Servers abgelehnt",
+        "failed": "MCP-Server konnte nicht eingerichtet werden",
+        "inProgress": "MCP-Server wird eingerichtet",
+        "other": "MCP-Server wird eingerichtet",
+        "stopped": "Einrichten des MCP-Servers abgebrochen"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP-Server entfernt",
+        "declined": "Entfernen des MCP-Servers abgelehnt",
+        "failed": "MCP-Server konnte nicht entfernt werden",
+        "inProgress": "MCP-Server wird entfernt",
+        "other": "MCP-Server wird entfernt",
+        "stopped": "Entfernen des MCP-Servers abgebrochen"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -9913,6 +10021,8 @@
   "fa8fc2599c4baea4": [["program"], " abgelehnt"],
   "9381c8db61c7b0d4": [["program"], " gestoppt"],
   "2916e741be39d31d": [["program"], " ausgeführt"],
+  "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
+  "3c508acf751e65ff": "Aufgezeichneter Inhalt nachher",
   "49b406b255637447": "Vorschau nur für Dateien unter 50 MB.",
   "ad271893f311ae30": "Dieses Archiv enthält mehr als 2.048 Einträge.",
   "81cddad25a0e45f4": "Ein Pfad im Archiv ist zu lang für die Vorschau.",
@@ -10102,6 +10212,9 @@
   "4dd1e2dd1d52ded5": "Umgebungseinstellungen aktualisieren",
   "ed540e076c53684e": "Designs lesen",
   "d2adc348f98c2ee6": "Design festlegen",
+  "97c5edf5963a188d": "MCP-Server auflisten",
+  "eb9a5eca00ab1289": "MCP-Server einrichten",
+  "8c543c73a3b7c3f5": "MCP-Server entfernen",
   "5d0073f8f89c6872": "Projekt-Thread starten",
   "4409a4deca3eda41": "Projekte auflisten",
   "f9e808763f69d497": "Projekt lesen",
@@ -10477,6 +10590,8 @@
   "ee22957b5fbb641a": "Diese Verbindung kann keine Host-Dateien durchsuchen.",
   "7ecfc36e54bf413d": "Diese Nachricht wurde bereits gestartet. Deine Bearbeitung ist wieder im Eingabefeld.",
   "0bb45e49433354bd": "Diese Nachricht wurde bereits gestartet, daher wurde die Bearbeitung verworfen.",
+  "980cff31e6185c9d": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
+  "c7b7ceb884664b8e": "Diese Nachricht hat einen Anhang, der nicht wiederhergestellt werden kann.",
   "463fcb12d9b63828": "Modellauswahl konnte nicht angewendet werden",
   "7e29ccd5cb6fa639": ["Diese Modellauswahl wurde nicht gespeichert. ", ["detail"]],
   "9d0c24b338fe5036": [
@@ -10806,6 +10921,7 @@
   "a2727c6c78833ec4": "Eingereihte Nachrichten konnten nicht beibehalten werden.",
   "c10c63f28bc019af": "Eingereihte Nachrichten konnten nicht wiederhergestellt werden.",
   "25ea9413fd563724": "Kopplung mit der Umgebung fehlgeschlagen.",
+  "197540259e659e3f": "Ungespeicherte Dateientwürfe dieser Verbindung werden gelöscht.",
   "ba2b444c4aebc6ec": "Diese Verbindung kann den Branch des Threads nicht aktualisieren.",
   "9ca21d8f7622f31a": "Anhänge sind nicht bereit",
   "e8e508394f9ae7ab": "Warte, bis die Uploads abgeschlossen sind, oder wiederhole fehlgeschlagene Uploads.",
@@ -10971,6 +11087,37 @@
   "607d719bf7cd6933": [["environment"], " aktivieren"],
   "a35685d9ad9de747": "Verknüpfte Cloud-Umgebungen werden geladen.",
   "91ca3ba7b2f9d6b6": "Keine weiteren verknüpften Cloud-Umgebungen.",
+  "eafabd7f251f7a5b": [
+    "Neues Gerät bei ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Umgebung"],
+        "other": [["count"], " Umgebungen"]
+      }
+    ],
+    " angemeldet"
+  ],
+  "264a434905bff2fe": [
+    ["device"],
+    " hat sich über ",
+    ["product"],
+    " verbunden. Warst du das nicht, entferne es in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
+  ],
+  "6d9f3fb9c7f97392": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Gerät hat"],
+        "other": [["count"], " Geräte haben"]
+      }
+    ],
+    " sich über ",
+    ["product"],
+    " verbunden. Warst du das nicht, entferne sie in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
+  ],
   "30da3cd3e5597bc9": "Was du versuchen kannst",
   "561f8e3097bf9636": ["Details für ", ["environment"], " einklappen"],
   "e3bd74271920fc48": ["Details für ", ["environment"], " ausklappen"],
@@ -11115,10 +11262,37 @@
   "666bf5f70f91f9d2": "15 Sekunden zurück",
   "5971649eec406dd6": "15 Sekunden vor",
   "393214c42bc1b7a0": "Dieses Audio konnte nicht abgespielt werden. Versuch es erneut oder speichere es, um es in einer anderen App zu öffnen.",
+  "521caf9857df69d0": "Neueste Version ersetzen?",
+  "25c625c2545234f3": "Dein Entwurf ersetzt die soeben angezeigte Version.",
+  "44b35526644a4fe0": "Ersetzen",
+  "43b5c8bb15b1344c": "Diese Datei wird in einer anderen Ansicht bearbeitet. Öffne sie erneut, um fortzufahren.",
+  "63d6287888b281b4": "Über diese Verbindung können keine Dateien mehr gespeichert werden.",
+  "46fa02c9765ec0bb": "Die bearbeitete Datei ist zu groß zum Speichern.",
+  "294c02452794a76f": "Die Datei wurde auf dem Computer geändert. Dein Entwurf bleibt erhalten.",
+  "09b53a0d9d5462cd": "Die Datei wurde auf dem Computer gelöscht. Dein Entwurf bleibt erhalten.",
+  "db9986ad779a340c": "Speichern nicht bestätigt. Versuche es erneut, sobald die Verbindung steht.",
+  "fb08ecfd2a11f54e": "Die neueste Version konnte nicht geladen werden. Dein Entwurf bleibt erhalten.",
+  "c8616ed4111c8259": "Stelle die Verbindung zum Speichern wieder her. Dein Entwurf bleibt auf diesem Gerät.",
+  "7889014562dba9e2": "Ungespeicherten Entwurf verwerfen?",
+  "ab5f392a477e78d2": "Entwurf verwerfen",
+  "122088bd443d5260": "Bearbeitung beenden",
+  "4c919495b65b6e4e": "Entwurf kopieren",
+  "10d56eb5df73c359": "Der Entwurf konnte nicht auf diesem Gerät gespeichert werden.",
+  "c357d44254a42bdc": "Neueste Version anzeigen",
+  "b43f03d5c2dbbe3b": "Dateiquelltext",
+  "41f48b83ad618820": "Neueste Version",
+  "e92fd8730914d422": "Andere Dateien schließen",
+  "553623e05e4215d6": "Datei-Tabs",
+  "b2b0196ed100a298": "Ungespeicherte Änderungen",
+  "a9da278d73fa80ae": "Zurück zum Chat",
+  "195408eb265c7db4": "Dateien schließen",
   "21737fd15a710fa9": "Datei öffnen",
+  "bf4969cb30747dfe": "Geöffnete Dateien anzeigen",
+  "4facca5bdfaf5323": "Dateien durchsuchen",
   "e659068c7ee0070c": [["name"], " wird geladen"],
   "d7d246c541306dd2": "Versuch eine andere Suche.",
   "542dfedb71a8bb8d": "Der Arbeitsbereich ist leer.",
+  "8ecdfaea692c0588": "Keine Dateien geöffnet",
   "b8006d44bea13e81": "Weitere Suchergebnisse verfügbar. Verfeinere deine Suche, um sie zu sehen.",
   "d7cc941298fa5884": "Dateien nicht verfügbar",
   "4d8592f80d61f581": "Keine Dateien gefunden",
@@ -11127,11 +11301,18 @@
   "f6709876b351298a": "Dateisuche schließen",
   "8b04579c5177e4c7": "Dateisuche leeren",
   "17b6d4a362afabc4": "Dateien aktualisieren",
-  "a9da278d73fa80ae": "Zurück zum Chat",
   "9888330e39630ded": "Dateien werden geöffnet...",
+  "454007390f02a2f4": "Lokale Dateientwürfe konnten nicht geladen werden",
+  "f1bf9d6cfa4525dd": "Zu viele ungespeicherte Dateientwürfe",
+  "4d927f2b3a7e57a7": "Speichere oder verwirf einen anderen Entwurf, bevor du diese Datei bearbeitest.",
+  "8be174f47ff9692d": "Datei mit ungespeicherten Änderungen schließen?",
+  "762bfaea14ee061e": "Entwurf behalten",
   "db0ba6dfd35ed1db": "Auswahl beenden",
-  "1215afca9f8fa0a9": "PDF öffnen",
   "19a9b9806761347e": "Aktualisieren",
+  "1215afca9f8fa0a9": "PDF öffnen",
+  "6793cda4d291b706": "Datei schließen",
+  "86b75ad4917a1cf7": "Bearbeitung fortsetzen",
+  "2c06435d55ed1192": "Datei bearbeiten",
   "3def8ad09982590d": "Dieser Dateipfad ist ungültig.",
   "e2428d6c91729176": ["Vollbildvorschau von ", ["name"], " öffnen"],
   "b9743b02c1cb496d": "Das Bild konnte nicht dargestellt werden.",
@@ -11189,6 +11370,7 @@
       ]
     }
   ],
+  "d4d03d551a405047": "Dateientwürfe",
   "da26d922c7e1895b": ["Stopp für ", ["name"], " erzwingen"],
   "c4664e872a13bbbb": "Threads nach Umgebung filtern",
   "52df2c66071357de": "Threads nach Projekt filtern",
@@ -11196,9 +11378,11 @@
   "f046283284b14165": "Öffnet die Umgebungseinstellungen",
   "c690eb4cecfe1ee0": "Threads aus allen Umgebungen anzeigen",
   "95777969dc4e701b": "Threads aus allen Projekten anzeigen",
-  "c9490daa2b447b64": "Entwurf verwerfen?",
   "002002033d8524aa": ["„", ["title"], "“ wird entfernt."],
+  "c9490daa2b447b64": "Entwurf verwerfen?",
   "1abf6226cbbaa6cb": "Verwerfen",
+  "860c41b2506a095d": "Das Terminal läuft möglicherweise noch.",
+  "a6f4892252bb0fc9": "Trotzdem verwerfen",
   "12a912f709be37d3": "Die ausstehende Aufgabe konnte nicht entfernt werden.",
   "ec7b0cdfbad3781b": "Letzte Suchanfragen",
   "864ca44018ff0359": "Suchverlauf löschen",
@@ -11744,9 +11928,13 @@
   "7a5d1c9379d91c1d": "Letzte Runde",
   "7e1351b99dc87a64": "Runde",
   "5278f972c1aa05e9": "Repository",
+  "acbdfc4e4334926f": "Dateien als Liste anzeigen",
+  "d7f97b6265b7dc0d": "Dateien als Baum anzeigen",
   "2d6b4e67d9dec4b0": "Keine Review-Diffs",
   "7d35634b7d263808": "Dieser Thread hat keine fertigen Diffs der Runden und der Worktree-Diff ist leer.",
+  "89a9b0978998f956": "Leerer Inhalt.",
   "3431477a42a1792e": "Dieser Diff ist leer.",
+  "0c034466ee848dbd": "Für diese Auswahl ist kein Patch verfügbar.",
   "ea27dee4af84c962": "Unvollständiger Diff",
   "c3ceec490d628d41": "Review nicht verfügbar",
   "e2688849f060f4c9": [
@@ -11766,6 +11954,7 @@
   "2c5bf0d0534bc852": "Diff konnte nicht geladen werden. Wähle die Datei, um es erneut zu versuchen.",
   "8787cd7cbc42d9c9": "Diff auswählen",
   "96e7eff0afd7ffac": "Aktuellen Diff aktualisieren",
+  "c2f4bd407c5724e2": "Dateibearbeitung fehlgeschlagen",
   "9c239cd8bbce4799": "Kontoname",
   "58e26374ba52ebca": [["provider"], "-Konfigurationsordner"],
   "2ba0f280f63fb82d": [["provider"], "-Modelle suchen"],
@@ -12172,6 +12361,11 @@
   "a2921f05005996dc": "Natives Terminal nicht verfügbar. Textansicht wird verwendet.",
   "44cf6b259a833938": "Öffne das Terminal, um eine Shell zu starten.",
   "ea129bd569aedf8f": "tippen und Enter drücken",
+  "5588e4e52b6225b1": "Pfeiltasten",
+  "d21039b9621be7a7": "Pfeil nach oben",
+  "91ebbb425ed98892": "Pfeil nach unten",
+  "c9ec5fd8308c90b9": "Pfeil nach links",
+  "4bbd443acbc27a55": "Pfeil nach rechts",
   "6a76da9d92da023f": ["Zeile ", ["number"], ": ", ["line"]],
   "90de47fa94f44b62": "Tippe auf die erste und letzte Zeile, um einen Bereich auszuwählen.",
   "59d1d5892fa0fffc": "Wähle weniger Zeilen aus, um das Kontextlimit einzuhalten.",
@@ -12179,6 +12373,7 @@
   "31a015355ca74dc7": "Thread nicht verfügbar",
   "06f2a471c549be90": "Diese Terminal-Route braucht einen aktiven Thread und Arbeitsbereich.",
   "92f2abd803e5398b": "Ausgabe anhängen",
+  "a7a5f250087f3203": [["key"], "-Taste"],
   "1f0617ea7c1c6041": "Sichtbare Ausgabe anhängen",
   "d8253f319a36de54": "ChatGPT-Token-Freigabe ist aktiv",
   "38686ba99bc82e59": "ChatGPT-Freigabe ist an",
@@ -12196,6 +12391,10 @@
   ],
   "43c5fbd02c6f330a": "Weniger anzeigen",
   "918cd5477d0c0e9b": "Vollständige Nachricht anzeigen",
+  "3e36a2d818bd32b9": "In den Hintergrund verschieben",
+  "2eb40841ed8d1712": "Protokollverlauf",
+  "b229208950c48df2": "Frühere Ausgabe",
+  "a59cdd55c791dba5": "Protokollverlauf schließen",
   "4be158f9c86c2b99": "Keine passenden Erwähnungen.",
   "9202658afc17a39b": "Keine Skills gefunden.",
   "4381c94345c4140e": "Keine passenden Befehle.",
@@ -12226,6 +12425,7 @@
   "bddfc683c21e1362": "Das ist alles, was deinen Rechner verlässt. Erst wenn du auf Senden tippst, wird etwas gesendet.",
   "bf19826f81484328": "Unterhaltung mitsenden",
   "ddb7e6f8ce99e657": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Bericht senden oder ablehnen.",
+  "0a669d9783403000": "Diff öffnen",
   "47d48991411b7be7": "Aktuelle Sitzung behalten",
   "c3b53d05717c10dd": "Versionskontrolle",
   "f857fb59247dda45": "Diesen Thread auf einen anderen Rechner verschieben?",
@@ -12529,18 +12729,22 @@
   "008cfd4cecc13fd4": ["Workflow ", ["label"], " stoppen"],
   "c601a451642efad7": ["Agent ", ["label"], " wird gestoppt"],
   "30fce0881e60f363": ["Agent ", ["label"], " stoppen"],
+  "2f1833ad03b2c8e2": "Frühere Agenten",
+  "97979066245a093e": [["count"], " weitere anzeigen"],
   "721cb639ea5ceb9c": "Vom Anbieter verwalteter Agent. Seine Arbeit erscheint im Transkript.",
   "80c7d5ba3fa1bc47": "Öffnet den Thread dieses Agenten",
   "1d6d80b2f96bbc4e": [
     "Öffnet eine schreibgeschützte Ansicht des Threads dieses Agenten auf ",
     ["label"]
   ],
+  "2a61b633ec5035a5": "Noch keine Agenten",
   "9f8dd2a1ed8088ef": [["title"], " neu anordnen"],
   "dc00611d101531f3": "„Nach oben“ und „Nach unten“ ordnen innerhalb dieses Bereichs neu. Andere Aktionen verschieben zwischen Bereichen.",
   "667bf02685203ecc": "Threads anordnen schließen",
   "7f26d39b2e4645a9": "Wird geladen",
   "b655b62eded46c1a": "Ältere Threads konnten nicht geladen werden. Erneut versuchen",
   "aa485acaeb072b16": "Ziehen zum Neuanordnen, Anheften oder Erledigen. Änderungen werden beim Loslassen gespeichert.",
+  "8e87a705b94895b2": "Läuft",
   "f23bdd9e60895d3b": ["Subagent ", ["label"], " öffnen"],
   "c3ae82e703d6e80b": "Im Hintergrund läuft nichts.",
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
@@ -12604,17 +12808,31 @@
   "dbfac68a98ec122a": ["Frage von ", ["title"], " öffnen"],
   "3f4ff0cbfbaa6f2b": "Ziel fortsetzen",
   "38333eaa6421616f": "Ziel löschen",
+  "df8851caf9987a0c": "Unterhaltung konnte nicht zurückgesetzt werden",
+  "102105bfd68eab6e": "Einige Repositorys wurden nicht zurückgespult",
+  "e76beb2588dc1109": ["Kein früherer Snapshot für: ", ["repositories"]],
+  "610f839389fc092f": "Ab hier bearbeiten?",
+  "1d06c93ac16ae779": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld.",
+  "75beb0745e8088e9": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld. Das Wiederherstellen der Dateien macht auch deine eigenen Änderungen rückgängig.",
+  "50929c5aabf537e6": "Zurücksetzen und Änderungen behalten",
+  "0548d03c9b20dae3": "Auch Repositories zurücksetzen",
+  "578c5e17788600b9": "Auch Dateien zurücksetzen",
   "b502327429c3d723": "Feedback zur Genehmigung",
   "95954cda3130bded": "Sende Feedback zur Genehmigung ohne Anhänge oder zusätzlichen Kontext.",
   "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
+  "6d5f581f1b7f7260": "Auf diese Antwort konnte nicht geantwortet werden",
+  "8fdc0885636efadc": "Entferne einige Kontextelemente aus dem Entwurf und versuche es erneut.",
   "2d70e3b344c65591": "Die Unterhaltung konnte nicht angezeigt werden",
   "3931dd33281646aa": "Aufgabe wird gestartet…",
+  "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
   "1e4799a24780496c": "Prompt-Link kopieren",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " Tokens"],
   "a2195e7a986c1341": "Ausstehend",
   "c2cd1abeed1da46d": "Kontextkomprimierung",
   "c37f986818531665": "Ausstehende Nachricht bearbeiten",
+  "6e597eeb80483dda": "Ab hier bearbeiten",
   "de5331276861cb54": "Nachricht kopieren",
+  "11fc20f20336b19a": "Auf diese Antwort antworten",
   "afe99176d9110617": "Ab dieser Antwort forken",
   "6742616f8bdf1698": ["Fork von ", ["title"]],
   "5280dada1f877583": "Antwort teilen",
@@ -12641,6 +12859,7 @@
   "980ec2f26bf88a09": "Versuch erneut, diesen Kontext zu kopieren.",
   "0cd2f28e806054ac": "Skill kopieren",
   "173bb3a942561a0e": "Neue Sitzung",
+  "df4264a13829e7f0": "Nachrichten werden geladen…",
   "e068ab7312d3a55a": "Kontextübergabe ausstehend",
   "0eacc25529bfcee6": "Übersprungene Aktivität wird geladen…",
   "b305d7ec9afe74c5": "Übersprungene Aktivität laden",
@@ -12649,18 +12868,20 @@
   "7635dd64bbbe10ec": "Automatisierung öffnen",
   "36e611becc48c0fc": "Keine Projektskripte",
   "e4cc0c9d2dab4b7a": "Dieses Projekt hat noch keine gespeicherten Skripte",
-  "ff14af278ec777a8": ["Nachricht von ", ["guestName"], " verwerfen"],
-  "8f08cbfce09b2162": ["Nachricht von ", ["guestName"], " senden"],
   "fc276e57fc0e5c99": "Link konnte nicht geteilt werden",
   "3e1fb0fa426dd629": "Kopiere ihn stattdessen.",
-  "c0a91279ab9b7a3e": "Sende ihn an eine Person. Er kann einmal verwendet werden und läuft nach 24 Stunden ab.",
-  "356ec2ce33231586": "Der Gast sieht den Thread genauso wie du, einschließlich Befehlsausgaben und der Überlegungen des Agenten. Jede Nachricht, die der Gast sendet, wartet auf dich.",
-  "11bb30071c8d00e4": "Der Link kann einmal verwendet werden und läuft nach 24 Stunden ab.",
+  "ff14af278ec777a8": ["Nachricht von ", ["guestName"], " verwerfen"],
+  "8f08cbfce09b2162": ["Nachricht von ", ["guestName"], " senden"],
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
   "f174b5d3c91658f9": "Der Thread zieht mit seiner Unterhaltung und seinem Code um, einschließlich nicht gepushter Commits und nicht committeter Änderungen. Diese Kopie wird schreibgeschützt.",
   "a87c05459518cd4a": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "7fa8a4d836b4d075": "Dieser Rechner hat keine verknüpften Rechner. Verknüpfe einen in den Einstellungen der Desktop- oder Web-App.",
-  "195408eb265c7db4": "Dateien schließen",
   "e24e37b097fc521a": ["In ", ["editor"], " öffnen"],
+  "113f94797ab87dd9": "Chatdetails schließen",
+  "3ed9c97f8d57c3ee": "Chatdetails",
+  "6c6b7cecfed0e54c": "Dialogrunden",
+  "54667f9a590bed16": "Frühere Runden laden",
+  "95e434270986b514": "Frühere Runden werden geladen…",
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Audio pausieren",
@@ -12673,6 +12894,9 @@
   "5576fbfe6ee82d77": "Threads werden geladen…",
   "234faf7d865dd9e7": "Thread-Nachrichten konnten nicht durchsucht werden",
   "de4527462589ccca": ["Keine Threads in ", ["project"]],
+  "795989502de991f3": "Server",
+  "f70dcd91536eb023": "Kontextfenster",
+  "dadb6af552f6aecb": "Keine Chatdetails verfügbar.",
   "660cc8dae49b790d": "Eingereihte Nachricht konnte nicht gesendet werden",
   "5d10a3131a8d5949": "Automatisierung",
   "4fb2612d7b539d95": "Warteschlange konnte nicht fortgesetzt werden",
@@ -12726,7 +12950,9 @@
   "fd0e3dabf28f6c06": "Thread-Einstellungen",
   "92482884b20a2264": "Thread-Einstellungen abbrechen",
   "686ff5c5493e3e5b": "Modellfilter",
+  "056a7d2d40da10d3": "Nur Favoriten",
   "c1899370994a56c8": "Anbieter",
+  "3810eda57e4cf9bb": "Veraltete Modelle anzeigen",
   "6981a79a41fb2188": "Speichern",
   "58ca2fa0558f5710": "Fertig",
   "44e006e05711cd76": "Option",
@@ -12735,6 +12961,7 @@
   "fb66d39aaa1fec32": ["Nebenchat ", ["title"], " öffnen, Genehmigung erforderlich"],
   "3ed6c4abd72e6b31": ["Nebenchat ", ["title"], " öffnen, Eingabe erforderlich"],
   "0393de22f4c75ab3": "Nebenchats",
+  "1c68be4c9de9626d": "Keine Dialogrunden im geladenen Gespräch",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Klappt den Workflow ein",
   "b176915355b94aa1": "Öffnet die aktuelle Phase",
@@ -12774,7 +13001,6 @@
     ]
   ],
   "ad759f5617a56aad": "Sein Thread ist noch nicht verfügbar",
-  "2a61b633ec5035a5": "Noch keine Agenten",
   "0ee67c40e79362f8": "Arbeitsordner fehlt",
   "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
   "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
@@ -12962,7 +13188,6 @@
   "c090d9a671e29ce6": "Verbinde diese Umgebung erneut, um die Unterhaltung zu laden.",
   "b93a0fc300745519": "Nachrichten konnten nicht synchronisiert werden",
   "31bba4f1e8eedc76": "Nachrichten werden synchronisiert…",
-  "df4264a13829e7f0": "Nachrichten werden geladen…",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -12973,6 +13198,7 @@
       }
     ]
   ],
+  "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "c28d4acb59f3bc45": "Nachrichten zum Senden eingereiht",
   "c222cb94d9e147e5": "Titel wird neu generiert",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
@@ -13452,7 +13678,6 @@
   "649cf2b56d20bc6c": "Repositorys erscheinen hier, sobald dieser Thread sie ändert.",
   "712008dc3d24f18f": "Dieser Thread hat noch keine Repository-Worktrees.",
   "c40dd083ef2241c1": "Weniger anzeigen",
-  "97979066245a093e": [["count"], " weitere anzeigen"],
   "969c326dfa29e816": "Weitere Repositorys…",
   "81b1680c7d256484": ["Worktree von ", ["name"], " wird hinzugefügt…"],
   "391e76391af3a049": "Ein verfolgtes Repository zu diesem Thread hinzufügen",
@@ -13468,205 +13693,5 @@
   "1ab119761e56e578": "Legt helle und dunkle Darstellung fest",
   "24acaf6376f08666": ["Design ", ["theme"]],
   "fc81bc22e1922b68": ["Darstellung ", ["mode"]],
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "8c543c73a3b7c3f5": "MCP-Server entfernen",
-  "97c5edf5963a188d": "MCP-Server auflisten",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["MCP-Server ", ["count"], "-mal geprüft"],
-        "other": ["MCP-Server ", ["count"], "-mal geprüft"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP-Server aufgelistet",
-        "declined": "Auflisten der MCP-Server abgelehnt",
-        "failed": "MCP-Server konnten nicht aufgelistet werden",
-        "inProgress": "MCP-Server werden aufgelistet",
-        "other": "MCP-Server werden aufgelistet",
-        "stopped": "Auflisten der MCP-Server abgebrochen"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["", ["count"], " MCP-Server entfernt"],
-        "other": ["", ["count"], " MCP-Server entfernt"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "MCP-Server einrichten",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP-Server eingerichtet",
-        "declined": "Einrichten des MCP-Servers abgelehnt",
-        "failed": "MCP-Server konnte nicht eingerichtet werden",
-        "inProgress": "MCP-Server wird eingerichtet",
-        "other": "MCP-Server wird eingerichtet",
-        "stopped": "Einrichten des MCP-Servers abgebrochen"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["", ["count"], " MCP-Server eingerichtet"],
-        "other": ["", ["count"], " MCP-Server eingerichtet"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP-Server entfernt",
-        "declined": "Entfernen des MCP-Servers abgelehnt",
-        "failed": "MCP-Server konnte nicht entfernt werden",
-        "inProgress": "MCP-Server wird entfernt",
-        "other": "MCP-Server wird entfernt",
-        "stopped": "Entfernen des MCP-Servers abgebrochen"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, ", ["count"], " MCP-Server einzurichten"],
-        "other": ["Versucht, ", ["count"], " MCP-Server einzurichten"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, ", ["count"], " MCP-Server zu entfernen"],
-        "other": ["Versucht, ", ["count"], " MCP-Server zu entfernen"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"],
-        "other": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"]
-      }
-    ]
-  ],
-  "7b4c5b2f6a7cacd3": "Der Thread hat sich geändert. Wähle eine Nachricht, um erneut zurückzuspulen.",
-  "b4166372ce095fd6": "Zeitüberschreitung beim Warten auf das Zurückspulen des Threads.",
-  "50afe6811d267db9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Agent läuft"],
-        "other": [["count"], " Agenten laufen"]
-      }
-    ]
-  ],
-  "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
-  "3c508acf751e65ff": "Aufgezeichneter Inhalt nachher",
-  "980cff31e6185c9d": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
-  "c7b7ceb884664b8e": "Diese Nachricht hat einen Anhang, der nicht wiederhergestellt werden kann.",
-  "197540259e659e3f": "Ungespeicherte Dateientwürfe dieser Verbindung werden gelöscht.",
-  "521caf9857df69d0": "Neueste Version ersetzen?",
-  "25c625c2545234f3": "Dein Entwurf ersetzt die soeben angezeigte Version.",
-  "44b35526644a4fe0": "Ersetzen",
-  "43b5c8bb15b1344c": "Diese Datei wird in einer anderen Ansicht bearbeitet. Öffne sie erneut, um fortzufahren.",
-  "63d6287888b281b4": "Über diese Verbindung können keine Dateien mehr gespeichert werden.",
-  "46fa02c9765ec0bb": "Die bearbeitete Datei ist zu groß zum Speichern.",
-  "294c02452794a76f": "Die Datei wurde auf dem Computer geändert. Dein Entwurf bleibt erhalten.",
-  "09b53a0d9d5462cd": "Die Datei wurde auf dem Computer gelöscht. Dein Entwurf bleibt erhalten.",
-  "db9986ad779a340c": "Speichern nicht bestätigt. Versuche es erneut, sobald die Verbindung steht.",
-  "fb08ecfd2a11f54e": "Die neueste Version konnte nicht geladen werden. Dein Entwurf bleibt erhalten.",
-  "c8616ed4111c8259": "Stelle die Verbindung zum Speichern wieder her. Dein Entwurf bleibt auf diesem Gerät.",
-  "7889014562dba9e2": "Ungespeicherten Entwurf verwerfen?",
-  "ab5f392a477e78d2": "Entwurf verwerfen",
-  "122088bd443d5260": "Bearbeitung beenden",
-  "4c919495b65b6e4e": "Entwurf kopieren",
-  "10d56eb5df73c359": "Der Entwurf konnte nicht auf diesem Gerät gespeichert werden.",
-  "c357d44254a42bdc": "Neueste Version anzeigen",
-  "b43f03d5c2dbbe3b": "Dateiquelltext",
-  "41f48b83ad618820": "Neueste Version",
-  "e92fd8730914d422": "Andere Dateien schließen",
-  "553623e05e4215d6": "Datei-Tabs",
-  "b2b0196ed100a298": "Ungespeicherte Änderungen",
-  "bf4969cb30747dfe": "Geöffnete Dateien anzeigen",
-  "4facca5bdfaf5323": "Dateien durchsuchen",
-  "8ecdfaea692c0588": "Keine Dateien geöffnet",
-  "454007390f02a2f4": "Lokale Dateientwürfe konnten nicht geladen werden",
-  "f1bf9d6cfa4525dd": "Zu viele ungespeicherte Dateientwürfe",
-  "4d927f2b3a7e57a7": "Speichere oder verwirf einen anderen Entwurf, bevor du diese Datei bearbeitest.",
-  "8be174f47ff9692d": "Datei mit ungespeicherten Änderungen schließen?",
-  "762bfaea14ee061e": "Entwurf behalten",
-  "6793cda4d291b706": "Datei schließen",
-  "86b75ad4917a1cf7": "Bearbeitung fortsetzen",
-  "2c06435d55ed1192": "Datei bearbeiten",
-  "d4d03d551a405047": "Dateientwürfe",
-  "860c41b2506a095d": "Das Terminal läuft möglicherweise noch.",
-  "a6f4892252bb0fc9": "Trotzdem verwerfen",
-  "acbdfc4e4334926f": "Dateien als Liste anzeigen",
-  "d7f97b6265b7dc0d": "Dateien als Baum anzeigen",
-  "89a9b0978998f956": "Leerer Inhalt.",
-  "0c034466ee848dbd": "Für diese Auswahl ist kein Patch verfügbar.",
-  "c2f4bd407c5724e2": "Dateibearbeitung fehlgeschlagen",
-  "5588e4e52b6225b1": "Pfeiltasten",
-  "d21039b9621be7a7": "Pfeil nach oben",
-  "91ebbb425ed98892": "Pfeil nach unten",
-  "c9ec5fd8308c90b9": "Pfeil nach links",
-  "4bbd443acbc27a55": "Pfeil nach rechts",
-  "a7a5f250087f3203": [["key"], "-Taste"],
-  "3e36a2d818bd32b9": "In den Hintergrund verschieben",
-  "2eb40841ed8d1712": "Protokollverlauf",
-  "b229208950c48df2": "Frühere Ausgabe",
-  "a59cdd55c791dba5": "Protokollverlauf schließen",
-  "0a669d9783403000": "Diff öffnen",
-  "2f1833ad03b2c8e2": "Frühere Agenten",
-  "8e87a705b94895b2": "Läuft",
-  "df8851caf9987a0c": "Unterhaltung konnte nicht zurückgesetzt werden",
-  "102105bfd68eab6e": "Einige Repositorys wurden nicht zurückgespult",
-  "e76beb2588dc1109": ["Kein früherer Snapshot für: ", ["repositories"]],
-  "610f839389fc092f": "Ab hier bearbeiten?",
-  "1d06c93ac16ae779": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld.",
-  "75beb0745e8088e9": "Diese Nachricht und alles danach werden entfernt. Dein Text und deine Anhänge stehen wieder im Eingabefeld. Das Wiederherstellen der Dateien macht auch deine eigenen Änderungen rückgängig.",
-  "50929c5aabf537e6": "Zurücksetzen und Änderungen behalten",
-  "0548d03c9b20dae3": "Auch Repositories zurücksetzen",
-  "578c5e17788600b9": "Auch Dateien zurücksetzen",
-  "6d5f581f1b7f7260": "Auf diese Antwort konnte nicht geantwortet werden",
-  "8fdc0885636efadc": "Entferne einige Kontextelemente aus dem Entwurf und versuche es erneut.",
-  "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
-  "6e597eeb80483dda": "Ab hier bearbeiten",
-  "11fc20f20336b19a": "Auf diese Antwort antworten",
-  "113f94797ab87dd9": "Chatdetails schließen",
-  "3ed9c97f8d57c3ee": "Chatdetails",
-  "6c6b7cecfed0e54c": "Dialogrunden",
-  "54667f9a590bed16": "Frühere Runden laden",
-  "95e434270986b514": "Frühere Runden werden geladen…",
-  "795989502de991f3": "Server",
-  "f70dcd91536eb023": "Kontextfenster",
-  "dadb6af552f6aecb": "Keine Chatdetails verfügbar.",
-  "1c68be4c9de9626d": "Keine Dialogrunden im geladenen Gespräch",
-  "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }
