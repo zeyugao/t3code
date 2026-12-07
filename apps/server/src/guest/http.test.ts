@@ -270,9 +270,9 @@ it.live("negotiates compact guest SSE snapshots and history pages on the wire", 
             GuestShareService.GuestShareService,
             GuestShareService.GuestShareService.of({
               ...realGuestShares,
-              stream: (session, options) => {
+              stream: (session, options, shareId) => {
                 seenStreamOptions.push(options);
-                return realGuestShares.stream(session, options);
+                return realGuestShares.stream(session, options, shareId);
               },
             }),
           ),

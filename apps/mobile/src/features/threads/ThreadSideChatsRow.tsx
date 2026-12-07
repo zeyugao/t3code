@@ -16,18 +16,15 @@ import { useOpenLinkedThread } from "./useOpenLinkedThread";
  */
 export function ThreadSideChatsRow(props: {
   readonly sideChats: ReadonlyArray<EnvironmentThreadShell>;
-  readonly onClose?: () => void;
 }) {
-  const { sideChats } = props;
   const openLinkedThread = useOpenLinkedThread();
   const { confirmDeleteThread } = useThreadListActions();
   const gt = useGT();
-  if (sideChats.length === 0) return null;
   return (
     <View
       className={cn(
-        "flex-row items-center gap-2 bg-thread-canvas",
-        props.onClose ? "pl-1" : "py-2 pl-4",
+        "flex-row items-center gap-2 pl-4",
+        Platform.OS === "android" ? "bg-thread-canvas" : "bg-screen",
       )}
     >
       {props.onClose ? (
@@ -50,7 +47,7 @@ export function ThreadSideChatsRow(props: {
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
         <View className="flex-row gap-1 pr-4">
-          {sideChats.map((sideChat) => {
+          {props.sideChats.map((sideChat) => {
             const needs = resolveThreadRequest(sideChat);
             return (
               <Menu
@@ -83,13 +80,12 @@ export function ThreadSideChatsRow(props: {
                   onAccessibilityAction={(event) => {
                     if (event.nativeEvent.actionName === "delete") confirmDeleteThread(sideChat);
                   }}
-                  onPress={() => {
-                    props.onClose?.();
+                  onPress={() =>
                     openLinkedThread({
                       environmentId: sideChat.environmentId,
                       threadId: sideChat.id,
-                    });
-                  }}
+                    })
+                  }
                 >
                   {needs === null ? null : (
                     <View

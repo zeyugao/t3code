@@ -164,13 +164,13 @@ import {
 } from "./threadInspectorContext.ts";
 import { BackgroundWorkLines } from "./ThreadBackgroundWorkScreen.tsx";
 import { ThreadGuestShareBar, useThreadGuestShare } from "./ThreadGuestShareBar.tsx";
+import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { useCanShareWithGuest } from "./ThreadGuestShareScreen.tsx";
 import { ThreadHandoffCard } from "./ThreadHandoffCard.tsx";
 import {
   showThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon.tsx";
-import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet.tsx";
 import { useCanMoveThreadWorkspace, useMissingWorkspace } from "./useThreadWorkspace.ts";
 import {
@@ -1247,7 +1247,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         ) : null}
         <ChildThreadApprovals threadRef={threadRef} />
         {guestShare !== null ? (
-          <ThreadGuestShareBar threadRef={threadRef} canOperateThread={canOperate} />
+          <ThreadGuestShareBar threadRef={threadRef} share={guestShare} />
         ) : null}
         {sideChatsShown.length > 0 ? (
           <ThreadSideChatsRow
@@ -1787,7 +1787,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         type: "pendingGuest",
         key: `pending-guest:${pending.id}`,
         data: {
-          guestName: guestShare?.guestName ?? m(msg("Guest")),
+          guestName: pending.guest?.name ?? guestShare?.guestName ?? m(msg("Guest")),
           message: pending,
         },
       });
