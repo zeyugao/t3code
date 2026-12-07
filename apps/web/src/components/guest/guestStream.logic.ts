@@ -154,20 +154,6 @@ export function unplacedGuestMessages(
     .toSorted((a, b) => a.submittedAt.localeCompare(b.submittedAt));
 }
 
-/** "23h left" or "5m left", rounded down but never below "1m left" before expiry. */
-export function formatGuestExpiry(
-  expiresAt: string,
-  nowMs: number,
-  resolve: MessageResolver = m,
-): string {
-  const remainingMs = Date.parse(expiresAt) - nowMs;
-  if (remainingMs <= 0) return resolve(msg("Expired"));
-  const minutes = Math.max(1, Math.floor(remainingMs / 60_000));
-  return minutes >= 60
-    ? resolve(msg`${{ hours: Math.floor(minutes / 60) }}h left`)
-    : resolve(msg`${{ minutes }}m left`);
-}
-
 /**
  * The share an invite (`<shareId>.<signature>`) opens. Only used to name the share in the page
  * URL and to find this browser's session for it; the server checks the signature.

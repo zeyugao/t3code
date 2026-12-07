@@ -1,8 +1,10 @@
 import type {
+  GuestParticipant,
   GuestShareView,
   GuestThreadModel,
   OrchestrationV2AppThread,
   ServerProvider,
+  ThreadGuestMessage,
 } from "@t3tools/contracts";
 
 /** The thread's model as the owner's composer labels it, from the configured providers. */
@@ -20,19 +22,25 @@ export function guestThreadModel(
   };
 }
 
-/** The share as its guest sees it, or null before the guest has joined. */
+export const isGuestMessageBy = (
+  message: ThreadGuestMessage,
+  guest: GuestParticipant | undefined,
+): boolean => message.guest?.id === guest?.id;
+
 export function guestShareView(
   thread: OrchestrationV2AppThread,
   model: GuestThreadModel,
+  guest: GuestParticipant | undefined,
 ): GuestShareView | null {
   const share = thread.guestShare;
-  if (!share || share.guestName === null) return null;
+  const guestName = guest?.name ?? share?.guestName;
+  if (!share || guestName == null) return null;
   return {
     shareId: share.id,
     title: thread.title,
-    guestName: share.guestName,
+    guestName,
     expiresAt: share.expiresAt,
-    messages: share.messages,
+    messages: share.messages.filter((message) => isGuestMessageBy(message, guest)),
     model,
   };
 }

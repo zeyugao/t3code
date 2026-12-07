@@ -9659,10 +9659,8 @@
   "ff14af278ec777a8": ["Dismiss message from ", ["guestName"]],
   "8f08cbfce09b2162": ["Send message from ", ["guestName"]],
   "1b8e5125412bfefb": "Share with guest",
-  "356ec2ce33231586": "The guest sees the thread as you do, including command output and the agent's reasoning. Each message they send waits for you.",
   "abd89e9eefedf11b": "Done",
   "18d166056c1ab6ff": "Stop sharing",
-  "7a2d510eac9e4587": "Guest link expired",
   "a43197fc01c3931b": "The thread could not be moved.",
   "f8aff030f772cdeb": "Machine to continue on",
   "95aa1ee493ef0d9d": "Asking linked machines…",
@@ -12443,8 +12441,6 @@
   "5ff008032f77bf33": "Join",
   "bbdf85f06b8cc315": "The owner sees your name and approves each message before the agent gets it.",
   "dc1543f009a27f50": "The owner approves each message",
-  "adbd941b0bcc0657": [["hours"], "h left"],
-  "ef237bd6b17dbad7": [["minutes"], "m left"],
   "9c9580fffa6eb6c2": ["Attach up to ", ["count"], " files to a message."],
   "c82c2e3732669c2f": "Attached files can total up to 10 MB per message.",
   "b8fa79bd3694a4d5": "This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP.",
@@ -22760,5 +22756,54 @@
   "f9cc358de0f1e2bd": "Move to background",
   "55f7e343fc32a1b0": "Log history",
   "774914ab6acf3e84": "Earlier output",
-  "7bcb230352ea2491": "Close log history"
+  "7bcb230352ea2491": "Close log history",
+  "84583e2439a6605e": "Could not extend guest link",
+  "ab95754868c76804": "Never expires",
+  "6ec4b1012d829a5a": "1 year",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " guest"],
+        "other": [["count"], " guests"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Less than a minute left",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hour"],
+        "other": [["count"], " hours"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minute"],
+        "other": [["count"], " minutes"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": [["duration"], " left"],
+  "03f9bd2b75f50443": "Anyone with the link can join.",
+  "dcfa9ef2fbcbf946": "Expires after",
+  "e99e4f88c2647948": "Send or dismiss pending guest messages in the thread before creating a new link.",
+  "f44ab172c56a8cd5": "Could not show the guest link.",
+  "a9dd431339f45fa6": "Guest link expired",
+  "80eacbdc4cca9d4e": "Guest link details",
+  "335ef1e6788c9f5b": ["Guest link expires ", ["date"]],
+  "4b0147c5b16e770f": "Extend",
+  "93e7e0067274e4b7": "Extend by",
+  "a445c39215f545eb": ["New expiry: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Extend",
+  "c5385a5c132bc69a": "Stop sharing?",
+  "7c4d3f4b15279f9d": "Everyone using the link loses access.",
+  "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval."
 }

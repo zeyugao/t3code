@@ -13,10 +13,11 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
+import { minuteTick } from "@t3tools/client-runtime/clock";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -191,6 +192,8 @@ function visit(path: string): Disposable {
 
 describe("GuestPage", () => {
   it("shows the shared thread in the real timeline without opening an environment connection", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(DateTime.toEpochMillis(started));
+    using _minute = vi.spyOn(minuteTick, "getSnapshot").mockReturnValue("2026-10-23T10:00");
     using _page = visit(`/guest?share=${SHARE_ID}`);
     using _session = vi
       .spyOn(window, "fetch")
@@ -204,6 +207,11 @@ describe("GuestPage", () => {
     await using screen = await render(<GuestPage />, { container });
 
     await expect.element(screen.getByText("All checks pass.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "1 day left" }));
+    await expect
+      .element(page.getByText(/Guest link expires/))
+      .toHaveAttribute("datetime", view.expiresAt);
+    await userEvent.keyboard("{Escape}");
     // A finished turn folds its work, as it does for the owner; the command is inside.
     await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
     await expect.element(screen.getByText("vp run check:changed")).toBeVisible();

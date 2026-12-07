@@ -9814,10 +9814,8 @@
   "ff14af278ec777a8": ["Descartar el mensaje de ", ["guestName"]],
   "8f08cbfce09b2162": ["Enviar el mensaje de ", ["guestName"]],
   "1b8e5125412bfefb": "Compartir con un invitado",
-  "356ec2ce33231586": "El invitado ve el hilo igual que tú, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje que envía espera tu aprobación.",
   "abd89e9eefedf11b": "Listo",
   "18d166056c1ab6ff": "Dejar de compartir",
-  "7a2d510eac9e4587": "El enlace de invitado caducó",
   "a43197fc01c3931b": "No se pudo mover el hilo.",
   "f8aff030f772cdeb": "Máquina en la que continuar",
   "95aa1ee493ef0d9d": "Consultando las máquinas vinculadas…",
@@ -12636,8 +12634,6 @@
   "5ff008032f77bf33": "Unirse",
   "bbdf85f06b8cc315": "El propietario ve tu nombre y aprueba cada mensaje antes de que le llegue al agente.",
   "dc1543f009a27f50": "El propietario aprueba cada mensaje",
-  "adbd941b0bcc0657": ["Quedan ", ["hours"], " h"],
-  "ef237bd6b17dbad7": ["Quedan ", ["minutes"], " min"],
   "9c9580fffa6eb6c2": ["Adjunta hasta ", ["count"], " archivos a un mensaje."],
   "c82c2e3732669c2f": "Los archivos adjuntos pueden sumar hasta 10 MB por mensaje.",
   "b8fa79bd3694a4d5": "Este archivo no se puede adjuntar. Las imágenes deben ser PNG, JPEG, GIF o WebP.",
@@ -23046,5 +23042,54 @@
   "f9cc358de0f1e2bd": "Ejecutar en segundo plano",
   "55f7e343fc32a1b0": "Historial de salida",
   "774914ab6acf3e84": "Salida anterior",
-  "7bcb230352ea2491": "Cerrar historial de salida"
+  "7bcb230352ea2491": "Cerrar historial de salida",
+  "84583e2439a6605e": "No se pudo ampliar el enlace de invitación",
+  "ab95754868c76804": "No caduca nunca",
+  "6ec4b1012d829a5a": "1 año",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " invitado"],
+        "other": [["count"], " invitados"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Queda menos de un minuto",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hora"],
+        "other": [["count"], " horas"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minuto"],
+        "other": [["count"], " minutos"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": ["Tiempo restante: ", ["duration"]],
+  "03f9bd2b75f50443": "Cualquiera que tenga el enlace puede unirse.",
+  "dcfa9ef2fbcbf946": "Caduca después de",
+  "e99e4f88c2647948": "Envía o descarta los mensajes de invitados pendientes en el hilo antes de crear un enlace nuevo.",
+  "f44ab172c56a8cd5": "No se pudo mostrar el enlace de invitación.",
+  "a9dd431339f45fa6": "El enlace de invitado caducó",
+  "80eacbdc4cca9d4e": "Detalles del enlace de invitación",
+  "335ef1e6788c9f5b": ["El enlace de invitación caduca el ", ["date"]],
+  "4b0147c5b16e770f": "Ampliar",
+  "93e7e0067274e4b7": "Ampliar por",
+  "a445c39215f545eb": ["Nueva caducidad: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Ampliar",
+  "c5385a5c132bc69a": "¿Dejar de compartir?",
+  "7c4d3f4b15279f9d": "Todas las personas que usen el enlace perderán el acceso.",
+  "f05c8af03f6989ed": "Los invitados pueden ver el hilo, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje de un invitado requiere tu aprobación."
 }

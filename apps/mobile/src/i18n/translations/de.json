@@ -3658,7 +3658,6 @@
   "52dc93a40982a2a0": "Thread konnte nicht aktualisiert werden",
   "2ac326714c36ea39": "Stoppen",
   "c5385a5c132bc69a": "Freigabe beenden?",
-  "cbd275d81dc7eb35": "Der Gast verliert den Zugriff und der Link funktioniert nicht mehr.",
   "cf022fee5e77cd2f": "Freigabe beenden",
   "850ba6fd38377f70": "Freigabe konnte nicht beendet werden",
   "a9dd431339f45fa6": "Gastlink abgelaufen",
@@ -3673,12 +3672,10 @@
   "8d28dd7db37deb81": "Gastlink konnte nicht erstellt werden.",
   "28c84c847635a0eb": "Sende ihn an eine Person. Er kann einmal verwendet werden und läuft nach 24 Stunden ab.",
   "54346cbaeca965aa": "Kopieren",
-  "f44720e2f763e775": "Der Gast sieht den Thread genauso wie du, einschließlich Befehlsausgaben und der Überlegungen des Agenten. Jede Nachricht, die der Gast sendet, wartet auf dich.",
   "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",
   "1074b03709914a69": "Aktiver Link wird gesucht…",
   "900d7be28ea35e56": [["name"], " ist Gast. Ein neuer Link beendet den Zugriff."],
   "7f75c7b4869e90d2": "Ein Gastlink ist aktiv. Ein neuer Link ersetzt den aktuellen.",
-  "790f22fda326432d": "Der Link kann einmal verwendet werden und läuft nach 24 Stunden ab.",
   "6c334e6bf0ceb470": "Link wird erstellt…",
   "d0d9c69b2d8345d7": "Neuen Link erstellen",
   "ec5e89ce54bc1048": "Link erstellen",
@@ -12642,7 +12639,6 @@
     "Öffnet eine schreibgeschützte Ansicht des Threads dieses Agenten auf ",
     ["label"]
   ],
-  "4c0433f2ec281a32": "Keine Agenten in dieser Runde.",
   "9f8dd2a1ed8088ef": [["title"], " neu anordnen"],
   "dc00611d101531f3": "„Nach oben“ und „Nach unten“ ordnen innerhalb dieses Bereichs neu. Andere Aktionen verschieben zwischen Bereichen.",
   "667bf02685203ecc": "Threads anordnen schließen",
@@ -12760,9 +12756,6 @@
   "8f08cbfce09b2162": ["Nachricht von ", ["guestName"], " senden"],
   "fc276e57fc0e5c99": "Link konnte nicht geteilt werden",
   "3e1fb0fa426dd629": "Kopiere ihn stattdessen.",
-  "c0a91279ab9b7a3e": "Sende ihn an eine Person. Er kann einmal verwendet werden und läuft nach 24 Stunden ab.",
-  "356ec2ce33231586": "Der Gast sieht den Thread genauso wie du, einschließlich Befehlsausgaben und der Überlegungen des Agenten. Jede Nachricht, die der Gast sendet, wartet auf dich.",
-  "11bb30071c8d00e4": "Der Link kann einmal verwendet werden und läuft nach 24 Stunden ab.",
   "f174b5d3c91658f9": "Der Thread zieht mit seiner Unterhaltung und seinem Code um, einschließlich nicht gepushter Commits und nicht committeter Änderungen. Diese Kopie wird schreibgeschützt.",
   "a87c05459518cd4a": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "7fa8a4d836b4d075": "Dieser Rechner hat keine verknüpften Rechner. Verknüpfe einen in den Einstellungen der Desktop- oder Web-App.",
@@ -14034,5 +14027,36 @@
   "91ebbb425ed98892": "Pfeil nach unten",
   "c9ec5fd8308c90b9": "Pfeil nach links",
   "4bbd443acbc27a55": "Pfeil nach rechts",
-  "a7a5f250087f3203": [["key"], "-Taste"]
+  "a7a5f250087f3203": [["key"], "-Taste"],
+  "80eacbdc4cca9d4e": "Details zum Gastlink",
+  "03f9bd2b75f50443": "Jeder mit dem Link kann beitreten.",
+  "f1d5bf7d6fa3e790": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "dcfa9ef2fbcbf946": "Läuft ab nach",
+  "dbe183a9dbab32db": "Link anzeigen",
+  "d99a22dc0de6b790": "Gastlink konnte nicht abgerufen werden",
+  "7c4d3f4b15279f9d": "Alle, die den Link verwenden, verlieren den Zugriff.",
+  "ed33d2ac47b4e7c5": "Dieser Gastlink ist nicht mehr aktiv.",
+  "335ef1e6788c9f5b": ["Gastlink läuft am ", ["date"], " ab"],
+  "4b0147c5b16e770f": "Verlängern",
+  "93e7e0067274e4b7": "Verlängern um",
+  "a445c39215f545eb": ["Neuer Ablauf: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Verlängern",
+  "b9d8d436e74b94f2": "Link kopieren",
+  "84583e2439a6605e": "Gastlink konnte nicht verlängert werden",
+  "ab95754868c76804": "Läuft nie ab",
+  "6ec4b1012d829a5a": "1 Jahr",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Gast"],
+        "other": [["count"], " Gäste"]
+      }
+    ]
+  ],
+  "3b920b9d4a91546f": "Abgelaufen",
+  "8d407e827a657891": "Weniger als eine Minute übrig",
+  "bebce1b489dc90e1": [["duration"], " übrig"],
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden."
 }

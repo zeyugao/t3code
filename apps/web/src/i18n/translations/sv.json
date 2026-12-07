@@ -9770,10 +9770,8 @@
   "ff14af278ec777a8": ["Avvisa meddelande från ", ["guestName"]],
   "8f08cbfce09b2162": ["Skicka meddelande från ", ["guestName"]],
   "1b8e5125412bfefb": "Dela med gäst",
-  "356ec2ce33231586": "Gästen ser tråden som du gör, inklusive kommandoutdata och agentens resonemang. Varje meddelande gästen skickar väntar på dig.",
   "abd89e9eefedf11b": "Klar",
   "18d166056c1ab6ff": "Sluta dela",
-  "7a2d510eac9e4587": "Gästlänken har gått ut",
   "a43197fc01c3931b": "Tråden kunde inte flyttas.",
   "f8aff030f772cdeb": "Dator att fortsätta på",
   "95aa1ee493ef0d9d": "Frågar länkade maskiner…",
@@ -12590,8 +12588,6 @@
   "5ff008032f77bf33": "Gå med",
   "bbdf85f06b8cc315": "Ägaren ser ditt namn och godkänner varje meddelande innan agenten får det.",
   "dc1543f009a27f50": "Ägaren godkänner varje meddelande",
-  "adbd941b0bcc0657": [["hours"], " h kvar"],
-  "ef237bd6b17dbad7": [["minutes"], " min kvar"],
   "9c9580fffa6eb6c2": ["Bifoga upp till ", ["count"], " filer i ett meddelande."],
   "c82c2e3732669c2f": "Bifogade filer får vara högst 10 MB totalt per meddelande.",
   "b8fa79bd3694a4d5": "Den här filen kan inte bifogas. Bilder måste vara PNG, JPEG, GIF eller WebP.",
@@ -22895,5 +22891,54 @@
   "f9cc358de0f1e2bd": "Flytta till bakgrunden",
   "55f7e343fc32a1b0": "Logghistorik",
   "774914ab6acf3e84": "Tidigare utdata",
-  "7bcb230352ea2491": "Stäng logghistoriken"
+  "7bcb230352ea2491": "Stäng logghistoriken",
+  "84583e2439a6605e": "Det gick inte att förlänga gästlänken",
+  "ab95754868c76804": "Upphör aldrig",
+  "6ec4b1012d829a5a": "1 år",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gäst"],
+        "other": [["count"], " gäster"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Mindre än en minut kvar",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " timme"],
+        "other": [["count"], " timmar"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minut"],
+        "other": [["count"], " minuter"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": [["duration"], " kvar"],
+  "03f9bd2b75f50443": "Alla som har länken kan gå med.",
+  "dcfa9ef2fbcbf946": "Upphör efter",
+  "e99e4f88c2647948": "Skicka eller avvisa väntande gästmeddelanden i tråden innan du skapar en ny länk.",
+  "f44ab172c56a8cd5": "Det gick inte att visa gästlänken.",
+  "a9dd431339f45fa6": "Gästlänken har gått ut",
+  "80eacbdc4cca9d4e": "Detaljer om gästlänken",
+  "335ef1e6788c9f5b": ["Gästlänken upphör att gälla ", ["date"]],
+  "4b0147c5b16e770f": "Förläng",
+  "93e7e0067274e4b7": "Förläng med",
+  "a445c39215f545eb": ["Nytt utgångsdatum: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Förläng",
+  "c5385a5c132bc69a": "Sluta dela?",
+  "7c4d3f4b15279f9d": "Alla som använder länken förlorar åtkomsten.",
+  "f05c8af03f6989ed": "Gäster kan se tråden, inklusive kommandoutdata och agentens resonemang. Varje gästmeddelande behöver ditt godkännande."
 }

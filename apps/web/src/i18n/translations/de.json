@@ -9909,10 +9909,8 @@
   "ff14af278ec777a8": ["Nachricht von ", ["guestName"], " verwerfen"],
   "8f08cbfce09b2162": ["Nachricht von ", ["guestName"], " senden"],
   "1b8e5125412bfefb": "Mit Gast teilen",
-  "356ec2ce33231586": "Der Gast sieht den Thread wie du, einschließlich Befehlsausgabe und Überlegungen des Agenten. Jede Nachricht, die er sendet, wartet auf dich.",
   "abd89e9eefedf11b": "Fertig",
   "18d166056c1ab6ff": "Freigabe beenden",
-  "7a2d510eac9e4587": "Gastlink abgelaufen",
   "a43197fc01c3931b": "Der Thread konnte nicht verschoben werden.",
   "f8aff030f772cdeb": "Rechner, auf dem fortgesetzt wird",
   "95aa1ee493ef0d9d": "Verknüpfte Rechner werden abgefragt…",
@@ -12771,8 +12769,6 @@
   "5ff008032f77bf33": "Beitreten",
   "bbdf85f06b8cc315": "Der Besitzer sieht deinen Namen und genehmigt jede Nachricht, bevor der Agent sie erhält.",
   "dc1543f009a27f50": "Der Besitzer genehmigt jede Nachricht",
-  "adbd941b0bcc0657": ["Noch ", ["hours"], " Std."],
-  "ef237bd6b17dbad7": ["Noch ", ["minutes"], " Min."],
   "9c9580fffa6eb6c2": ["Hänge bis zu ", ["count"], " Dateien an eine Nachricht an."],
   "c82c2e3732669c2f": "Angehängte Dateien dürfen insgesamt bis zu 10 MB pro Nachricht groß sein.",
   "b8fa79bd3694a4d5": "Diese Datei kann nicht angehängt werden. Bilder müssen PNG, JPEG, GIF oder WebP sein.",
@@ -23121,5 +23117,54 @@
   "f9cc358de0f1e2bd": "In den Hintergrund verschieben",
   "55f7e343fc32a1b0": "Protokollverlauf",
   "774914ab6acf3e84": "Frühere Ausgabe",
-  "7bcb230352ea2491": "Protokollverlauf schließen"
+  "7bcb230352ea2491": "Protokollverlauf schließen",
+  "84583e2439a6605e": "Gastlink konnte nicht verlängert werden",
+  "ab95754868c76804": "Läuft nie ab",
+  "6ec4b1012d829a5a": "1 Jahr",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Gast"],
+        "other": [["count"], " Gäste"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Weniger als eine Minute übrig",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Stunde"],
+        "other": [["count"], " Stunden"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Minute"],
+        "other": [["count"], " Minuten"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": [["duration"], " übrig"],
+  "03f9bd2b75f50443": "Jeder mit dem Link kann beitreten.",
+  "dcfa9ef2fbcbf946": "Läuft ab nach",
+  "e99e4f88c2647948": "Sende oder verwirf ausstehende Gastnachrichten im Thread, bevor du einen neuen Link erstellst.",
+  "f44ab172c56a8cd5": "Gastlink konnte nicht angezeigt werden.",
+  "a9dd431339f45fa6": "Gastlink abgelaufen",
+  "80eacbdc4cca9d4e": "Details zum Gastlink",
+  "335ef1e6788c9f5b": ["Gastlink läuft am ", ["date"], " ab"],
+  "4b0147c5b16e770f": "Verlängern",
+  "93e7e0067274e4b7": "Verlängern um",
+  "a445c39215f545eb": ["Neuer Ablauf: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Verlängern",
+  "c5385a5c132bc69a": "Freigabe beenden?",
+  "7c4d3f4b15279f9d": "Alle, die den Link verwenden, verlieren den Zugriff.",
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden."
 }

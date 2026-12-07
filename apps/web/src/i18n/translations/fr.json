@@ -9884,10 +9884,8 @@
   "ff14af278ec777a8": ["Ignorer le message de ", ["guestName"]],
   "8f08cbfce09b2162": ["Envoyer le message de ", ["guestName"]],
   "1b8e5125412bfefb": "Partager avec un invité",
-  "356ec2ce33231586": "L’invité voit le fil comme vous, y compris la sortie des commandes et le raisonnement de l’agent. Chaque message qu’il envoie attend votre validation.",
   "abd89e9eefedf11b": "Terminé",
   "18d166056c1ab6ff": "Arrêter le partage",
-  "7a2d510eac9e4587": "Lien invité expiré",
   "a43197fc01c3931b": "Le fil n’a pas pu être déplacé.",
   "f8aff030f772cdeb": "Machine sur laquelle continuer",
   "95aa1ee493ef0d9d": "Interrogation des machines liées…",
@@ -12716,8 +12714,6 @@
   "5ff008032f77bf33": "Rejoindre",
   "bbdf85f06b8cc315": "Le propriétaire voit votre nom et approuve chaque message avant qu’il parvienne à l’agent.",
   "dc1543f009a27f50": "Le propriétaire approuve chaque message",
-  "adbd941b0bcc0657": ["Encore ", ["hours"], " h"],
-  "ef237bd6b17dbad7": ["Encore ", ["minutes"], " min"],
   "9c9580fffa6eb6c2": ["Joignez jusqu’à ", ["count"], " fichiers à un message."],
   "c82c2e3732669c2f": "Les fichiers joints peuvent totaliser jusqu’à 10 Mo par message.",
   "b8fa79bd3694a4d5": "Ce fichier ne peut pas être joint. Les images doivent être au format PNG, JPEG, GIF ou WebP.",
@@ -23157,5 +23153,54 @@
   "f9cc358de0f1e2bd": "Exécuter en arrière-plan",
   "55f7e343fc32a1b0": "Historique des logs",
   "774914ab6acf3e84": "Sortie précédente",
-  "7bcb230352ea2491": "Fermer l’historique des logs"
+  "7bcb230352ea2491": "Fermer l’historique des logs",
+  "84583e2439a6605e": "Impossible de prolonger le lien d’invitation",
+  "ab95754868c76804": "N’expire jamais",
+  "6ec4b1012d829a5a": "1 an",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " invité"],
+        "other": [["count"], " invités"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Moins d’une minute restante",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " heure"],
+        "other": [["count"], " heures"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minute"],
+        "other": [["count"], " minutes"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": [["duration"], " restant"],
+  "03f9bd2b75f50443": "Toute personne disposant du lien peut rejoindre la discussion.",
+  "dcfa9ef2fbcbf946": "Expire après",
+  "e99e4f88c2647948": "Envoyez ou ignorez les messages d’invités en attente dans la discussion avant de créer un nouveau lien.",
+  "f44ab172c56a8cd5": "Impossible d’afficher le lien d’invitation.",
+  "a9dd431339f45fa6": "Lien invité expiré",
+  "80eacbdc4cca9d4e": "Détails du lien invité",
+  "335ef1e6788c9f5b": ["Le lien d’invitation expire le ", ["date"]],
+  "4b0147c5b16e770f": "Prolonger",
+  "93e7e0067274e4b7": "Prolonger de",
+  "a445c39215f545eb": ["Nouvelle expiration : ", ["date"]],
+  "dea2ef8d7bdba1f1": "Prolonger",
+  "c5385a5c132bc69a": "Arrêter le partage ?",
+  "7c4d3f4b15279f9d": "Toutes les personnes qui utilisent le lien perdront leur accès.",
+  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé."
 }

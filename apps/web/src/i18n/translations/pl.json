@@ -10795,10 +10795,8 @@
   "ff14af278ec777a8": ["Zamknij wiadomość od ", ["guestName"]],
   "8f08cbfce09b2162": ["Wyślij wiadomość od ", ["guestName"]],
   "1b8e5125412bfefb": "Udostępnij gościowi",
-  "356ec2ce33231586": "Gość widzi wątek tak jak Ty, łącznie z wynikami poleceń i rozumowaniem agenta. Każda wiadomość od niego czeka na Ciebie.",
   "abd89e9eefedf11b": "Gotowe",
   "18d166056c1ab6ff": "Przestań udostępniać",
-  "7a2d510eac9e4587": "Link gościa wygasł",
   "a43197fc01c3931b": "Nie udało się przenieść wątku.",
   "f8aff030f772cdeb": "Komputer, na którym kontynuować",
   "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
@@ -13720,8 +13718,6 @@
   "5ff008032f77bf33": "Dołącz",
   "bbdf85f06b8cc315": "Właściciel widzi Twoje imię i zatwierdza każdą wiadomość, zanim dotrze ona do agenta.",
   "dc1543f009a27f50": "Właściciel zatwierdza każdą wiadomość",
-  "adbd941b0bcc0657": ["Pozostało ", ["hours"], " h"],
-  "ef237bd6b17dbad7": ["Pozostało ", ["minutes"], " min"],
   "9c9580fffa6eb6c2": ["Możesz załączyć do wiadomości maksymalnie ", ["count"], " plików."],
   "c82c2e3732669c2f": "Załączone pliki mogą łącznie mieć do 10 MB na wiadomość.",
   "b8fa79bd3694a4d5": "Tego pliku nie można załączyć. Obrazy muszą być w formacie PNG, JPEG, GIF lub WebP.",
@@ -20286,10 +20282,10 @@
       "count",
       "plural",
       {
+        "one": [["count"], " dzień"],
         "few": [["count"], " dni"],
         "many": [["count"], " dni"],
-        "one": [["count"], " dzień"],
-        "other": [["count"], " dni"]
+        "other": [["count"], " dnia"]
       }
     ]
   ],
@@ -24689,5 +24685,60 @@
   "f9cc358de0f1e2bd": "Przenieś do tła",
   "55f7e343fc32a1b0": "Historia logów",
   "774914ab6acf3e84": "Wcześniejsze dane wyjściowe",
-  "7bcb230352ea2491": "Zamknij historię logów"
+  "7bcb230352ea2491": "Zamknij historię logów",
+  "84583e2439a6605e": "Nie udało się przedłużyć linku dla gości",
+  "ab95754868c76804": "Nigdy nie wygasa",
+  "6ec4b1012d829a5a": "1 rok",
+  "5d3d373117c5cead": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gość"],
+        "few": [["count"], " gości"],
+        "many": [["count"], " gości"],
+        "other": [["count"], " gościa"]
+      }
+    ]
+  ],
+  "8d407e827a657891": "Pozostała mniej niż minuta",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " godzina"],
+        "few": [["count"], " godziny"],
+        "many": [["count"], " godzin"],
+        "other": [["count"], " godziny"]
+      }
+    ]
+  ],
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minuta"],
+        "few": [["count"], " minuty"],
+        "many": [["count"], " minut"],
+        "other": [["count"], " minuty"]
+      }
+    ]
+  ],
+  "bebce1b489dc90e1": ["Pozostało: ", ["duration"]],
+  "03f9bd2b75f50443": "Każdy, kto ma link, może dołączyć.",
+  "dcfa9ef2fbcbf946": "Wygasa po",
+  "e99e4f88c2647948": "Przed utworzeniem nowego linku wyślij lub odrzuć oczekujące wiadomości gości w wątku.",
+  "f44ab172c56a8cd5": "Nie udało się pokazać linku dla gości.",
+  "a9dd431339f45fa6": "Link gościa wygasł",
+  "80eacbdc4cca9d4e": "Szczegóły linku dla gości",
+  "335ef1e6788c9f5b": ["Link dla gości wygasa ", ["date"]],
+  "4b0147c5b16e770f": "Przedłuż",
+  "93e7e0067274e4b7": "Przedłuż o",
+  "a445c39215f545eb": ["Nowy termin wygaśnięcia: ", ["date"]],
+  "dea2ef8d7bdba1f1": "Przedłuż",
+  "c5385a5c132bc69a": "Przestać udostępniać?",
+  "7c4d3f4b15279f9d": "Wszyscy korzystający z linku stracą dostęp.",
+  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody."
 }

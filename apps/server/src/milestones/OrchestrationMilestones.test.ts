@@ -176,11 +176,14 @@ it.effect("tells each thread transition once, with its lineage", () =>
         },
       }) satisfies OrchestrationV2DomainEvent;
     const shareId = GuestShareId.make("share:milestone");
+    const sam = { id: "beef0000-0000-4000-a000-000000000000", name: "Sam" };
+    const lee = { id: "beef0000-0000-4000-a000-000000000001", name: "Lee" };
     const guestMessage = (id: string, status: ThreadGuestMessage["status"]) => ({
       id: GuestMessageId.make(id),
       text: "Can you also check the docs?",
       status,
       submittedAt: DateTime.formatIso(now),
+      guest: id === "guest:one" ? sam : lee,
     });
     const shared = (
       id: string,
@@ -196,7 +199,8 @@ it.effect("tells each thread transition once, with its lineage", () =>
                 host: "tunnel.example",
                 createdAt: DateTime.formatIso(now),
                 expiresAt: DateTime.formatIso(now),
-                guestName: "Sam",
+                guestName: null,
+                reusable: true,
                 messages,
               },
       };
@@ -284,10 +288,12 @@ it.effect("tells each thread transition once, with its lineage", () =>
       ),
       [stepThreadId],
     );
-    const [, child, asked, answered, , sent, , closed, woke] = events;
+    const [, child, asked, answered, samRequest, sent, leeRequest, closed, woke] = events;
     assert.deepInclude(child, { outcome: "failed", projectId: parent.projectId });
     assert.deepInclude(asked, { kind: "approval" });
     assert.deepInclude(answered, { resolution: "resolved", actor: { type: "user" } });
+    assert.deepInclude(samRequest, { actor: { type: "guest", id: sam.id, label: sam.name } });
+    assert.deepInclude(leeRequest, { actor: { type: "guest", id: lee.id, label: lee.name } });
     assert.deepInclude(sent, { resolution: "sent" });
     assert.deepInclude(closed, { resolution: "closed" });
     assert.deepInclude(woke, {
