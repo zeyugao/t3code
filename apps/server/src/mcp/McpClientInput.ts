@@ -63,7 +63,7 @@ const accepted = Effect.fnUntraced(function* (id: string | undefined, state?: st
   if (requests === undefined) return "accepted" as const;
   const { sessions, thread } = requests;
   const request =
-    id === undefined ? undefined : yield* sessions.takeApprovalRequest(thread.threadId, id);
+    id === undefined ? undefined : yield* sessions.takeApprovalRequest(thread.threadId, id, thread);
   if (!(yield* sessions.areApprovalRequestsShown(thread.providerInstanceId))) {
     return "accepted" as const;
   }
@@ -86,7 +86,7 @@ export const answered = Effect.fn("McpClientInput.answered")(function* (key: str
   if (answer.action === "accept") return { state, answer: yield* accepted(id, state) };
   const requests = yield* threadRequests;
   if (requests !== undefined && id !== undefined) {
-    yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, id);
+    yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, id, requests.thread);
   }
   return { state, answer: "declined" as const };
 });
@@ -121,11 +121,15 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   const record =
     requests === undefined
       ? Effect.undefined
-      : requests.sessions.recordApprovalRequest(requests.thread.threadId, {
-          message: input.message,
-          pushHooks: input.pushHooks,
-          state: input.state,
-        });
+      : requests.sessions.recordApprovalRequest(
+          requests.thread.threadId,
+          {
+            message: input.message,
+            pushHooks: input.pushHooks,
+            state: input.state,
+          },
+          requests.thread,
+        );
 
   // A session: the server asks over it and waits here for the answer.
   const session = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
@@ -143,7 +147,11 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
       Effect.ensuring(
         requests === undefined || recorded === undefined
           ? Effect.void
-          : requests.sessions.forgetApprovalRequest(requests.thread.threadId, recorded),
+          : requests.sessions.forgetApprovalRequest(
+              requests.thread.threadId,
+              recorded,
+              requests.thread,
+            ),
       ),
     );
   }
@@ -154,7 +162,11 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   if (answer !== undefined && sent?.state === input.state) {
     if (answer.action === "accept") return yield* accepted(sent.id, sent.state);
     if (requests !== undefined && sent.id !== undefined) {
-      yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, sent.id);
+      yield* requests.sessions.forgetApprovalRequest(
+        requests.thread.threadId,
+        sent.id,
+        requests.thread,
+      );
     }
     return "declined";
   }

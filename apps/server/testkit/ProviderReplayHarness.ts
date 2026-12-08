@@ -334,20 +334,13 @@ export function layerWithRegistry<Error>(
           ProjectionStore.ProjectionStoreV2,
           Effect.map(ProjectionStore.ProjectionStoreV2, wrapProjectionStore),
         ).pipe(Layer.provide(ProjectionStore.layer));
-  // Replays were recorded without T3's MCP server, so no provider session is handed one.
-  const layerMcpProviderSessions = Layer.effect(
-    McpProviderSessions.McpProviderSessions,
-    Effect.map(McpProviderSessions.McpProviderSessions, (sessions) => ({
-      ...sessions,
-      set: () => Effect.void,
-    })),
-  ).pipe(Layer.provide(McpProviderSessions.layer));
+  // Recorded providers never saw T3's MCP server. Give the adapters an empty
+  // store while the session manager keeps its own credentials across turns.
+  const adapterMcpSessions = Layer.fresh(McpProviderSessions.layer);
   const layerContinuationRequests =
     options.continuationRequests ?? ProviderContinuationRequests.layer;
   const layerLeaves = Layer.mergeAll(
-    registryLayer.pipe(
-      Layer.provide(Layer.merge(layerContinuationRequests, layerMcpProviderSessions)),
-    ),
+    registryLayer.pipe(Layer.provide(Layer.merge(layerContinuationRequests, adapterMcpSessions))),
     layerContinuationRequests,
     RuntimePolicy.layerEnforcingCeiling.pipe(
       Layer.provide(
@@ -399,7 +392,7 @@ export function layerWithRegistry<Error>(
         Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)(
           options.providerInstances ?? { getInstance: () => Effect.undefined },
         ),
-        layerMcpProviderSessions,
+        McpProviderSessions.layer,
         McpSessionRegistryTestkit.layer,
         layerServerSettings,
         layerServerConfig,
