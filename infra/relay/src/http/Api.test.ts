@@ -1086,6 +1086,9 @@ describe("relay routing fallback", () => {
             Layer.provide([
               layerPublisher,
               layerSignatures,
+              Layer.succeed(AgentActivityPublisher.AgentActivityPublishRateLimiter, {
+                allow: () => Effect.succeed(true),
+              }),
               Layer.mock(HeldHooks.HeldHooks, {}),
               Layer.mock(DesktopCompletionPresence.DesktopCompletionPresence, {
                 renew: (input) =>
