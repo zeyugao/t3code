@@ -1176,7 +1176,11 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
     let root = state;
     while (root.parentSubagent !== null) root = root.parentSubagent.parentState;
     const appThreadId = root.providerThread.appThreadId;
-    const tools = appThreadId === null ? undefined : (yield* mcpSessions.read(appThreadId))?.tools;
+    const tools =
+      appThreadId === null
+        ? undefined
+        : (yield* mcpSessions.read(appThreadId, root.providerThread.providerSessionId ?? undefined))
+            ?.tools;
     return openCodePermissionRules(policy, tools?.disabledSkills);
   });
 
@@ -1228,7 +1232,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             : {}),
         });
 
-        const mcpSession = yield* mcpSessions.read(input.threadId);
+        const mcpSession = yield* mcpSessions.read(input.threadId, input.providerSessionId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
         const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
           hasT3Mcp,
@@ -4512,7 +4516,8 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
                 });
               }
               const disabledSkills =
-                (yield* mcpSessions.read(threadInput.threadId))?.tools?.disabledSkills ?? [];
+                (yield* mcpSessions.read(threadInput.threadId, input.providerSessionId))?.tools
+                  ?.disabledSkills ?? [];
               const permission = openCodePermissionRules(threadInput.runtimePolicy, disabledSkills);
               // OpenCode generates a title only when session.create leaves it unset.
               const response = yield* sdkCall("session.create", { permission }, () =>
@@ -5254,7 +5259,8 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
                 const disabledSkills =
                   appThreadId === null
                     ? []
-                    : ((yield* mcpSessions.read(appThreadId))?.tools?.disabledSkills ?? []);
+                    : ((yield* mcpSessions.read(appThreadId, input.providerSessionId))?.tools
+                        ?.disabledSkills ?? []);
                 yield* sdkCall("session.update", { sessionID: fork.id }, () =>
                   client.session.update({
                     sessionID: fork.id,

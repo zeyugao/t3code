@@ -1577,7 +1577,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           ? "failed"
           : status;
       yield* emitNode(state, turn, nativeId, "tool_call", settled, startedAt, completedAt);
-      const mcpOwnerThreadId = rootOf(state).providerThread.appThreadId ?? turn.input.threadId;
+      const rootThread = rootOf(state).providerThread;
+      const mcpOwnerThreadId = rootThread.appThreadId ?? turn.input.threadId;
+      const mcpRuntime = { runtimeSessionId: rootThread.providerSessionId ?? undefined };
       const mcpServerName =
         status === "running" ? undefined : yield* mcpServerNameFor(mcpOwnerThreadId);
       const nestedSentMessages: Array<{
@@ -1604,6 +1606,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             mcpOwnerThreadId,
             SEND_TO_USER_TOOL_NAME,
             input,
+            undefined,
+            mcpRuntime,
           );
           const sentMessage = sentMessageFromToolItem({
             toolName: SEND_TO_USER_TOOL_NAME,
@@ -1659,7 +1663,12 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         const pageId = `${nativeId}:${HTML_RENDER_TOOL_NAME}:${index}`;
         if (turn.takenPages.has(pageId)) continue;
         turn.takenPages.add(pageId);
-        const page = yield* mcpSessions.takeHtmlRender(mcpOwnerThreadId, input);
+        const page = yield* mcpSessions.takeHtmlRender(
+          mcpOwnerThreadId,
+          input,
+          undefined,
+          mcpRuntime,
+        );
         if (page === undefined || page.attachmentId === returnedPage?.attachmentId) continue;
         recoveredItems.push({
           index,
@@ -4468,7 +4477,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       const tools =
         appThreadId === null
           ? undefined
-          : (yield* mcpSessions.read(ThreadId.make(appThreadId)))?.tools;
+          : (yield* mcpSessions.read(ThreadId.make(appThreadId), input.providerSessionId))?.tools;
       const servers = tools?.servers ?? [];
       const prefix =
         appThreadId === null || servers.length === 0
@@ -4921,7 +4930,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       state: ThreadState,
       turnInput: ProviderAdapter.ProviderAdapterTurnInput,
     ) {
-      const mcpSession = yield* mcpSessions.read(turnInput.threadId);
+      const mcpSession = yield* mcpSessions.read(turnInput.threadId, input.providerSessionId);
       const directory = turnInput.runtimePolicy.cwd ?? host.paths.cwd;
       const name = yield* mcpServerNameFor(turnInput.threadId);
       // An external server may not reach T3's MCP endpoint, as with 1.x.
