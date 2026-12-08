@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -18,6 +18,7 @@ import { routineSpan } from "@t3tools/shared/observability";
 export interface McpCredentialRequest {
   readonly threadId: ThreadId;
   readonly providerInstanceId: ProviderInstanceId;
+  readonly runtimeSessionId?: ProviderSessionId;
   /** False omits the preview capability wherever the token is honored. Defaults to full access. */
   readonly browserToolsAvailable?: boolean;
   readonly capabilities?: ReadonlySet<McpInvocationContext.McpCapability>;
@@ -28,12 +29,21 @@ export interface McpIssuedCredential {
   readonly config: McpProviderSession.McpProviderSessionConfig;
 }
 
+export interface McpCredentialAccess {
+  readonly capabilities: ReadonlySet<McpInvocationContext.McpCapability>;
+  readonly subagent: boolean;
+}
+
 export interface McpSessionRegistryShape {
   readonly issue: (request: McpCredentialRequest) => Effect.Effect<McpIssuedCredential>;
   readonly resolve: (
     rawToken: string,
   ) => Effect.Effect<McpInvocationContext.McpThreadInvocationScope | undefined>;
-  readonly touch: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly refresh: (
+    rawToken: string,
+    access?: McpCredentialAccess,
+  ) => Effect.Effect<McpInvocationContext.McpThreadInvocationScope | undefined>;
+  readonly touch: (threadId: ThreadId, runtimeSessionId?: ProviderSessionId) => Effect.Effect<void>;
   readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
   readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
@@ -138,6 +148,9 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         thread: {
           threadId: ThreadId.make(request.threadId),
           providerSessionId,
+          ...(request.runtimeSessionId === undefined
+            ? {}
+            : { runtimeSessionId: request.runtimeSessionId }),
           providerInstanceId: ProviderInstanceId.make(request.providerInstanceId),
           subagent: request.subagent === true,
         },
@@ -161,6 +174,9 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           environmentId,
           threadId: scope.thread.threadId,
           providerSessionId,
+          ...(request.runtimeSessionId === undefined
+            ? {}
+            : { runtimeSessionId: request.runtimeSessionId }),
           providerInstanceId: scope.thread.providerInstanceId,
           endpoint,
           authorizationHeader: `Bearer ${rawToken}`,
@@ -193,14 +209,44 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     );
   });
 
+  const refresh: McpSessionRegistryShape["refresh"] = Effect.fn("McpSessionRegistry.refresh")(
+    function* (rawToken, access) {
+      const tokenHash = yield* hashToken(rawToken);
+      const alive = yield* currentAliveMark;
+      return yield* SynchronizedRef.modify(state, ({ records }) => {
+        const record = records.get(tokenHash);
+        if (record === undefined) return [undefined, { records }] as const;
+        const scope =
+          access === undefined
+            ? record.scope
+            : {
+                ...record.scope,
+                thread: { ...record.scope.thread, subagent: access.subagent },
+                capabilities: access.capabilities,
+              };
+        const next = new Map(records).set(tokenHash, {
+          ...record,
+          scope,
+          lastAlive: alive,
+          expired: false,
+        });
+        return [scope, { records: next }] as const;
+      });
+    },
+  );
+
   const touch: McpSessionRegistryShape["touch"] = Effect.fn("McpSessionRegistry.touch")(
-    function* (threadId) {
+    function* (threadId, runtimeSessionId) {
       yield* SynchronizedRef.updateEffect(state, ({ records }) =>
         Effect.gen(function* () {
           const alive = yield* currentAliveMark;
           const next = new Map(records);
           for (const [tokenHash, record] of records) {
-            if (record.scope.thread.threadId === threadId) {
+            if (
+              record.scope.thread.threadId === threadId &&
+              (runtimeSessionId === undefined ||
+                record.scope.thread.runtimeSessionId === runtimeSessionId)
+            ) {
               next.set(tokenHash, {
                 ...record,
                 lastAlive: latestAliveMark(record.lastAlive, alive),
@@ -222,6 +268,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   return McpSessionRegistry.of({
     issue,
     resolve,
+    refresh,
     touch,
     revokeProviderSession: Effect.fn("McpSessionRegistry.revokeProviderSession")(
       function* (providerSessionId) {
@@ -255,8 +302,13 @@ const make = Effect.acquireRelease(
 
 export const layer = Layer.effect(McpSessionRegistry, make);
 
-export const touchActiveMcpThread = (threadId: ThreadId): Effect.Effect<void> =>
-  activeMcpSessionRegistry ? activeMcpSessionRegistry.touch(threadId) : Effect.void;
+export const touchActiveMcpThread = (
+  threadId: ThreadId,
+  runtimeSessionId: ProviderSessionId,
+): Effect.Effect<void> =>
+  activeMcpSessionRegistry
+    ? activeMcpSessionRegistry.touch(threadId, runtimeSessionId)
+    : Effect.void;
 
 export const __testing = {
   make: makeWithOptions,

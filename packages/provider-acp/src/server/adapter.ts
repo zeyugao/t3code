@@ -2829,11 +2829,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         }),
     ).pipe(Effect.map((pairs) => new Map(pairs)));
   // Terminals only need the MCP env, so they skip the executable lookups readMcpContext does.
-  const readTerminalEnvironment = (threadId: ThreadId | null) =>
+  const readTerminalEnvironment = (
+    threadId: ThreadId | null,
+    runtimeSessionId: ProviderAdapter.ProviderAdapterOpenSessionInput["providerSessionId"],
+  ) =>
     threadId === null || options.clientTerminals === undefined
       ? Effect.undefined
       : mcpSessions
-          .read(threadId)
+          .read(threadId, runtimeSessionId)
           .pipe(
             Effect.map((session) =>
               session === undefined
@@ -2845,6 +2848,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
     threadId: ThreadId | null,
     cwd: string,
     workspaceEnvironment: NodeJS.ProcessEnv,
+    runtimeSessionId: ProviderAdapter.ProviderAdapterOpenSessionInput["providerSessionId"],
   ) =>
     threadId === null
       ? Effect.succeed(
@@ -2852,7 +2856,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         )
       : Effect.gen(function* () {
           const session = yield* McpProviderSession.withCommandsOnFirstUse(
-            yield* mcpSessions.read(threadId),
+            yield* mcpSessions.read(threadId, runtimeSessionId),
             {
               agent: "acp",
               cwd,
@@ -2904,8 +2908,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const sessionCwd = input.runtimePolicy.cwd ?? process.cwd();
         const readSessionMcpContext = (threadId: ThreadId | null) =>
           Object.keys(workspaceEnvironment).length === 0
-            ? readMcpContext(threadId, sessionCwd, workspaceEnvironment)
-            : readMcpContext(threadId, sessionCwd, workspaceEnvironment).pipe(
+            ? readMcpContext(threadId, sessionCwd, workspaceEnvironment, input.providerSessionId)
+            : readMcpContext(
+                threadId,
+                sessionCwd,
+                workspaceEnvironment,
+                input.providerSessionId,
+              ).pipe(
                 Effect.map((context): AcpMcpContext => ({
                   ...context,
                   processEnvironment: { ...context.processEnvironment, ...workspaceEnvironment },
@@ -2913,14 +2922,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               );
         const readSessionTerminalEnvironment = (threadId: ThreadId | null) =>
           Object.keys(workspaceEnvironment).length === 0
-            ? readTerminalEnvironment(threadId)
-            : readTerminalEnvironment(threadId).pipe(
+            ? readTerminalEnvironment(threadId, input.providerSessionId)
+            : readTerminalEnvironment(threadId, input.providerSessionId).pipe(
                 Effect.map((environment) =>
                   environment === undefined
                     ? undefined
                     : { ...environment, ...workspaceEnvironment },
                 ),
               );
+        const mcpRuntime = { runtimeSessionId: input.providerSessionId };
         const sessionScope = yield* Effect.scope;
         let itemIdentityVersion: 2 | undefined =
           input.initialProviderItemIdentityVersion ??
@@ -7100,6 +7110,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     context.input.threadId,
                     input,
                     htmlRenderFromToolItem({ toolName, output }),
+                    mcpRuntime,
                   );
                 }
               } else if (callInputKey !== undefined) {
@@ -7116,6 +7127,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     resolvedT3Tool,
                     input,
                     reportedError,
+                    mcpRuntime,
                   );
                   if (drained !== undefined) {
                     context.drainedToolResultKeys.add(callInputKey);
@@ -7131,9 +7143,19 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 output: acpMcpToolCallOutput(previous?.data.rawOutput ?? previous?.data.content),
               });
               const page = reportedPage
-                ? yield* mcpSessions.takeHtmlRender(context.input.threadId, input, reportedPage)
+                ? yield* mcpSessions.takeHtmlRender(
+                    context.input.threadId,
+                    input,
+                    reportedPage,
+                    mcpRuntime,
+                  )
                 : (previousPage ??
-                  (yield* mcpSessions.takeHtmlRender(context.input.threadId, input)));
+                  (yield* mcpSessions.takeHtmlRender(
+                    context.input.threadId,
+                    input,
+                    undefined,
+                    mcpRuntime,
+                  )));
               if (reportedPage === undefined && page !== undefined) {
                 output = { htmlRender: page };
                 context.tools.set(toolCall.toolCallId, {
@@ -7160,6 +7182,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     resolvedT3Tool,
                     input,
                     reportedOutput,
+                    mcpRuntime,
                   );
                   if (drained !== undefined) {
                     context.drainedToolResultKeys.add(callInputKey);
@@ -7178,6 +7201,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     resolvedT3Tool,
                     input,
                     undefined,
+                    mcpRuntime,
                   );
                   if (recoveredOutput !== undefined) {
                     context.drainedToolResultKeys.add(callInputKey);
@@ -7345,7 +7369,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ) {
             return;
           }
-          const session = yield* mcpSessions.read(context.input.threadId);
+          const session = yield* mcpSessions.read(context.input.threadId, input.providerSessionId);
           const names =
             session === undefined
               ? []
@@ -11139,7 +11163,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             context.toolUpdatesSkipped.set(toolCallId, TOOL_UPDATE_PERSIST_EVERY);
             yield* emitTool(context, tool);
           }
-          yield* mcpSessions.clearToolResults(context.input.threadId);
+          yield* mcpSessions.clearToolResults(context.input.threadId, mcpRuntime);
           yield* settlePendingPromptSteers(context, settledStatus);
           yield* closeTextStreams(context);
           if (settledStatus === "completed") yield* markClosingAssistantSegments(context);
@@ -11994,7 +12018,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           sessionId: string,
         ) {
-          const mcpSession = yield* mcpSessions.read(turnInput.threadId);
+          const mcpSession = yield* mcpSessions.read(turnInput.threadId, input.providerSessionId);
           const toolExposure = mcpToolExposureMode(flavor.deferMcpTools);
           const instructionState = {
             interactionMode: turnInput.runtimePolicy.interactionMode,
@@ -14479,11 +14503,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     driver,
                     forkInput.sourceProviderThread,
                   );
-                  const mcpContext = yield* readMcpContext(
-                    forkInput.targetThreadId,
-                    sessionCwd,
-                    workspaceEnvironment,
-                  );
+                  const mcpContext = yield* readSessionMcpContext(forkInput.targetThreadId);
                   prepareTerminalEnvironment(mcpContext.processEnvironment);
                   const forked = yield* runtime.forkSession(
                     sourceSessionId,

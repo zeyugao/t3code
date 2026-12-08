@@ -1,5 +1,5 @@
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId, ProviderSessionId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2LinkedSender,
   OrchestrationV2ThreadReference,
@@ -33,6 +33,7 @@ export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 export interface McpThreadCaller {
   readonly threadId: ThreadId;
   readonly providerSessionId: string;
+  readonly runtimeSessionId?: ProviderSessionId;
   readonly providerInstanceId: ProviderInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;

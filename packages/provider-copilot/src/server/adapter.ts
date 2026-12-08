@@ -651,7 +651,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
       const environment: NodeJS.ProcessEnv = {
         ...McpProviderSession.withAgentDeviceEnvironment(
           options.environment,
-          yield* mcpSessions.read(input.threadId),
+          yield* mcpSessions.read(input.threadId, input.providerSessionId),
         ),
         ...workspaceEnvironment(input.runtimePolicy, options.environment),
         // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
@@ -1674,7 +1674,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
         const threadId = state.appThreadId;
         const failed = status === "failed" || status === "needs-auth";
         const gateway = failed
-          ? (yield* mcpSessions.read(threadId))?.gatewaySignInRequired
+          ? (yield* mcpSessions.read(threadId, input.providerSessionId))?.gatewaySignInRequired
           : undefined;
         const signIn =
           status === "needs-auth" || (gateway !== undefined && (yield* gateway(server)));
@@ -2105,7 +2105,9 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             ): Promise<CopilotElicitationResult> => {
               // T3 Code's own tools ask for approval this way, and only the user can give it.
               const own = await runPromise(
-                mcpSessions.findApprovalRequest(state.appThreadId, request.message),
+                mcpSessions.findApprovalRequest(state.appThreadId, request.message, {
+                  runtimeSessionId: input.providerSessionId,
+                }),
               );
               const { url } = request;
               const form =
@@ -2162,6 +2164,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
                       state.appThreadId,
                       request.message,
                       result.action === "accept",
+                      { runtimeSessionId: input.providerSessionId },
                     ),
                   );
                 }
@@ -2277,7 +2280,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
         state.policy = policy;
         const threadCwd = policy.cwd ?? cwd;
         const mcp = yield* McpProviderSession.withCommandsOnFirstUse(
-          yield* mcpSessions.read(state.appThreadId),
+          yield* mcpSessions.read(state.appThreadId, input.providerSessionId),
           { agent: "copilot", cwd: threadCwd, environment },
         );
         const agentFeedback = yield* host.settings.get.pipe(
