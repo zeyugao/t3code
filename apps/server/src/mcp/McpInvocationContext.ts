@@ -6,6 +6,7 @@ import {
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
   type ProviderInstanceId,
+  type ProviderSessionId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
@@ -32,6 +33,7 @@ export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 export interface McpThreadCaller {
   readonly threadId: ThreadId;
   readonly providerSessionId: string;
+  readonly runtimeSessionId?: ProviderSessionId;
   readonly providerInstanceId: ProviderInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;

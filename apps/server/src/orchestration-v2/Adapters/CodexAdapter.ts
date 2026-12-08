@@ -2429,9 +2429,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
-  const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
+  const gatewaySignInRequired = (
+    threadId: ThreadId,
+    runtimeSessionId: ProviderAdapter.ProviderAdapterOpenSessionInput["providerSessionId"],
+    server: string,
+  ) =>
     mcpSessions
-      .read(threadId)
+      .read(threadId, runtimeSessionId)
       .pipe(
         Effect.flatMap((session) =>
           session?.gatewaySignInRequired === undefined
@@ -2439,8 +2443,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             : session.gatewaySignInRequired(server),
         ),
       );
-  const readMcpSession = (threadId: ThreadId | null) =>
-    threadId === null ? Effect.undefined : mcpSessions.read(threadId);
+  const readMcpSession = (
+    threadId: ThreadId | null,
+    runtimeSessionId: ProviderAdapter.ProviderAdapterOpenSessionInput["providerSessionId"],
+  ) => (threadId === null ? Effect.undefined : mcpSessions.read(threadId, runtimeSessionId));
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
   return ProviderAdapter.ProviderAdapter.of({
@@ -3150,7 +3156,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               yield* mcpSessions.reportStartup(threadId, adapterOptions.instanceId, name, null);
               continue;
             }
-            const signIn = needsAuth || (yield* gatewaySignInRequired(threadId, name));
+            const signIn =
+              needsAuth || (yield* gatewaySignInRequired(threadId, input.providerSessionId, name));
             const providerThreadId =
               root?.id ??
               idAllocator.derive.providerThread({ driver: CODEX_PROVIDER, nativeThreadId });
@@ -7230,7 +7237,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             // T3's own tools leave what they ask with the thread's MCP session while they wait.
             // A request is T3's when it is one of those, whatever a server calls itself.
             const ownRequest = CODEX_T3_MCP_SERVERS.has(payload.serverName)
-              ? yield* mcpSessions.findApprovalRequest(context.input.threadId, payload.message)
+              ? yield* mcpSessions.findApprovalRequest(context.input.threadId, payload.message, {
+                  runtimeSessionId: input.providerSessionId,
+                })
               : undefined;
             // T3 Code asks only when a person has to answer, so its own request is never
             // answered here: a turn's runtime mode alone does not say the thread is in Full access.
@@ -7302,6 +7311,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 context.input.threadId,
                 payload.message,
                 response.action === "accept",
+                { runtimeSessionId: input.providerSessionId },
               );
             }
             return response;
@@ -7755,8 +7765,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               event.status === "completed" &&
               nativeThreadId != null
             ) {
-              const hasPendingWake = (yield* mcpSessions.read(input.context.input.threadId))
-                ?.hasPendingWake;
+              const hasPendingWake = (yield* mcpSessions.read(
+                input.context.input.threadId,
+                input.context.input.providerThread.providerSessionId ?? undefined,
+              ))?.hasPendingWake;
               // Decided under the permit before the hold exists, so no continuation can adopt it first.
               const waitsForWake = hasPendingWake === undefined ? false : yield* hasPendingWake;
               goalHolds.set(nativeThreadId, {
@@ -8879,7 +8891,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               appThreadByNativeThread.set(threadId, turnInput.threadId);
               yield* reportStartupPhase();
             }
-            const mcpSession = yield* mcpSessions.read(turnInput.threadId);
+            const mcpSession = yield* mcpSessions.read(turnInput.threadId, input.providerSessionId);
             const models = adapterOptions.models === undefined ? [] : yield* adapterOptions.models;
             const config = yield* client
               .request("config/read", { cwd: turnInput.runtimePolicy.cwd, includeLayers: false })
@@ -9345,7 +9357,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           request.pipe(
             Effect.catchIf(isCodexThreadNotFoundError, () =>
               Effect.all([
-                readMcpSession(providerThread.appThreadId),
+                readMcpSession(providerThread.appThreadId, input.providerSessionId),
                 // Codex resumes in the thread's saved cwd, whose project config can add servers.
                 readCodexThreadHistoryMetadata(client.raw, threadId).pipe(
                   Effect.map(({ cwd }) => cwd),
@@ -9546,7 +9558,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               Effect.andThen(ensureInitialized),
               Effect.andThen(
                 Effect.all([
-                  mcpSessions.read(threadInput.threadId),
+                  mcpSessions.read(threadInput.threadId, input.providerSessionId),
                   readMcpServerNames(threadInput.runtimePolicy.cwd),
                   adapterOptions.models ?? Effect.succeed([]),
                   backgroundCompactionEnabled,
@@ -9615,7 +9627,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: asyncCompaction,
                   threadId: appThreadId,
-                  mcpSession: yield* readMcpSession(appThreadId),
+                  mcpSession: yield* readMcpSession(appThreadId, input.providerSessionId),
                   mcpServerNames,
                   ...(threadInput.modelSelection === undefined
                     ? {}
@@ -10856,7 +10868,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   ...codexThreadRuntimeParams({
                     backgroundCompaction: asyncCompaction,
                     threadId: threadInput.providerThread.appThreadId,
-                    mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
+                    mcpSession: yield* readMcpSession(
+                      threadInput.providerThread.appThreadId,
+                      input.providerSessionId,
+                    ),
                     mcpServerNames,
                   }),
                 });
@@ -10911,7 +10926,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: forkBackgroundCompaction,
                   threadId: threadInput.targetThreadId,
-                  mcpSession: yield* mcpSessions.read(threadInput.targetThreadId),
+                  mcpSession: yield* mcpSessions.read(
+                    threadInput.targetThreadId,
+                    input.providerSessionId,
+                  ),
                   mcpServerNames,
                   ...(threadInput.modelSelection === undefined
                     ? {}
