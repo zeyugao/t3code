@@ -226,6 +226,7 @@ const withHarness = <A, E>(
     readonly unrouted?: boolean;
     /** The provider can't connect a server again in its live session. */
     readonly noReconnect?: boolean;
+    readonly noNativeSignIn?: boolean;
     /** Another thread still works on the shared provider session. */
     readonly othersWorking?: boolean;
   },
@@ -278,7 +279,7 @@ const withHarness = <A, E>(
     { name: "mcp-sign-in" },
     ProviderAdapterRegistry.layerFromAdapters([
       makeSessionAdapter({
-        mcpSignIn,
+        ...(options.noNativeSignIn ? {} : { mcpSignIn }),
         onRelease: () => {
           releasedCount += 1;
         },
@@ -372,6 +373,7 @@ const withHarness = <A, E>(
         providerInstanceId: claude,
         threadId,
         credentialId: "cred-a",
+        runtimeSessionId: providerSessionId,
         endpoint: "http://127.0.0.1/mcp",
         authorizationHeader: "Bearer test",
         tools: agentTools(
@@ -409,6 +411,17 @@ it.effect("signs a gateway server in through T3, then reopens the idle agent thr
       );
     }
   }),
+);
+
+it.effect("reopens an idle Gateway session whose adapter has no native MCP sign-in", () =>
+  withHarness({ enabled: true, routed: true, noNativeSignIn: true }, ({ service, calls }) =>
+    Effect.gen(function* () {
+      yield* service.start(input);
+      yield* service.complete({ ...input, callbackUrl });
+      assert.deepStrictEqual(calls.t3Completed, [callbackUrl]);
+      assert.strictEqual(calls.released(), 1);
+    }),
+  ),
 );
 
 it.effect("keeps the agent's own sign-in when Labs is off or T3 can't sign the server in", () =>

@@ -202,6 +202,8 @@ const serve = Effect.gen(function* () {
                   browserToolsAvailable: false,
                 },
               }),
+            refresh: (presented) =>
+              Effect.succeed(presented === threadToken ? threadScope : undefined),
             resolve: (presented) =>
               Effect.succeed(presented === threadToken ? threadScope : undefined),
             touch: () => Effect.void,
