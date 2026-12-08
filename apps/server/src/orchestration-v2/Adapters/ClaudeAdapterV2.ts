@@ -6509,9 +6509,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   adapterOptions: ClaudeAdapterV2Options,
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-  const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
+  const gatewaySignInRequired = (
+    threadId: ThreadId,
+    runtimeSessionId: ProviderAdapter.ProviderAdapterV2OpenSessionInput["providerSessionId"],
+    server: string,
+  ) =>
     mcpSessions
-      .read(threadId)
+      .read(threadId, runtimeSessionId)
       .pipe(
         Effect.flatMap((session) =>
           session?.gatewaySignInRequired === undefined
@@ -10009,7 +10013,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const needsSignIn =
               status.status === "needs-auth" ||
               (status.status === "failed" &&
-                (yield* gatewaySignInRequired(context.input.threadId, status.name)));
+                (yield* gatewaySignInRequired(
+                  context.input.threadId,
+                  input.providerSessionId,
+                  status.name,
+                )));
             if (!needsSignIn) continue;
             if (announcedMcpSignIns.has(key)) continue;
             announcedMcpSignIns.add(key);
@@ -14350,7 +14358,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           // A request is T3's when it is one of those, whatever a server calls itself.
           const ownRequest =
             request.serverName === CLAUDE_T3_MCP_SERVER
-              ? yield* mcpSessions.findApprovalRequest(context.input.threadId, request.message)
+              ? yield* mcpSessions.findApprovalRequest(context.input.threadId, request.message, {
+                  runtimeSessionId: input.providerSessionId,
+                })
               : undefined;
           const grantKey = `${request.serverName}\u0000${request.message}`;
           // T3 Code asks only when a person has to answer, so its own request is never answered
@@ -14462,6 +14472,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               context.input.threadId,
               request.message,
               resolved === "accept" || resolved === "acceptForSession",
+              { runtimeSessionId: input.providerSessionId },
             );
           }
           if (resolved === "acceptForSession") {
@@ -14737,7 +14748,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
-          const mcpSession = yield* mcpSessions.read(turnInput.threadId);
+          const mcpSession = yield* mcpSessions.read(turnInput.threadId, input.providerSessionId);
           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
           // re-prompts in a loop while T3 work that will wake this thread is still running.
           const onStop: HookCallback = (hookInput) =>
@@ -14753,7 +14764,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   }
                 }
                 if (goalsByNativeThread.get(activeNativeThreadId)?.status !== "active") return {};
-                const pendingWake = (yield* mcpSessions.read(turnInput.threadId))?.hasPendingWake;
+                const pendingWake = (yield* mcpSessions.read(
+                  turnInput.threadId,
+                  input.providerSessionId,
+                ))?.hasPendingWake;
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );

@@ -1,6 +1,7 @@
 import type {
   EnvironmentId,
   ProviderInstanceId,
+  ProviderSessionId,
   ResolvedMcpServer,
   ThreadId,
 } from "@t3tools/contracts";
@@ -56,6 +57,7 @@ export interface McpProviderSessionConfig {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly providerSessionId: string;
+  readonly runtimeSessionId?: ProviderSessionId;
   readonly providerInstanceId: ProviderInstanceId;
   readonly endpoint: string;
   readonly authorizationHeader: string;

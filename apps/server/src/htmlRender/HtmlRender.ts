@@ -197,6 +197,14 @@ export interface HtmlPreview {
   readonly missingImages?: ReadonlyArray<string>;
 }
 
+type PublishInput = HtmlRenderSource & {
+  readonly threadId: ThreadId;
+  readonly title: string;
+  readonly height: number;
+  readonly localImages: boolean;
+  readonly mcpCaller?: import("../mcp/McpInvocationContext.ts").McpThreadCaller;
+};
+
 export class HtmlRender extends Context.Service<
   HtmlRender,
   {
@@ -206,12 +214,7 @@ export class HtmlRender extends Context.Service<
       localImages: boolean,
     ) => Effect.Effect<string, HtmlRenderPrepareError>;
     readonly publish: (
-      input: HtmlRenderSource & {
-        readonly threadId: ThreadId;
-        readonly title: string;
-        readonly height: number;
-        readonly localImages: boolean;
-      },
+      input: PublishInput,
     ) => Effect.Effect<
       HtmlRenderReference,
       | HtmlRenderFileError
@@ -613,14 +616,7 @@ const make = Effect.gen(function* () {
     return inlined.html;
   });
 
-  const publish = Effect.fn("HtmlRender.publish")(function* (
-    input: HtmlRenderSource & {
-      readonly threadId: ThreadId;
-      readonly title: string;
-      readonly height: number;
-      readonly localImages: boolean;
-    },
-  ) {
+  const publish = Effect.fn("HtmlRender.publish")(function* (input: PublishInput) {
     const source = yield* readSource(input);
     const html = yield* prepare(source, input.localImages);
     // The `-html` id suffix makes the asset route serve it as a sandboxed text/html document.
@@ -659,6 +655,7 @@ const make = Effect.gen(function* () {
               height: input.height,
             },
             reference,
+            input.mcpCaller,
           )
           .pipe(Effect.as(reference));
       }),
@@ -667,7 +664,9 @@ const make = Effect.gen(function* () {
         Effect.all(
           [
             fileSystem.remove(filePath, { force: true }).pipe(Effect.ignore),
-            mcpSessions.takeHtmlRender(input.threadId, input, baseReference).pipe(Effect.ignore),
+            mcpSessions
+              .takeHtmlRender(input.threadId, input, baseReference, input.mcpCaller)
+              .pipe(Effect.ignore),
           ],
           { discard: true },
         ),

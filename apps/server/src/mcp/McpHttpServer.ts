@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   AuthSessionId,
   DeviceToolError,
@@ -346,6 +347,45 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
+  const currentAgentCapabilities = Effect.fnUntraced(function* (
+    invocation: McpInvocationContext.McpInvocationScope,
+  ) {
+    const thread = invocation.thread;
+    const capabilities = invocation.capabilities;
+    if (
+      thread?.runtimeSessionId === undefined ||
+      (!capabilities.has("preview") && !capabilities.has("device"))
+    ) {
+      return capabilities;
+    }
+    const settings = yield* serverSettings.getSettings.pipe(Effect.option);
+    const effective = Option.isNone(settings)
+      ? undefined
+      : yield* Effect.gen(function* () {
+          const current = settings.value;
+          const overrides = Object.values(current.projectSettingsOverrides);
+          if (
+            !overrides.some(
+              (entry) =>
+                entry.enableAgentBrowserAccess !== undefined ||
+                entry.enableAgentDeviceAccess !== undefined,
+            )
+          )
+            return current;
+          if (Option.isNone(projections)) return undefined;
+          const shell = yield* projections.value.getThreadShell(thread.threadId);
+          return shell === null
+            ? undefined
+            : resolveProjectSettings(current, shell.projectId).settings;
+        }).pipe(Effect.orElseSucceed(() => undefined));
+    const browser = effective?.enableAgentBrowserAccess === true;
+    const device = effective?.enableDeviceSupport === true && effective.enableAgentDeviceAccess;
+    if (browser && device) return capabilities;
+    const permitted = new Set(capabilities);
+    if (!browser) permitted.delete("preview");
+    if (!device) permitted.delete("device");
+    return permitted;
+  });
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
@@ -437,6 +477,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
+      capabilities: yield* currentAgentCapabilities(limited),
       linkedEnvironments,
       agentFeedback,
       workflows,
@@ -1367,7 +1408,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
           const epoch =
             thread === undefined
               ? undefined
-              : yield* mcpSessions.value.toolResultEpoch(thread.threadId);
+              : yield* mcpSessions.value.toolResultEpoch(thread.threadId, thread);
           return yield* options.handle(payload).pipe(
             Effect.onExit(
               Effect.fnUntraced(function* (exit) {
@@ -1394,7 +1435,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
                   toolName,
                   payload,
                   output,
-                  { providerSessionId: thread.providerSessionId, epoch },
+                  { ...thread, epoch },
                 );
               }),
             ),

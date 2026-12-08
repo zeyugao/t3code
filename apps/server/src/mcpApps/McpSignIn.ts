@@ -171,6 +171,7 @@ const make = Effect.gen(function* () {
       input.threadId,
       providerThread.providerInstanceId,
       input.server,
+      providerThread.providerSessionId ?? undefined,
     );
     if (Option.isNone(settings)) return undefined;
     const read = yield* Effect.all([
@@ -337,7 +338,6 @@ const make = Effect.gen(function* () {
    * but a provider that failed it at startup has to connect it again, in the same session. One the
    * agent still holds natively needs its session reopened through the gateway.
    */
-  /** Whether the thread's recorded route to the server still matches its current config. */
   const routeCurrent = Effect.fn("McpSignIn.routeCurrent")(
     function* (input: ProviderMcpSignInStartInput) {
       if (Option.isNone(gateway) || Option.isNone(settings)) return false;
@@ -347,11 +347,21 @@ const make = Effect.gen(function* () {
       const providerThread = projection.providerThreads.find(
         (candidate) => candidate.id === input.providerThreadId,
       );
-      if (providerThread === undefined) return false;
+      if (providerThread?.providerSessionId == null) return false;
+      if (
+        !(yield* gateway.value.routes(
+          input.threadId,
+          input.server,
+          providerThread.providerSessionId,
+        ))
+      ) {
+        return false;
+      }
       const routed = yield* gateway.value.signInTarget(
         input.threadId,
         providerThread.providerInstanceId,
         input.server,
+        providerThread.providerSessionId ?? undefined,
       );
       if (routed === undefined) return false;
       const [current, thread] = yield* Effect.all([
@@ -366,13 +376,9 @@ const make = Effect.gen(function* () {
   const connectSignedIn = Effect.fn("McpSignIn.connectSignedIn")(function* (
     input: ProviderMcpSignInStartInput,
   ) {
-    const routed = Option.isSome(gateway)
-      ? yield* gateway.value.routes(input.threadId, input.server)
-      : false;
-    // A route recorded for the server as it was configured then would reach the old address.
-    if (!routed || !(yield* routeCurrent(input))) return yield* reopenThroughGateway(input);
+    if (!(yield* routeCurrent(input))) return yield* reopenThroughGateway(input);
     const live = yield* resolve(input).pipe(Effect.option);
-    if (Option.isNone(live)) return;
+    if (Option.isNone(live)) return yield* reopenThroughGateway(input);
     const reconnect = live.value.mcpSignIn.reconnect;
     if (reconnect === undefined) return yield* reopenThroughGateway(input);
     yield* reconnect({ providerThread: live.value.providerThread, server: input.server });
@@ -605,6 +611,7 @@ const make = Effect.gen(function* () {
                       threadId,
                       thread.providerInstanceId,
                       input.server,
+                      thread.providerSessionId ?? undefined,
                     );
                     if (candidate === undefined || !(yield* client.holdsToken(candidate))) return;
                     yield* connectSignedIn({

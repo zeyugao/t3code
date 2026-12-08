@@ -278,6 +278,7 @@ const modelSelection = {
   model: "gpt-5.4",
 } satisfies ModelSelection;
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
+const secondProviderInstance = ProviderInstanceId.make("codex-secondary");
 
 const runtimePolicy = {
   runtimeMode: "full-access",
@@ -574,14 +575,14 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           if (options.hangSessionScopeClose === true) yield* hangClose;
         }
         if (options.mcpConfigs !== undefined && options.spawnBeforeOpen === true) {
-          const mcpConfig = yield* mcpSessions.read(input.threadId);
+          const mcpConfig = yield* mcpSessions.read(input.threadId, input.providerSessionId);
           yield* Ref.update(options.mcpConfigs, (configs) => [...configs, mcpConfig]);
         }
         if (options.beforeOpen !== undefined) {
           yield* options.beforeOpen(input);
         }
         if (options.mcpConfigs !== undefined && options.spawnBeforeOpen !== true) {
-          const mcpConfig = yield* mcpSessions.read(input.threadId);
+          const mcpConfig = yield* mcpSessions.read(input.threadId, input.providerSessionId);
           yield* Ref.update(options.mcpConfigs, (configs) => [...configs, mcpConfig]);
         }
         const now = yield* DateTime.now;
@@ -592,6 +593,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
             now,
             ...(options.capabilities === undefined ? {} : { capabilities: options.capabilities }),
           }),
+          providerInstanceId: input.modelSelection.instanceId,
           ...(options.extensionStatuses === undefined
             ? {}
             : { extensionStatuses: options.extensionStatuses }),
@@ -612,7 +614,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
         }
 
         return {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: input.modelSelection.instanceId,
           driver: CODEX_DRIVER,
           providerSessionId: input.providerSessionId,
           ...(options.normalizeThreadLoadModelSelection === undefined
@@ -824,11 +826,12 @@ function layerTest(input: {
         : { eventStreamsEnded: input.eventStreamsEnded }),
     }).pipe(
       Effect.map((adapter) =>
-        ProviderAdapterRegistry.layerSingle(
+        ProviderAdapterRegistry.layerFromAdapters([
           input.retired === undefined
             ? adapter
             : { ...adapter, retired: Deferred.await(input.retired) },
-        ),
+          { ...adapter, instanceId: secondProviderInstance },
+        ]),
       ),
     ),
   );
@@ -2519,6 +2522,103 @@ it.effect(
     }),
 );
 
+it.effect.each(["retained", "expired", "revoked"] as const)(
+  "provider switch restores MCP access when the original session credential is %s",
+  (credentialState) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const failNextOpen = yield* Ref.make(false);
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const ids = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const registry = yield* McpSessionRegistry.McpSessionRegistry;
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-mcp-switch");
+        const sessionA = yield* ids.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const sessionB = yield* ids.allocate.providerSession({
+          providerInstanceId: secondProviderInstance,
+          threadId,
+        });
+        const openA = {
+          threadId,
+          providerSessionId: sessionA,
+          modelSelection,
+          runtimePolicy,
+          initialNativeThreadId: "native-conversation-a",
+        };
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator: ids, threadId, now })],
+        });
+        const originalRuntime = yield* manager.open(openA);
+        const configA = (yield* sessions.read(threadId, sessionA))!;
+        const tokenA = configA.authorizationHeader.slice("Bearer ".length);
+
+        const openB = {
+          threadId,
+          providerSessionId: sessionB,
+          modelSelection: { ...modelSelection, instanceId: secondProviderInstance },
+          runtimePolicy,
+        };
+        if (credentialState === "retained") {
+          yield* Ref.set(failNextOpen, true);
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(manager.open(openB))));
+          assert.isUndefined(yield* sessions.read(threadId, sessionB));
+          assert.equal((yield* registry.resolve(tokenA))?.thread.runtimeSessionId, sessionA);
+        }
+        const runtimeB = yield* manager.open(openB);
+        const configB = (yield* sessions.read(threadId, sessionB))!;
+        const tokenB = configB.authorizationHeader.slice("Bearer ".length);
+        assert.equal((yield* registry.resolve(tokenA))?.thread.runtimeSessionId, sessionA);
+        assert.equal((yield* registry.resolve(tokenB))?.thread.runtimeSessionId, sessionB);
+        assert.notEqual(tokenA, tokenB);
+        if (credentialState === "expired") {
+          yield* TestClock.adjust("25 hours");
+          assert.isUndefined(yield* registry.resolve(tokenA));
+        } else if (credentialState === "revoked") {
+          yield* registry.revokeProviderSession(configA.providerSessionId);
+        }
+        const resumed = yield* manager.open(openA);
+        const resumedConfig = (yield* sessions.read(threadId, sessionA))!;
+        const resumedToken = resumedConfig.authorizationHeader.slice("Bearer ".length);
+        if (credentialState === "retained" || credentialState === "expired") {
+          assert.strictEqual(resumed, originalRuntime);
+          assert.equal(resumedToken, tokenA);
+        } else {
+          assert.notStrictEqual(resumed, originalRuntime);
+          assert.notEqual(resumedToken, tokenA);
+          assert.isUndefined(yield* registry.resolve(tokenA));
+        }
+        assert.equal((yield* registry.resolve(resumedToken))?.thread.runtimeSessionId, sessionA);
+        if (credentialState === "expired") {
+          assert.strictEqual(yield* manager.open(openB), runtimeB);
+        }
+        yield* manager.close(sessionA);
+        assert.isUndefined(yield* registry.resolve(resumedToken));
+        assert.equal((yield* registry.resolve(tokenB))?.thread.runtimeSessionId, sessionB);
+      });
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities: ExclusiveCapabilities,
+            beforeOpen: () =>
+              Ref.getAndSet(failNextOpen, false).pipe(
+                Effect.flatMap((fail) =>
+                  fail ? Effect.die("provider failed during startup") : Effect.void,
+                ),
+              ),
+            idleTimeoutMs: 48 * 60 * 60 * 1000,
+          }),
+        ),
+      );
+    }),
+);
+
 it.effect.each([{ relationshipToParent: "subagent", subagent: true }] as const)(
   "ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)",
   ({ relationshipToParent, subagent }) =>
@@ -2786,14 +2886,14 @@ it.effect("ProviderSessionManagerV2 duplicate detach preserves replacement MCP c
       const replacementToken = replacement?.authorizationHeader.replace(/^Bearer\s+/, "");
       assert.isDefined(replacementToken);
       assert.equal(
-        (yield* mcpSessions.read(threadId))?.providerSessionId,
+        (yield* mcpSessions.read(threadId, replacementSessionId))?.providerSessionId,
         replacement?.providerSessionId,
       );
 
       yield* manager.detach({ providerSessionId: oldSessionId, threadId });
 
       assert.equal(
-        (yield* mcpSessions.read(threadId))?.providerSessionId,
+        (yield* mcpSessions.read(threadId, replacementSessionId))?.providerSessionId,
         replacement?.providerSessionId,
       );
       assert.equal((yield* registry.resolve(replacementToken!))?.thread.threadId, threadId);
@@ -2828,6 +2928,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
+      const settings = yield* ServerSettings.ServerSettingsService;
       const mcpConfigs = yield* Ref.make<
         ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
       >([]);
@@ -2860,6 +2961,7 @@ it.effect(
         assert.isDefined(originalToken);
 
         yield* manager.detach({ providerSessionId, threadId, detail: "Workspace changed." });
+        yield* settings.updateSettings({ enableAgentBrowserAccess: true });
         assert.equal(
           (yield* registry.resolve(originalToken!))?.thread.threadId,
           threadId,
@@ -2873,11 +2975,12 @@ it.effect(
           runtimePolicy,
         });
         assert.equal(
-          (yield* mcpSessions.read(threadId))?.providerSessionId,
+          (yield* mcpSessions.read(threadId, providerSessionId))?.providerSessionId,
           original?.providerSessionId,
           "re-attach must reuse the existing credential, not rotate it",
         );
         assert.equal((yield* registry.resolve(originalToken!))?.thread.threadId, threadId);
+        assert.isTrue((yield* registry.resolve(originalToken!))?.capabilities.has("preview"));
 
         yield* manager.close(providerSessionId);
         assert.isUndefined(yield* registry.resolve(originalToken!));
@@ -2889,10 +2992,11 @@ it.effect(
             state,
             idleTimeoutMs: 1_000,
             mcpConfigs,
+            serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
           }),
         ),
       );
-    }),
+    }).pipe(Effect.provide(ServerSettings.layerTest({ enableAgentBrowserAccess: false }))),
 );
 
 it.effect(

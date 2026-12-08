@@ -42,6 +42,7 @@ const harness = (options: {
   readonly unrouted?: boolean;
   /** The provider can't connect a server again in its live session. */
   readonly noReconnect?: boolean;
+  readonly noNativeSignIn?: boolean;
   readonly busy?: boolean;
   /** Another thread still works on the shared provider session. */
   readonly othersWorking?: boolean;
@@ -120,22 +121,26 @@ const harness = (options: {
     Layer.provide(
       Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
         get: () =>
-          Effect.succeedSome({
-            mcpSignIn: {
-              start: () =>
-                Effect.sync(() => {
-                  calls.native.push("start");
-                  return { authorizationUrl: "https://agent.example/authorize" };
-                }),
-              complete: () => Effect.sync(() => void calls.native.push("complete")),
-              ...(options.noReconnect
-                ? {}
-                : {
-                    reconnect: ({ server }: { server: string }) =>
-                      Effect.sync(() => void calls.reconnected.push(server)),
-                  }),
-            },
-          } as never),
+          Effect.succeedSome(
+            (options.noNativeSignIn
+              ? {}
+              : {
+                  mcpSignIn: {
+                    start: () =>
+                      Effect.sync(() => {
+                        calls.native.push("start");
+                        return { authorizationUrl: "https://agent.example/authorize" };
+                      }),
+                    complete: () => Effect.sync(() => void calls.native.push("complete")),
+                    ...(options.noReconnect
+                      ? {}
+                      : {
+                          reconnect: ({ server }: { server: string }) =>
+                            Effect.sync(() => void calls.reconnected.push(server)),
+                        }),
+                  },
+                }) as never,
+          ),
         isLive: () => Effect.succeed(true),
         otherWorkingThreads: () =>
           Effect.succeed(options.othersWorking ? [ThreadId.make("thread-b")] : []),
@@ -168,6 +173,17 @@ it.effect("signs a gateway server in through T3, then reopens the idle agent thr
       assert.deepStrictEqual(calls.native, []);
       assert.strictEqual(calls.released, 1);
     }
+  }),
+);
+
+it.effect("reopens an idle Gateway session whose adapter has no native MCP sign-in", () =>
+  Effect.gen(function* () {
+    const { calls, signIn } = harness({ enabled: true, routed: true, noNativeSignIn: true });
+    const service = yield* signIn;
+    yield* service.start(input);
+    yield* service.complete({ ...input, callbackUrl });
+    assert.deepStrictEqual(calls.t3Completed, [callbackUrl]);
+    assert.strictEqual(calls.released, 1);
   }),
 );
 

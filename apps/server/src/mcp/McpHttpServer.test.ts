@@ -13,6 +13,7 @@ import {
   PreviewTabId,
   ProjectId,
   ProviderInstanceId,
+  ProviderSessionId,
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
@@ -927,6 +928,107 @@ it.effect("answers 2026-07-28 discovery and keeps 2025-06-18 as the initialize f
       expect(initialized.result.protocolVersion).toBe("2025-06-18");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("drops live Browser and Device permissions for an already-issued provider bearer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const ProbeToolkit = Toolkit.make(
+        Tool.make("probe", {
+          description: "Reports the caller's tool capabilities.",
+          success: Schema.Struct({ preview: Schema.Boolean, device: Schema.Boolean }),
+          dependencies: [McpInvocationContext.McpInvocationContext],
+        }),
+      );
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const agent: McpInvocationContext.McpThreadInvocationScope = {
+        ...invocation,
+        thread: {
+          ...invocation.thread,
+          runtimeSessionId: ProviderSessionId.make("provider-session:pi"),
+        },
+        capabilities: new Set(["preview", "device"]),
+      };
+      const transport = McpHttpServer.layerMcpTransport(
+        McpHttpServer.toolkitRegistration(
+          ProbeToolkit,
+          McpToolAccess.toLayer(ProbeToolkit, {
+            probe: McpToolAccess.reads(() =>
+              McpInvocationContext.McpInvocationContext.pipe(
+                Effect.map(({ capabilities }) => ({
+                  preview: capabilities.has("preview"),
+                  device: capabilities.has("device"),
+                })),
+              ),
+            ),
+          }),
+        ),
+      ).pipe(
+        Layer.provide(Layer.succeed(ServerSettings.ServerSettingsService, settings)),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (token) => Effect.succeed(token === "agent" ? agent : undefined),
+          }),
+        ),
+      );
+      yield* HttpRouter.serve(transport, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+
+      const client = (yield* HttpClient.HttpClient).pipe(
+        HttpClient.mapRequest(HttpClientRequest.bearerToken("agent")),
+      );
+      const post = (method: string, params: object) =>
+        client.post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            "mcp-method": method,
+            "mcp-name": "probe",
+            "mcp-protocol-version": "2026-07-28",
+          },
+          body: HttpBody.text(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method,
+              params: {
+                ...params,
+                _meta: {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                  "io.modelcontextprotocol/clientInfo": { name: "mcp-test", version: "1.0.0" },
+                },
+              },
+            }),
+            "application/json",
+          ),
+        });
+      const probe = post("tools/call", { name: "probe", arguments: {} }).pipe(
+        Effect.flatMap((response) => response.json),
+      );
+      expect(yield* probe).toMatchObject({
+        result: { structuredContent: { preview: true, device: true } },
+      });
+      yield* settings.updateSettings({
+        enableAgentBrowserAccess: false,
+        enableAgentDeviceAccess: false,
+      });
+      expect(yield* probe).toMatchObject({
+        result: { structuredContent: { preview: false, device: false } },
+      });
+    }),
+  ).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        NodeHttpServer.layerTest,
+        ServerSettings.layerTest({
+          enableAgentBrowserAccess: true,
+          enableDeviceSupport: true,
+          enableAgentDeviceAccess: true,
+        }),
+      ),
+    ),
+  ),
 );
 
 it.effect("admits provider and OAuth client credentials and points only clients at OAuth", () =>

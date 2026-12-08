@@ -229,6 +229,7 @@ const registry = Layer.succeed(
   McpSessionRegistry.McpSessionRegistry.of({
     issue: () => Effect.die("unused"),
     resolve: (token) => Effect.succeed(sessions.get(token)),
+    refresh: () => Effect.undefined,
     touch: () => Effect.void,
     revokeProviderSession: () => Effect.void,
     revokeThread: () => Effect.void,
@@ -612,6 +613,38 @@ it.live("refuses every request it can't tie to the routed session and current se
     );
     assert.deepStrictEqual(upstream.hits, []);
   }).pipe(Effect.scoped),
+);
+
+it.live(
+  "keeps two provider credentials' routes and upstream sessions independent on one thread",
+  () =>
+    Effect.gen(function* () {
+      const { route, gateway, servers } = yield* setup;
+      yield* route();
+      const firstScope = scopeOf(threadA, "credential-a");
+      const first = (yield* gateway.upstream(firstScope, "logs"))!;
+      first.claimSession("upstream-a");
+
+      yield* gateway.route({
+        enabled: true,
+        providerInstanceId: claude,
+        threadId: threadA,
+        credentialId: "credential-b",
+        endpoint: "http://127.0.0.1:3773/mcp",
+        authorizationHeader: "Bearer session-b",
+        tools: agentTools(servers, []),
+      });
+      const secondScope = scopeOf(threadA, "credential-b");
+      const second = (yield* gateway.upstream(secondScope, "logs"))!;
+      assert.isTrue(yield* first.active);
+      assert.isFalse(second.ownsSession("upstream-a"));
+      yield* gateway.revokeCredential("credential-a");
+      assert.isFalse(yield* first.active);
+      assert.isUndefined(yield* gateway.upstream(firstScope, "logs"));
+      assert.isTrue(yield* second.active);
+      yield* gateway.forgetThread(threadA);
+      assert.isFalse(yield* second.active);
+    }).pipe(Effect.scoped),
 );
 
 it.live("ends open streams when the credential is revoked or settings change", () =>
