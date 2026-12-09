@@ -122,7 +122,7 @@ function convertItems(items: NativeStackHeaderItem[], prefix: string): HeaderIte
           type: "item",
           id,
           identifier: item.identifier,
-          title: item.label || item.accessibilityLabel || undefined,
+          title: item.accessibilityLabel || item.label || undefined,
           axisBehavior: item.axisBehavior,
           icon: convertIcon(item.icon),
           menu: item.disabled ? undefined : convertMenu(item.menu, `${id}:menu`),

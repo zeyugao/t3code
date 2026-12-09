@@ -25,12 +25,11 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { type M, useMessages, msg, useGT } from "gt-react-native";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Platform, ScrollView, Share, View } from "react-native";
 
 import { Button } from "../../components/ui/Button";
 import { AppText as Text } from "../../components/ui/AppText";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { Sheet } from "../../components/ui/Sheet";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -71,44 +70,7 @@ function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown,
   }
 }
 
-export function ThreadGuestShareBar(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly share: ThreadGuestShare;
-  readonly canOperateThread: boolean;
-}) {
-  const { threadRef, share } = props;
-  const gt = useGT();
-  const [viewingShareId, setViewingShareId] = useState<ThreadGuestShare["id"] | null>(null);
-  const expired = useDeadlinePassed(guestShareExpirationTime(share.expiresAt));
-  return (
-    <View className="flex-row items-center gap-2 px-4">
-      <SymbolView name="person.2" size={12} tintColorClassName="accent-foreground-muted" />
-      <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-        {expired
-          ? gt`Guest link expired`
-          : share.guestName === null
-            ? gt`Guest link active`
-            : gt`${{ guestName: share.guestName }} is a guest`}
-      </Text>
-      <Button
-        label={gt`Details`}
-        accessibilityLabel={gt`Guest link details`}
-        tone="text"
-        onPress={() => setViewingShareId(share.id)}
-      />
-      {viewingShareId === share.id ? (
-        <GuestShareDetails
-          threadRef={threadRef}
-          share={share}
-          canOperateThread={props.canOperateThread}
-          onClose={() => setViewingShareId(null)}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-function GuestShareDetails({
+export function GuestShareDetails({
   threadRef,
   share,
   canOperateThread,
@@ -179,7 +141,10 @@ function GuestShareDetails({
     }
     if (isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
-    Dialog.alert(gt`Could not get the guest link`, errorDisplayMessage(error, m) ?? gt`Try again.`);
+    Dialog.alert(
+      gt`Could not get the guest link`,
+      errorDisplayMessage(error, messages) ?? gt`Try again.`,
+    );
   };
   const stopSharing = () =>
     Dialog.confirm({
@@ -195,7 +160,7 @@ function GuestShareDetails({
           input: { threadId: threadRef.threadId },
         }).then((result) => {
           setBusy(false);
-          alertOnFailure(gt`Could not stop sharing`, result, m);
+          alertOnFailure(gt`Could not stop sharing`, result, messages);
         });
       },
     });
