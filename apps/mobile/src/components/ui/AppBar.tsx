@@ -293,7 +293,15 @@ export function AppBar(props: AppBarProps) {
               />
             ),
           )}
-          {visibleMenus.map(createNativeHeaderMenu)}
+          {visibleMenus.map((menu) =>
+            menu.icon === "ellipsis" && props.moreActionsBadge
+              ? createNativeHeaderMenu({
+                  ...menu,
+                  moreActionsBadge: props.moreActionsBadge,
+                  tintColor: colors["--color-danger-foreground"],
+                })
+              : createNativeHeaderMenu(menu),
+          )}
           {closeInspector ? (
             <ScreenHeaderButton
               accessibilityLabel={gt`Close inspector`}

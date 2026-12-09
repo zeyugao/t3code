@@ -23166,5 +23166,7 @@
   "dea2ef8d7bdba1f1": "Verlängern",
   "c5385a5c132bc69a": "Freigabe beenden?",
   "7c4d3f4b15279f9d": "Alle, die den Link verwenden, verlieren den Zugriff.",
-  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden."
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

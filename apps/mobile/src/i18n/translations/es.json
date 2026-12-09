@@ -12791,10 +12791,6 @@
   "58ca2fa0558f5710": "Hecho",
   "44e006e05711cd76": "Opción",
   "7e1628e78b2e4870": "Opciones",
-  "33b3a991b631fde5": ["Abrir el chat lateral ", ["title"]],
-  "fb66d39aaa1fec32": ["Abrir el chat lateral ", ["title"], ", necesita aprobación"],
-  "3ed6c4abd72e6b31": ["Abrir el chat lateral ", ["title"], ", necesita una respuesta"],
-  "0393de22f4c75ab3": "Chats laterales",
   "7f2677966de2725a": ["Flujo de trabajo ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Contrae el flujo de trabajo",
   "b176915355b94aa1": "Abre la fase actual",
@@ -14020,5 +14016,10 @@
   "3b920b9d4a91546f": "Caducado",
   "8d407e827a657891": "Queda menos de un minuto",
   "bebce1b489dc90e1": ["Tiempo restante: ", ["duration"]],
-  "f05c8af03f6989ed": "Los invitados pueden ver el hilo, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje de un invitado requiere tu aprobación."
+  "f05c8af03f6989ed": "Los invitados pueden ver el hilo, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje de un invitado requiere tu aprobación.",
+  "ab3eb29c2afd79f9": "Requiere una respuesta",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "No hay chats secundarios",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Chats secundarios, ", ["counts"]]
 }

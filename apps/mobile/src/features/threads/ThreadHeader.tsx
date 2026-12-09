@@ -40,6 +40,11 @@ export function ThreadHeader(props: {
   readonly onOpenFilesInspector: () => void;
   readonly onOpenDetails?: () => void;
   readonly onOpenTurns?: () => void;
+  readonly sideChats?: {
+    readonly subtitle: string;
+    readonly hasBadge: boolean;
+    readonly onPress: () => void;
+  };
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -95,48 +100,57 @@ export function ThreadHeader(props: {
   if (props.onOpenDetails) {
     const label = detailsVisible ? gt`Close thread details` : gt`Thread details`;
     const onPress = detailsVisible ? toggleAuxiliaryPane : props.onOpenDetails;
-    if (layout.usesSplitView || (nativeColumns && isDuoDevice(deviceType))) {
-      if (props.onOpenTurns) {
-        actions.push({
-          accessibilityLabel: gt({ context: "conversation turn navigation" })`Turns`,
-          icon: "text.bubble",
-          separateBackground: false,
-          onPress: props.onOpenTurns,
-        });
-      }
-      actions.push({
-        accessibilityLabel: label,
-        icon: "info.circle",
-        selected: detailsVisible,
-        separateBackground: false,
-        onPress,
+    const threadActions: AppBarAction[] = [];
+    if (props.onOpenTurns) {
+      threadActions.push({
+        accessibilityLabel: gt({ context: "conversation turn navigation" })`Turns`,
+        icon: "text.bubble",
+        onPress: props.onOpenTurns,
       });
+    }
+    if (props.sideChats) {
+      threadActions.push({
+        accessibilityLabel: gt`Side chats`,
+        icon: props.sideChats.hasBadge ? "message.badge" : "bubble.left.and.bubble.right",
+        subtitle: props.sideChats.subtitle,
+        onPress: props.sideChats.onPress,
+      });
+    }
+    threadActions.push({
+      accessibilityLabel: label,
+      icon: "info.circle",
+      selected: detailsVisible,
+      onPress,
+    });
+    // The Duo's AppBar already combines its actions into one More actions menu.
+    if ((nativeColumns && isDuoDevice(deviceType)) || (layout.usesSplitView && !props.sideChats)) {
+      for (const action of threadActions) {
+        actions.push({ ...action, separateBackground: false });
+      }
     } else {
+      const threadItems = threadActions.map((action) => ({
+        id: action.accessibilityLabel,
+        title: action.accessibilityLabel,
+        icon: typeof action.icon === "string" ? action.icon : action.icon.ios,
+        subtitle: action.subtitle,
+        onPress: action.onPress,
+      }));
+      const submenus = layout.usesSplitView
+        ? []
+        : menus.map((menu) => ({
+            id: menu.title,
+            title: menu.title,
+            icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
+            items: menu.items,
+          }));
       menus = [
         {
           title: gt`More actions`,
           icon: "ellipsis",
           separateBackground: false,
-          items: [
-            ...(props.onOpenTurns
-              ? [
-                  {
-                    id: "thread-turns",
-                    title: gt({ context: "conversation turn navigation" })`Turns`,
-                    icon: "text.bubble" as const,
-                    onPress: props.onOpenTurns,
-                  },
-                ]
-              : []),
-            { id: "thread-details", title: label, icon: "info.circle", onPress },
-            ...menus.map((menu) => ({
-              id: menu.title,
-              title: menu.title,
-              icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
-              items: menu.items,
-            })),
-          ],
+          items: [...threadItems, ...submenus],
         },
+        ...(layout.usesSplitView ? menus : []),
       ];
     }
   }
@@ -158,6 +172,11 @@ export function ThreadHeader(props: {
       }
       actions={actions}
       menus={menus}
+      moreActionsBadge={
+        props.sideChats?.hasBadge
+          ? gt`Side chats, ${{ counts: props.sideChats.subtitle }}`
+          : undefined
+      }
       hideBottomBorder
     />
   );

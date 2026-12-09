@@ -1,5 +1,6 @@
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { sideChatStatusSummary } from "@t3tools/client-runtime/state/side-chats";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
@@ -34,6 +35,7 @@ import {
   isProviderNativeSubagentThread,
   MessageId,
   type RunId,
+  type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
@@ -93,7 +95,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment } from "../../state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
-import { useProjects } from "../../state/entities";
+import { useProjects, useSideChats } from "../../state/entities";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
 import {
   projectThreadContentPresentation,
@@ -640,7 +642,8 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 }
 
 function ThreadRouteHeader(
-  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle"> & {
+  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle" | "sideChats"> & {
+    readonly threadRef: ScopedThreadRef;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly environmentLabel: string | null;
@@ -649,13 +652,31 @@ function ThreadRouteHeader(
 ) {
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, environmentLabel, originLabel, ...headerProps } = props;
+  const { threadRef, project, statusLabel, environmentLabel, originLabel, ...headerProps } = props;
+  const navigation = useNavigation();
+  const summary = sideChatStatusSummary(useSideChats(threadRef), useMessages());
   const projectTitle = project
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
-  return <ThreadHeader {...headerProps} subtitle={subtitle} />;
+  return (
+    <ThreadHeader
+      {...headerProps}
+      subtitle={subtitle}
+      sideChats={
+        summary === null
+          ? undefined
+          : {
+              ...summary,
+              onPress: () => {
+                Keyboard.dismiss();
+                navigation.navigate("ThreadSideChats", threadRef);
+              },
+            }
+      }
+    />
+  );
 }
 
 function ThreadRouteContent(
@@ -1275,6 +1296,10 @@ function ThreadRouteContent(
         header={
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
+              threadRef={{
+                environmentId: selectedThread.environmentId,
+                threadId: selectedThread.id,
+              }}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}

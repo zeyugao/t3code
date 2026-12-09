@@ -27,6 +27,8 @@ import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-wor
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 38.5;
+const GUEST_LINK_HEIGHT = 44;
+const MIN_PRIMARY_LABEL_WIDTH = 112;
 const CONTROL_GAP = 8;
 const COMPOSER_CAPSULE_INSET = 6;
 const GLASS_MERGE_SPACING = 12;
@@ -57,8 +59,10 @@ function settleWidth(next: number) {
   return (current: number) => (Math.abs(current - next) < 1 ? current : next);
 }
 
-const CONTROL_OVERLAY_OFFSET = CONTROL_HEIGHT + CONTROL_GAP - COMPOSER_CAPSULE_INSET;
-export const FLOATING_WORKING_CONTROL_COVERAGE = CONTROL_OVERLAY_OFFSET + CONTROL_GAP;
+export function floatingWorkingControlCoverage(hasGuestLink: boolean) {
+  const height = hasGuestLink ? GUEST_LINK_HEIGHT : CONTROL_HEIGHT;
+  return height + 2 * CONTROL_GAP - COMPOSER_CAPSULE_INSET;
+}
 
 export function FloatingWorkingControl(props: {
   readonly colorScheme: "light" | "dark";
@@ -71,6 +75,7 @@ export function FloatingWorkingControl(props: {
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
   readonly onOpenAgents: () => void;
+  readonly guestLink: { readonly onPress: () => void } | null;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
   readonly lift?: SharedValue<number>;
@@ -92,6 +97,7 @@ export function FloatingWorkingControl(props: {
         ? [props.status.action]
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
+  const [guestLinkWidth, setGuestLinkWidth] = useState(0);
   const [runningWorkWidth, setRunningWorkWidth] = useState(0);
   const runningWork = props.runningWork;
   const hasQueue = props.queuedCount > 0;
@@ -99,22 +105,33 @@ export function FloatingWorkingControl(props: {
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const guestLink = props.guestLink;
+  const hasGuestLink = guestLink !== null;
+  const hasStatus = props.status !== null;
+  const controlOffset = floatingWorkingControlCoverage(hasGuestLink) - CONTROL_GAP;
+  const capsuleHeightClass = hasGuestLink ? "h-[44px]" : "h-11";
   // Only reserve the scroll button's slot while it is visible; otherwise match the composer's side inset.
   const reservedWidth = props.showScrollToEnd ? SCROLL_BUTTON_WIDTH + CONTROL_ROW_GAP + 24 : 24;
   const contentWidth = Math.min(overlayWidth, windowWidth) - reservedWidth;
-  const freeWidth =
+  const guestLinkSpace =
     contentWidth -
     (actions.length > 0 ? actionWidth : 0) -
     (hasQueue ? queueWidth : 0) -
     (hasAgents ? agentsWidth : 0) -
     (hasPreview ? previewWidth : 0);
+  const freeWidth = guestLinkSpace - (hasGuestLink ? guestLinkWidth : 0);
   const availableLabelWidth = Math.max(
     0,
     freeWidth - (runningWork !== null ? runningWorkWidth : 0),
   );
-  const workWidth = Math.max(44, Math.min(freeWidth, contentWidth * 0.8));
-  const compactWork = workWidth < 112;
+  const minStatusWidth = hasGuestLink && hasStatus ? MIN_PRIMARY_LABEL_WIDTH : 0;
+  const workWidth = Math.max(44, Math.min(freeWidth - minStatusWidth, contentWidth * 0.8));
+  const compactWork = workWidth < MIN_PRIMARY_LABEL_WIDTH;
   const compactAuxiliary = runningWork !== null && contentWidth < 300;
+  const hasOtherControls = hasPreview || hasAgents || hasQueue || runningWork !== null;
+  // Use a fixed estimate so the guest link’s measured width cannot toggle its own compaction.
+  const compactGuestLink =
+    compactAuxiliary || guestLinkSpace - (runningWork !== null ? 44 : 0) - minStatusWidth < 146;
   const labelWidth = Math.max(
     0,
     availableLabelWidth - (extensionStatus === null ? 0 : extensionWidth),
@@ -149,8 +166,7 @@ export function FloatingWorkingControl(props: {
     measuredWidthRef.current = width;
     capsuleWidth.set(first ? width : withTiming(width, CONTROL_TIMING));
   };
-  const hasStatus = props.status !== null;
-  const hasCapsule = hasStatus || hasQueue || hasAgents || hasPreview || runningWork !== null;
+  const hasCapsule = hasStatus || hasOtherControls || hasGuestLink;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the Reanimated capsule width value and measured width when the status goes away
   useEffect(() => {
     if (!hasStatus) {
@@ -174,6 +190,7 @@ export function FloatingWorkingControl(props: {
   const previewCompact =
     hasStatus ||
     hasAgents ||
+    hasGuestLink ||
     hasQueue ||
     runningWork !== null ||
     (props.devicePreview !== null && props.browserPreview !== null);
@@ -186,10 +203,8 @@ export function FloatingWorkingControl(props: {
     statusInteractive ||
     extensionStatus !== null ||
     actions.length > 0 ||
-    hasQueue ||
-    runningWork !== null ||
-    hasAgents ||
-    hasPreview;
+    hasOtherControls ||
+    hasGuestLink;
   const statusContent =
     props.status !== null ? (
       <View
@@ -316,6 +331,27 @@ export function FloatingWorkingControl(props: {
           )}
         </Pressable>
       ) : null}
+      {guestLink !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Guest link active`}
+          accessibilityHint={gt`Guest link details`}
+          onPress={guestLink.onPress}
+          onLayout={(event) => setGuestLinkWidth(settleWidth(event.nativeEvent.layout.width))}
+          style={{ maxWidth: contentWidth * 0.5 }}
+          className="h-[44px] min-w-[44px] flex-row items-center justify-center gap-1.5 px-3 active:opacity-70"
+        >
+          {hasStatus || hasAgents || hasPreview || runningWork !== null ? (
+            <View className="absolute left-0 h-4 w-px bg-border" />
+          ) : null}
+          <SymbolView name="link" size={13} tintColorClassName="accent-foreground" />
+          {compactGuestLink ? null : (
+            <Text className="shrink font-t3-medium text-xs" numberOfLines={1}>
+              {gt`Guest link active`}
+            </Text>
+          )}
+        </Pressable>
+      ) : null}
       {hasQueue ? (
         <Pressable
           accessibilityRole="button"
@@ -332,7 +368,7 @@ export function FloatingWorkingControl(props: {
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.45 }}
           className="h-11 flex-row items-center gap-2 px-3 active:opacity-70"
         >
-          {hasStatus || hasPreview || hasAgents || runningWork !== null ? (
+          {hasStatus || hasPreview || hasAgents || hasGuestLink || runningWork !== null ? (
             <View className="absolute left-0 h-4 w-px bg-border" />
           ) : null}
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
@@ -355,7 +391,7 @@ export function FloatingWorkingControl(props: {
     <Animated.View
       pointerEvents="box-none"
       className="absolute left-0 right-0 z-20 items-center"
-      style={[{ top: -CONTROL_OVERLAY_OFFSET }, liftStyle]}
+      style={[{ top: -controlOffset }, liftStyle]}
       onLayout={(event) => setOverlayWidth(event.nativeEvent.layout.width)}
       entering={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_ENTERING}
       exiting={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_EXITING}
@@ -372,7 +408,7 @@ export function FloatingWorkingControl(props: {
             glassEffectStyle="regular"
             isInteractive={capsuleInteractive}
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center rounded-full"
+            className={`${capsuleHeightClass} items-center justify-center rounded-full`}
             style={capsuleStyle}
           >
             {capsuleContent}
@@ -397,7 +433,7 @@ export function FloatingWorkingControl(props: {
         <View pointerEvents="box-none" className="flex-row items-center gap-4">
           <Animated.View
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
+            className={`${capsuleHeightClass} items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10`}
             style={capsuleStyle}
           >
             {capsuleContent}

@@ -1,10 +1,17 @@
-import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import {
+  useIsFocused,
+  useNavigation,
+  useNavigationState,
+  useRoute,
+  type StaticScreenProps,
+} from "@react-navigation/native";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { type ReactNode } from "react";
 import { View } from "react-native";
 
 import { LocalPreviewScreen } from "../browser/LocalPreviewRouteScreen";
 import { DevicePreviewScreen } from "../devices/DevicePreviewRouteScreen";
+import { isWorkspaceSheetRoute } from "../layout/workspace-overlay-routes";
 import {
   WorkspaceContentWidthContext,
   WorkspaceSettledContentWidthContext,
@@ -41,6 +48,11 @@ export function ThreadInspectorPreview(props: {
 }) {
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const route = useRoute();
+  const coveredBySheet = useNavigationState((state) => {
+    const top = state.routes[state.index]?.name;
+    return state.routes[state.index - 1]?.key === route.key && !!top && isWorkspaceSheetRoute(top);
+  });
   const { target } = props;
   const maximizeDevice = (deviceKey: string | null) => {
     props.onOpen({ ...target, deviceKey: deviceKey ?? undefined });
@@ -50,7 +62,8 @@ export function ThreadInspectorPreview(props: {
       deviceKey: deviceKey ?? undefined,
     });
   };
-  if (!focused) return null;
+  // A sheet leaves the preview visible. Fullscreen routes take over its viewer or stream.
+  if (!focused && !coveredBySheet) return null;
   return (
     <ThreadInspectorNavigationContext value={props.onOpen}>
       <InspectorContentScope>

@@ -23202,5 +23202,7 @@
   "dea2ef8d7bdba1f1": "Prolonger",
   "c5385a5c132bc69a": "Arrêter le partage ?",
   "7c4d3f4b15279f9d": "Toutes les personnes qui utilisent le lien perdront leur accès.",
-  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé."
+  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé.",
+  "ab3eb29c2afd79f9": "Réponse requise",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }
