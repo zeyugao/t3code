@@ -61,6 +61,7 @@ import {
 } from "../../lib/reserved-regions";
 import type {
   EnvironmentId,
+  ThreadGuestShare,
   MessageId,
   RuntimeRequestId,
   ScopedThreadRef,
@@ -68,6 +69,7 @@ import type {
   UsageLimitsReport,
   RunId,
 } from "@t3tools/contracts";
+import { guestShareExpirationTime } from "@t3tools/contracts";
 import {
   appendCodexArtifactTemplateUsePrompt,
   type CodexArtifactTemplate,
@@ -185,7 +187,6 @@ import { editPendingThreadMessage } from "../../state/edit-pending-thread-messag
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { rewindThreadMessage, rewindingThreadAtom } from "../../state/rewind-thread-message";
-import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
@@ -245,17 +246,14 @@ import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
-import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
-  FloatingWorkingControl,
-} from "./floating-working-control";
+import { floatingWorkingControlCoverage, FloatingWorkingControl } from "./floating-working-control";
 import {
   connectionFloatingStatus,
   type FloatingStatusAction,
   type FloatingWorkingStatus,
 } from "./floating-working-status";
 import { ThreadGoalSheet } from "./ThreadGoalSheet";
-import { ThreadStatusLine, type ThreadStatusLineModel } from "./thread-context-divider";
+import { type ThreadStatusLineModel } from "./thread-context-divider";
 import {
   derivePendingUserInputMaxHeight,
   ESTIMATED_KEYBOARD_HEIGHT,
@@ -275,7 +273,7 @@ import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsShe
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
-import { ThreadComposerStatusRows } from "./ThreadComposerStatusRows";
+import { GuestShareDetails, useThreadGuestShare } from "./ThreadGuestShareBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -302,8 +300,6 @@ export interface ThreadDetailScreenProps {
   readonly selectedThread: EnvironmentThreadShell;
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
-  readonly sideChats?: ReadonlyArray<EnvironmentThreadShell>;
-  readonly onCloseSideChats?: (() => void) | undefined;
   readonly onCloseBackground?: (() => void) | undefined;
   readonly onOpenAgentsInspector?: () => void;
   readonly contentPresentation: ThreadContentPresentation;
@@ -654,10 +650,21 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const childThreadInputs = useChildThreadInputs({
+  const threadRef = {
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
-  });
+  };
+  const childThreadInputs = useChildThreadInputs(threadRef).filter(
+    (child) => child.lineage.sideChat !== true,
+  );
+  const guestShare = useThreadGuestShare(props.selectedThreadDetailRef);
+  const guestLinkExpired = useDeadlinePassed(
+    guestShare === null ? null : guestShareExpirationTime(guestShare.expiresAt),
+  );
+  const showGuestLink = guestShare !== null && !guestLinkExpired;
+  const [viewingGuestShareId, setViewingGuestShareId] = useState<ThreadGuestShare["id"] | null>(
+    null,
+  );
   const composerError = messages(
     useAtomValue(threadComposerErrorsAtom)[selectedThreadKey]?.message ?? null,
   );
@@ -1097,12 +1104,14 @@ function ThreadDetailBody(
     }
     return null;
   })();
+  const controlCoverage = floatingWorkingControlCoverage;
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
     queuedCount > 0 ||
     liveWork !== null ||
     agentsSegment !== null ||
+    showGuestLink ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
@@ -1343,8 +1352,7 @@ function ThreadDetailBody(
       navigationHeaderHeight,
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
-        composerBottomInset +
-        (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+        composerBottomInset + (questionInFlow && showFloatingStatus ? controlCoverage : 0),
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
@@ -1423,7 +1431,7 @@ function ThreadDetailBody(
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
-  const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+  const floatingCoverageTarget = showFloatingStatus ? controlCoverage : 0;
   const floatingControlCoverage = useDerivedValue(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
     [floatingCoverageTarget],
@@ -1626,7 +1634,7 @@ function ThreadDetailBody(
       if (AsyncResult.isFailure(result)) {
         Dialog.alert(
           gt`Could not rewind conversation`,
-          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Please try again.`,
+          errorDisplayMessage(squashAtomCommandFailure(result), messages) ?? gt`Please try again.`,
         );
         return;
       }
@@ -1893,7 +1901,7 @@ function ThreadDetailBody(
   };
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
-  const { themeAppearance, themeVariables } = useAppearancePreferences();
+  const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
   const clearFeedLongPress = () => {
@@ -1998,7 +2006,9 @@ function ThreadDetailBody(
     dispatchingMessageId: props.dispatchingMessageId,
     // A native subagent has no composer to edit a pending message in;
     // Cancel on the edit banner would discard it.
-    rewind: rewindTargets ? { targets: rewindTargets.byMessageId, onEdit: handleRewindMessage } : null,
+    rewind: rewindTargets
+      ? { targets: rewindTargets.byMessageId, onEdit: handleRewindMessage }
+      : null,
     onEditPendingMessage:
       isProviderSubagent || pendingMessageEditBlocked ? null : handleEditPendingMessage,
     contentPresentation: props.contentPresentation,
@@ -2019,8 +2029,7 @@ function ThreadDetailBody(
     fitShortFeedToViewport: questionInFlow && !isKeyboardVisible,
     contentBottomInset: questionInFlow
       ? 0
-      : estimatedOverlayHeight +
-        (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP),
+      : estimatedOverlayHeight + (showFloatingStatus ? controlCoverage : FEED_END_GAP),
     contentMaxWidth,
     historyControls: props.historyControls,
     contentSideInsets: deriveContentSideInsets(nativeMetrics),
@@ -2144,7 +2153,7 @@ function ThreadDetailBody(
                           position: "absolute",
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         columnComposerWidthStyle,
                       ]
@@ -2154,7 +2163,7 @@ function ThreadDetailBody(
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
                           right: controlInsets.right,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         composerWidthStyle,
                       ]
@@ -2210,6 +2219,16 @@ function ThreadDetailBody(
                         threadId: props.selectedThread.id,
                       });
                     }}
+                    guestLink={
+                      showGuestLink
+                        ? {
+                            onPress: () => {
+                              Keyboard.dismiss();
+                              setViewingGuestShareId(guestShare.id);
+                            },
+                          }
+                        : null
+                    }
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();
@@ -2219,6 +2238,16 @@ function ThreadDetailBody(
                       });
                     }}
                   />
+                  {props.selectedThreadDetailRef !== null &&
+                  guestShare !== null &&
+                  viewingGuestShareId === guestShare.id ? (
+                    <GuestShareDetails
+                      threadRef={props.selectedThreadDetailRef}
+                      share={guestShare}
+                      canOperateThread={props.canOperateThread}
+                      onClose={() => setViewingGuestShareId(null)}
+                    />
+                  ) : null}
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}
@@ -2258,15 +2287,6 @@ function ThreadDetailBody(
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
-                    />
-                    <ThreadComposerStatusRows
-                      threadRef={{
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      }}
-                      detailRef={props.selectedThreadDetailRef}
-                      canOperateThread={props.canOperateThread}
-                      showSideChats={!props.draftMode}
                     />
                     {props.feedbackSubmissions.map((submission) => (
                       <ComposerFeedback

@@ -29,6 +29,7 @@ const LISTED_OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   "SettingsAuth",
   "SettingsWaitlist",
   "ThreadAgents",
+  "ThreadSideChats",
   "ThreadBackgroundWork",
   "ThreadGuestShare",
   "ThreadHandoff",
@@ -42,10 +43,16 @@ const LISTED_OVERLAY_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 // Every route whose `presentation` is a sheet or modal, read from the root stack's config once.
-let presentedRoutes: ReadonlySet<string> = new Set();
+let presentedRoutes: ReadonlyMap<string, boolean> = new Map();
 
-export function registerPresentedRoutes(names: Iterable<string>) {
-  presentedRoutes = new Set(names);
+export function registerPresentedRoutes(
+  routes: Iterable<readonly [name: string, isSheet: boolean]>,
+) {
+  presentedRoutes = new Map(routes);
+}
+
+export function isWorkspaceSheetRoute(name: string) {
+  return presentedRoutes.get(name) === true;
 }
 
 /** Whether a root route is presented over the workspace (a sheet or modal). */

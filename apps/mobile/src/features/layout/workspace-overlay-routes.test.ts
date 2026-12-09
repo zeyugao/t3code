@@ -27,7 +27,7 @@ function openTab(keepPages: boolean) {
 }
 
 describe("opening a workspace tab over the new-chat flow", () => {
-  registerPresentedRoutes(["ThreadSettingsSheet"]);
+  registerPresentedRoutes([["ThreadSettingsSheet", true]]);
 
   it("drops the new-chat pages on a tab switch and keeps sheets on top", () => {
     expect(openTab(false)).toEqual(["Home", "ThreadSettingsSheet"]);
