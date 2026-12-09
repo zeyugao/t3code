@@ -1,3 +1,4 @@
+import { Platform, type ColorValue } from "react-native";
 import { perfProbe } from "../../features/development/perf-probe-hooks";
 import { Toolbar } from "./Toolbar";
 
@@ -33,13 +34,26 @@ function renderMenuItems(items: ReadonlyArray<AppBarMenuItem>) {
   );
 }
 
-export function createNativeHeaderMenu(menu: AppBarMenu) {
+export function createNativeHeaderMenu(
+  menu: AppBarMenu & { readonly moreActionsBadge?: string; readonly tintColor?: ColorValue },
+) {
   return (
     <Toolbar.Menu
       key={menu.title}
       title={menu.title}
-      accessibilityLabel={menu.title}
-      icon={typeof menu.icon === "string" ? menu.icon : menu.icon.ios}
+      accessibilityLabel={
+        menu.moreActionsBadge ? `${menu.title}, ${menu.moreActionsBadge}` : menu.title
+      }
+      tintColor={menu.tintColor}
+      icon={
+        menu.moreActionsBadge
+          ? Number.parseInt(String(Platform.Version), 10) >= 26
+            ? "ellipsis.circle.badge"
+            : "ellipsis.circle.fill"
+          : typeof menu.icon === "string"
+            ? menu.icon
+            : menu.icon.ios
+      }
       separateBackground={menu.separateBackground ?? true}
     >
       {menu.status ? <Toolbar.Label>{menu.status}</Toolbar.Label> : null}

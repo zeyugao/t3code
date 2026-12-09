@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { sideChatStatusSummary } from "@t3tools/client-runtime/state/side-chats";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
@@ -14,7 +15,6 @@ import {
   backgroundWorkRefusedRunId,
   isBackgroundWorkRefusal,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import {
   StackActions,
@@ -34,13 +34,14 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, MessageId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   isProviderNativeSubagentThread,
   isCompactionCommandMessage,
@@ -701,7 +702,8 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 }
 
 function ThreadRouteHeader(
-  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle"> & {
+  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle" | "sideChats"> & {
+    readonly threadRef: ScopedThreadRef;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly statusAccent: boolean;
@@ -712,8 +714,17 @@ function ThreadRouteHeader(
   const m = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const {
+    threadRef,
+    statusAccent,
+    project,
+    statusLabel,
+    environmentLabel,
+    originLabel,
+    ...headerProps
+  } = props;
+  const navigation = useNavigation();
+  const summary = sideChatStatusSummary(useSideChats(threadRef), useMessages());
   const projectTitle = project
     ? (scratchProjectDefaultLabel(project, m) ??
       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
@@ -725,6 +736,17 @@ function ThreadRouteHeader(
       {...headerProps}
       subtitle={subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
+      sideChats={
+        summary === null
+          ? undefined
+          : {
+              ...summary,
+              onPress: () => {
+                Keyboard.dismiss();
+                navigation.navigate("ThreadSideChats", threadRef);
+              },
+            }
+      }
     />
   );
 }
@@ -1402,23 +1424,16 @@ function ThreadRouteContent(
     delayedSyncLabel !== null &&
     contentPresentation.kind === "ready" &&
     !syncError;
-  const sideChats = useSideChats(selectedThreadDetailRef);
-  const pendingSideChats = sideChats.filter(resolveThreadRequest);
   const tasks = selectedThread?.pendingBackgroundTasks ?? [];
   const canShowActivity =
     contentPresentation.kind === "ready" && !threadHandoffClosesComposer(selectedThread?.handoff);
   // Work waiting on the user always shows its own line; the toggle is for the rest.
   const canShowBackground = canShowActivity && tasks.some((task) => task.needsUserAction !== true);
-  const canShowSideChats = canShowActivity && sideChats.length > pendingSideChats.length;
   const [activity, setActivity] = useState<{
     thread: string | null;
-    kind: "side-chats" | "background";
+    kind: "background";
   } | null>(null);
-  if (
-    activity &&
-    (activity.thread !== routeThreadIdentity ||
-      (activity.kind === "side-chats" ? !canShowSideChats : !canShowBackground))
-  ) {
+  if (activity && (activity.thread !== routeThreadIdentity || !canShowBackground)) {
     setActivity(null);
   }
   // A refused message says to press Stop, which only the background line has.
@@ -1434,7 +1449,7 @@ function ThreadRouteContent(
     if (refusal !== null) setActivity({ thread: routeThreadIdentity, kind: "background" });
   }
   const hideActivity = () => setActivity(null);
-  const toggleActivity = (kind: "side-chats" | "background") =>
+  const toggleActivity = (kind: "background") =>
     setActivity((current) =>
       current?.kind === kind ? null : { thread: routeThreadIdentity, kind },
     );
@@ -1448,15 +1463,6 @@ function ThreadRouteContent(
       title: gt`Agents`,
       icon: "person.2",
       onPress: handleOpenAgentsInspector,
-    });
-  }
-  if (canShowSideChats) {
-    activityItems.push({
-      id: "thread-side-chats",
-      title: m(msg("Side chats")),
-      icon: "bubble.left.and.bubble.right",
-      selected: activity?.kind === "side-chats",
-      onPress: () => toggleActivity("side-chats"),
     });
   }
   if (canShowBackground) {
@@ -1518,6 +1524,10 @@ function ThreadRouteContent(
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
+              threadRef={{
+                environmentId: selectedThread.environmentId,
+                threadId: selectedThread.id,
+              }}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
@@ -1543,8 +1553,6 @@ function ThreadRouteContent(
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}
-        sideChats={activity?.kind === "side-chats" ? sideChats : pendingSideChats}
-        onCloseSideChats={activity?.kind === "side-chats" ? hideActivity : undefined}
         onCloseBackground={activity?.kind === "background" ? hideActivity : undefined}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
         contentPresentation={contentPresentation}

@@ -97,6 +97,8 @@ export interface AppBarProps {
    */
   readonly refresh?: Pick<AppBarAction, "accessibilityLabel" | "disabled" | "onPress">;
   readonly menus?: ReadonlyArray<AppBarMenu>;
+  /** Accessible description of the badge on the More actions menu. */
+  readonly moreActionsBadge?: string;
   /** Keep the trailing buttons separate in the Duo's vertical bar. */
   readonly keepTrailingItemsVisible?: boolean;
   /** Null takes away the search the same screen showed before: header options merge. */
