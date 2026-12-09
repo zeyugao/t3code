@@ -24740,5 +24740,7 @@
   "dea2ef8d7bdba1f1": "Przedłuż",
   "c5385a5c132bc69a": "Przestać udostępniać?",
   "7c4d3f4b15279f9d": "Wszyscy korzystający z linku stracą dostęp.",
-  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody."
+  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody.",
+  "ab3eb29c2afd79f9": "Wymaga odpowiedzi",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

@@ -13818,10 +13818,6 @@
   "58ca2fa0558f5710": "Gotowe",
   "44e006e05711cd76": "Opcja",
   "7e1628e78b2e4870": "Opcje",
-  "33b3a991b631fde5": ["Otwórz czat boczny ", ["title"]],
-  "fb66d39aaa1fec32": ["Otwórz czat boczny ", ["title"], ", wymaga zatwierdzenia"],
-  "3ed6c4abd72e6b31": ["Otwórz czat boczny ", ["title"], ", wymaga danych"],
-  "0393de22f4c75ab3": "Czaty boczne",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Zwija workflow",
   "b176915355b94aa1": "Otwiera bieżącą fazę",
@@ -15113,5 +15109,10 @@
   "3b920b9d4a91546f": "Wygasło",
   "8d407e827a657891": "Pozostała mniej niż minuta",
   "bebce1b489dc90e1": ["Pozostało: ", ["duration"]],
-  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody."
+  "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody.",
+  "ab3eb29c2afd79f9": "Wymaga odpowiedzi",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Brak czatów pobocznych",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Czaty poboczne, ", ["counts"]]
 }

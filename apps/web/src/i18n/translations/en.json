@@ -22805,5 +22805,7 @@
   "dea2ef8d7bdba1f1": "Extend",
   "c5385a5c132bc69a": "Stop sharing?",
   "7c4d3f4b15279f9d": "Everyone using the link loses access.",
-  "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval."
+  "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval.",
+  "ab3eb29c2afd79f9": "Needs input",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

@@ -714,8 +714,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     }).pipe(Atom.withLabel(`environment-child-thread-inputs:${key}`));
   });
 
-  // A parent's side chats. Rows read only ids, titles and whether one needs the user, so
-  // streaming updates keep the old array.
+  // A parent's side chats. The status pill and sheet read only identity, title, activity and requests.
   const sideChatsAtomFamily = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
     let previous = EMPTY_THREAD_SHELLS;
@@ -740,6 +739,8 @@ export function createEnvironmentThreadShellAtoms(input: {
           (thread, index) =>
             thread.id === next[index]?.id &&
             thread.title === next[index]?.title &&
+            thread.updatedAt === next[index]?.updatedAt &&
+            thread.runtime?.status === next[index]?.runtime?.status &&
             thread.hasPendingApprovals === next[index]?.hasPendingApprovals &&
             thread.hasPendingUserInput === next[index]?.hasPendingUserInput &&
             thread.pendingSubagentRequest === next[index]?.pendingSubagentRequest,

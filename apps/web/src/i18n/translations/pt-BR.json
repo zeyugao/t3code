@@ -23107,5 +23107,7 @@
   "dea2ef8d7bdba1f1": "Prorrogar",
   "c5385a5c132bc69a": "Parar de compartilhar?",
   "7c4d3f4b15279f9d": "Todas as pessoas que usam o link perderão o acesso.",
-  "f05c8af03f6989ed": "Os convidados podem ver a conversa, incluindo a saída dos comandos e o raciocínio do agente. Cada mensagem de convidado precisa da sua aprovação."
+  "f05c8af03f6989ed": "Os convidados podem ver a conversa, incluindo a saída dos comandos e o raciocínio do agente. Cada mensagem de convidado precisa da sua aprovação.",
+  "ab3eb29c2afd79f9": "Requer resposta",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

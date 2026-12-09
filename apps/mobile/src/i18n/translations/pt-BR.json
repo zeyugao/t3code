@@ -12782,10 +12782,6 @@
   "58ca2fa0558f5710": "Concluído",
   "44e006e05711cd76": "Opção",
   "7e1628e78b2e4870": "Opções",
-  "33b3a991b631fde5": ["Abrir chat paralelo ", ["title"]],
-  "fb66d39aaa1fec32": ["Abrir chat paralelo ", ["title"], ", precisa de aprovação"],
-  "3ed6c4abd72e6b31": ["Abrir chat paralelo ", ["title"], ", precisa de resposta"],
-  "0393de22f4c75ab3": "Chats paralelos",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Recolhe o workflow",
   "b176915355b94aa1": "Abre a fase atual",
@@ -14008,5 +14004,10 @@
   "3b920b9d4a91546f": "Expirado",
   "8d407e827a657891": "Resta menos de um minuto",
   "bebce1b489dc90e1": ["Tempo restante: ", ["duration"]],
-  "f05c8af03f6989ed": "Os convidados podem ver a conversa, incluindo a saída dos comandos e o raciocínio do agente. Cada mensagem de convidado precisa da sua aprovação."
+  "f05c8af03f6989ed": "Os convidados podem ver a conversa, incluindo a saída dos comandos e o raciocínio do agente. Cada mensagem de convidado precisa da sua aprovação.",
+  "ab3eb29c2afd79f9": "Requer resposta",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Nenhuma conversa paralela",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Conversas paralelas, ", ["counts"]]
 }

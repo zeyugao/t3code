@@ -12832,10 +12832,6 @@
   "58ca2fa0558f5710": "Fertig",
   "44e006e05711cd76": "Option",
   "7e1628e78b2e4870": "Optionen",
-  "33b3a991b631fde5": ["Nebenchat ", ["title"], " öffnen"],
-  "fb66d39aaa1fec32": ["Nebenchat ", ["title"], " öffnen, Genehmigung erforderlich"],
-  "3ed6c4abd72e6b31": ["Nebenchat ", ["title"], " öffnen, Eingabe erforderlich"],
-  "0393de22f4c75ab3": "Nebenchats",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Klappt den Workflow ein",
   "b176915355b94aa1": "Öffnet die aktuelle Phase",
@@ -14058,5 +14054,10 @@
   "3b920b9d4a91546f": "Abgelaufen",
   "8d407e827a657891": "Weniger als eine Minute übrig",
   "bebce1b489dc90e1": [["duration"], " übrig"],
-  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden."
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Keine Nebenchats",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Nebenchats, ", ["counts"]]
 }

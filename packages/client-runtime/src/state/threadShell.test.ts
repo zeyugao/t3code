@@ -332,6 +332,12 @@ describe("v2 thread shell lists", () => {
     registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root, sideChat] });
     expect(registry.get(parent)?.pendingSubagentRequest).toBeNull();
     expect(registry.get(sideChats).map((thread) => thread.pendingSubagentRequest)).toEqual([null]);
+    expect(registry.get(sideChats)[0]?.runtime?.status).toBe("running");
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, { ...sideChat, status: "failed", activityRunStatus: null }],
+    });
+    expect(registry.get(sideChats)[0]?.runtime?.status).toBe("failed");
     expect(registry.get(inputs)).toEqual([]);
     disposeSideChats();
     disposeNavigation();

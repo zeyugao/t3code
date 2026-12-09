@@ -12589,10 +12589,6 @@
   "58ca2fa0558f5710": "Done",
   "44e006e05711cd76": "Option",
   "7e1628e78b2e4870": "Options",
-  "33b3a991b631fde5": ["Open side chat ", ["title"]],
-  "fb66d39aaa1fec32": ["Open side chat ", ["title"], ", needs approval"],
-  "3ed6c4abd72e6b31": ["Open side chat ", ["title"], ", needs input"],
-  "0393de22f4c75ab3": "Side chats",
   "7f2677966de2725a": [["label"], " workflow, ", ["status"]],
   "f59949f88261d67a": "Collapses the workflow",
   "b176915355b94aa1": "Opens the current phase",
@@ -13805,5 +13801,10 @@
   "3b920b9d4a91546f": "Expired",
   "8d407e827a657891": "Less than a minute left",
   "bebce1b489dc90e1": [["duration"], " left"],
-  "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval."
+  "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval.",
+  "ab3eb29c2afd79f9": "Needs input",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "No side chats",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Side chats, ", ["counts"]]
 }

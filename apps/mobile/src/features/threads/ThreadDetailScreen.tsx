@@ -2,6 +2,7 @@ import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { deriveThreadRewindTargets } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import { resolveSideChatPillSegment } from "@t3tools/client-runtime/state/side-chats";
 import {
   resolveResponseSubagents,
   resolveRunningSubagentPillSegment,
@@ -28,6 +29,7 @@ import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-v
 import {
   useChildThreadInputs,
   useEnvironmentServerConfig,
+  useSideChats,
   useThreadReportedModelSelection,
 } from "../../state/entities";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
@@ -65,6 +67,7 @@ import {
 } from "../../lib/reserved-regions";
 import type {
   EnvironmentId,
+  ThreadGuestShare,
   MessageId,
   RuntimeRequestId,
   ScopedThreadRef,
@@ -72,6 +75,7 @@ import type {
   UsageLimitsReport,
   RunId,
 } from "@t3tools/contracts";
+import { guestShareExpirationTime } from "@t3tools/contracts";
 import {
   appendCodexArtifactTemplateUsePrompt,
   type CodexArtifactTemplate,
@@ -231,10 +235,7 @@ import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
-import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
-  FloatingWorkingControl,
-} from "./floating-working-control";
+import { floatingWorkingControlCoverage, FloatingWorkingControl } from "./floating-working-control";
 import {
   connectionFloatingStatus,
   type FloatingStatusAction,
@@ -261,7 +262,7 @@ import { useThreadAgentRelationships } from "./use-thread-agent-relationships";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
-import { ThreadComposerStatusRows } from "./ThreadComposerStatusRows";
+import { GuestShareDetails, useThreadGuestShare } from "./ThreadGuestShareBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -572,10 +573,22 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const childThreadInputs = useChildThreadInputs({
+  const threadRef = {
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
-  });
+  };
+  const childThreadInputs = useChildThreadInputs(threadRef);
+  const sideChats = useSideChats(threadRef);
+  const sideChatSegment = props.draftMode ? null : resolveSideChatPillSegment(sideChats, messages);
+  const singleSideChat = sideChats.length === 1 ? sideChats[0]! : null;
+  const guestShare = useThreadGuestShare(props.selectedThreadDetailRef);
+  const guestLinkExpired = useDeadlinePassed(
+    guestShare === null ? null : guestShareExpirationTime(guestShare.expiresAt),
+  );
+  const showGuestLink = guestShare !== null && !guestLinkExpired;
+  const [viewingGuestShareId, setViewingGuestShareId] = useState<ThreadGuestShare["id"] | null>(
+    null,
+  );
   const composerError = useAtomValue(threadComposerErrorsAtom)[selectedThreadKey]?.message ?? null;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const toolCallVisibility = AsyncResult.isSuccess(preferences)
@@ -1041,12 +1054,15 @@ function ThreadDetailBody(
     }
     return null;
   })();
+  const controlCoverage = floatingWorkingControlCoverage(sideChatSegment !== null || showGuestLink);
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
     liveWork !== null ||
     queuedCount > 0 ||
     agentsSegment !== null ||
+    sideChatSegment !== null ||
+    showGuestLink ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
@@ -1219,8 +1235,7 @@ function ThreadDetailBody(
       navigationHeaderHeight,
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
-        composerBottomInset +
-        (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+        composerBottomInset + (questionInFlow && showFloatingStatus ? controlCoverage : 0),
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
@@ -1299,7 +1314,7 @@ function ThreadDetailBody(
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
-  const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+  const floatingCoverageTarget = showFloatingStatus ? controlCoverage : 0;
   const floatingControlCoverage = useDerivedValue(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
     [floatingCoverageTarget],
@@ -1920,7 +1935,7 @@ function ThreadDetailBody(
                       questionInFlow
                         ? 0
                         : estimatedOverlayHeight +
-                          (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP)
+                          (showFloatingStatus ? controlCoverage : FEED_END_GAP)
                     }
                     contentMaxWidth={contentMaxWidth}
                     currentPromptReaderRef={props.currentPromptReaderRef}
@@ -1999,7 +2014,7 @@ function ThreadDetailBody(
                           position: "absolute",
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         columnComposerWidthStyle,
                       ]
@@ -2009,7 +2024,7 @@ function ThreadDetailBody(
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
                           right: controlInsets.right,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         composerWidthStyle,
                       ]
@@ -2057,6 +2072,35 @@ function ThreadDetailBody(
                         threadId: props.selectedThread.id,
                       });
                     }}
+                    sideChats={
+                      sideChatSegment === null
+                        ? null
+                        : {
+                            ...sideChatSegment,
+                            singleChat: singleSideChat,
+                            onPress: () => {
+                              Keyboard.dismiss();
+                              if (singleSideChat !== null) {
+                                openLinkedThread({
+                                  environmentId: singleSideChat.environmentId,
+                                  threadId: singleSideChat.id,
+                                });
+                              } else {
+                                navigation.navigate("ThreadSideChats", threadRef);
+                              }
+                            },
+                          }
+                    }
+                    guestLink={
+                      showGuestLink
+                        ? {
+                            onPress: () => {
+                              Keyboard.dismiss();
+                              setViewingGuestShareId(guestShare.id);
+                            },
+                          }
+                        : null
+                    }
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();
@@ -2066,6 +2110,16 @@ function ThreadDetailBody(
                       });
                     }}
                   />
+                  {props.selectedThreadDetailRef !== null &&
+                  guestShare !== null &&
+                  viewingGuestShareId === guestShare.id ? (
+                    <GuestShareDetails
+                      threadRef={props.selectedThreadDetailRef}
+                      share={guestShare}
+                      canOperateThread={props.canOperateThread}
+                      onClose={() => setViewingGuestShareId(null)}
+                    />
+                  ) : null}
                   <ComposerPanels
                     className="w-full"
                     style={Platform.OS === "android" ? composerPanelsHeightStyle : undefined}
@@ -2105,15 +2159,6 @@ function ThreadDetailBody(
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
-                    />
-                    <ThreadComposerStatusRows
-                      threadRef={{
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      }}
-                      detailRef={props.selectedThreadDetailRef}
-                      canOperateThread={props.canOperateThread}
-                      showSideChats={!props.draftMode}
                     />
                     {props.feedbackSubmissions.map((submission) => (
                       <ComposerFeedback
