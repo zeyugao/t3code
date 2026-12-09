@@ -12894,10 +12894,6 @@
   "0492d000917ad57f": "Votre prompt contient « ultrathink ». Retirez-le pour modifier cette option.",
   "cd31d4062208981f": "Tous les fournisseurs",
   "7e1628e78b2e4870": "Options",
-  "33b3a991b631fde5": ["Ouvrir la discussion annexe ", ["title"]],
-  "fb66d39aaa1fec32": ["Ouvrir la discussion annexe ", ["title"], ", approbation requise"],
-  "3ed6c4abd72e6b31": ["Ouvrir la discussion annexe ", ["title"], ", réponse requise"],
-  "0393de22f4c75ab3": "Discussions annexes",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Réduit le workflow",
   "b176915355b94aa1": "Ouvre la phase actuelle",
@@ -14386,13 +14382,11 @@
       }
     ]
   ],
-  "2f1833ad03b2c8e2": "Agents précédents",
   "113f94797ab87dd9": "Fermer les détails de la conversation",
   "3ed9c97f8d57c3ee": "Détails de la conversation",
   "795989502de991f3": "Serveurs",
   "f70dcd91536eb023": "Fenêtre de contexte",
   "dadb6af552f6aecb": "Aucun détail de conversation disponible.",
-  "8e87a705b94895b2": "En cours",
   "3e36a2d818bd32b9": "Exécuter en arrière-plan",
   "2eb40841ed8d1712": "Historique des logs",
   "b229208950c48df2": "Sortie précédente",
@@ -14448,5 +14442,10 @@
   "3b920b9d4a91546f": "Expiré",
   "8d407e827a657891": "Moins d’une minute restante",
   "bebce1b489dc90e1": [["duration"], " restant"],
-  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé."
+  "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé.",
+  "ab3eb29c2afd79f9": "Réponse requise",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Aucune discussion secondaire",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Discussions secondaires, ", ["counts"]]
 }

@@ -20,6 +20,7 @@ import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixt
 import { presentThreadShell } from "./models.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
+import { sideChatStatusSummary } from "./sideChats.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
 import { resolveThreadListStatus } from "./threadStatus.ts";
@@ -515,6 +516,32 @@ describe("v2 thread shell lists", () => {
     registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root, sideChat] });
     expect(registry.get(parent)?.pendingSubagentRequest).toBeNull();
     expect(registry.get(sideChats).map((thread) => thread.pendingSubagentRequest)).toEqual([null]);
+    expect(registry.get(sideChats)[0]?.runtime?.status).toBe("running");
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, { ...sideChat, status: "failed", activityRunStatus: null }],
+    });
+    expect(registry.get(sideChats)[0]?.runtime?.status).toBe("failed");
+    const completed = {
+      ...sideChat,
+      status: "completed" as const,
+      activityRunStatus: null,
+      latestRunCompletedAt: v2Now,
+      lastVisitedAt: DateTime.subtract(v2Now, { seconds: 1 }),
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root, completed] });
+    expect(sideChatStatusSummary(registry.get(sideChats))).toEqual({
+      subtitle: "Done",
+      hasBadge: true,
+    });
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, { ...completed, lastVisitedAt: v2Now }],
+    });
+    expect(sideChatStatusSummary(registry.get(sideChats))).toEqual({
+      subtitle: "Idle",
+      hasBadge: false,
+    });
     expect(registry.get(inputs)).toEqual([]);
     disposeSideChats();
     disposeNavigation();
