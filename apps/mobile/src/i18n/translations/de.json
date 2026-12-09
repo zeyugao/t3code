@@ -12891,10 +12891,6 @@
   "0492d000917ad57f": "Dein Prompt enthält „ultrathink“ im Text. Entferne es, um diese Option zu ändern.",
   "cd31d4062208981f": "Alle Anbieter",
   "7e1628e78b2e4870": "Optionen",
-  "33b3a991b631fde5": ["Nebenchat ", ["title"], " öffnen"],
-  "fb66d39aaa1fec32": ["Nebenchat ", ["title"], " öffnen, Genehmigung erforderlich"],
-  "3ed6c4abd72e6b31": ["Nebenchat ", ["title"], " öffnen, Eingabe erforderlich"],
-  "0393de22f4c75ab3": "Nebenchats",
   "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Klappt den Workflow ein",
   "b176915355b94aa1": "Öffnet die aktuelle Phase",
@@ -14378,13 +14374,11 @@
       }
     ]
   ],
-  "2f1833ad03b2c8e2": "Frühere Agenten",
   "113f94797ab87dd9": "Chatdetails schließen",
   "3ed9c97f8d57c3ee": "Chatdetails",
   "795989502de991f3": "Server",
   "f70dcd91536eb023": "Kontextfenster",
   "dadb6af552f6aecb": "Keine Chatdetails verfügbar.",
-  "8e87a705b94895b2": "Läuft",
   "3e36a2d818bd32b9": "In den Hintergrund verschieben",
   "2eb40841ed8d1712": "Protokollverlauf",
   "b229208950c48df2": "Frühere Ausgabe",
@@ -14440,5 +14434,10 @@
   "3b920b9d4a91546f": "Abgelaufen",
   "8d407e827a657891": "Weniger als eine Minute übrig",
   "bebce1b489dc90e1": [["duration"], " übrig"],
-  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden."
+  "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Keine Nebenchats",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Nebenchats, ", ["counts"]]
 }

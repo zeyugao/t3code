@@ -12738,10 +12738,6 @@
   "0492d000917ad57f": "Din prompt innehåller ”ultrathink” i texten. Ta bort det för att ändra det här alternativet.",
   "cd31d4062208981f": "Alla leverantörer",
   "7e1628e78b2e4870": "Alternativ",
-  "33b3a991b631fde5": ["Öppna sidochatten ", ["title"]],
-  "fb66d39aaa1fec32": ["Öppna sidochatten ", ["title"], ", behöver godkännande"],
-  "3ed6c4abd72e6b31": ["Öppna sidochatten ", ["title"], ", behöver indata"],
-  "0393de22f4c75ab3": "Sidochattar",
   "7f2677966de2725a": ["Arbetsflödet ", ["label"], ", ", ["status"]],
   "f59949f88261d67a": "Fäller ihop arbetsflödet",
   "b176915355b94aa1": "Öppnar den aktuella fasen",
@@ -14198,13 +14194,11 @@
       }
     ]
   ],
-  "2f1833ad03b2c8e2": "Tidigare agenter",
   "113f94797ab87dd9": "Stäng chattinformation",
   "3ed9c97f8d57c3ee": "Chattinformation",
   "795989502de991f3": "Servrar",
   "f70dcd91536eb023": "Kontextfönster",
   "dadb6af552f6aecb": "Ingen chattinformation tillgänglig.",
-  "8e87a705b94895b2": "Körs",
   "3e36a2d818bd32b9": "Flytta till bakgrunden",
   "2eb40841ed8d1712": "Logghistorik",
   "b229208950c48df2": "Tidigare utdata",
@@ -14260,5 +14254,10 @@
   "3b920b9d4a91546f": "Utgången",
   "8d407e827a657891": "Mindre än en minut kvar",
   "bebce1b489dc90e1": [["duration"], " kvar"],
-  "f05c8af03f6989ed": "Gäster kan se tråden, inklusive kommandoutdata och agentens resonemang. Varje gästmeddelande behöver ditt godkännande."
+  "f05c8af03f6989ed": "Gäster kan se tråden, inklusive kommandoutdata och agentens resonemang. Varje gästmeddelande behöver ditt godkännande.",
+  "ab3eb29c2afd79f9": "Behöver svar",
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "841c1401f26224b3": "Inga sidochattar",
+  "8a0fba7521105a00": [["title"], ", ", ["status"]],
+  "d158a20995d6f6d2": ["Sidochattar, ", ["counts"]]
 }
