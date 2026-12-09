@@ -71,6 +71,7 @@ import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
 import { ThreadPullRequestsSheet } from "./features/threads/ThreadPullRequestsSheet";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
+import { ThreadSideChatsSheet } from "./features/threads/ThreadSideChatsSheet";
 import { ThreadTurnsSheet } from "./features/threads/ThreadTurnsSheet";
 import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
 import { ThreadGuestShareSheet } from "./features/threads/ThreadGuestShareSheet";
@@ -833,6 +834,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadAgentsSheet,
       options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
     }),
+    ThreadSideChats: createNativeStackScreen({
+      screen: ThreadSideChatsSheet,
+      options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
+    }),
     ThreadTurns: createNativeStackScreen({
       screen: ThreadTurnsSheet,
       options: sheetRoute({ detent: 0.7, androidMaxDetent: 0.9 }),
@@ -968,7 +973,9 @@ function ScreenRenderFallback(props: RenderFailureProps & { readonly routeName: 
 registerPresentedRoutes(
   Object.entries(RootStackConfig.config.screens ?? {}).flatMap(([name, screen]) => {
     const options = (screen as { readonly options?: unknown }).options;
-    return options && typeof options === "object" && isPresentedRoute(options) ? [name] : [];
+    return options && typeof options === "object" && isPresentedRoute(options)
+      ? [[name, "presentation" in options && options.presentation === "formSheet"] as const]
+      : [];
   }),
 );
 

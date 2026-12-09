@@ -11,7 +11,7 @@ Share a thread with teammates in their browsers. Guests can join without an acco
 2. Choose a duration from the dropdown. The default is one day. Create the link and send it to the people you want to invite. Reopen **Share with guest** and choose **Show link** to share it again.
 3. Guest messages appear at the end of the thread (**Request** in the sidebar). Choose **Send** to run as a normal turn (in the thread's current permission mode—review text and files first) or **Dismiss**.
 
-Before the link expires, choose **Extend** beside **Stop sharing** to add time to the current expiry. You can choose **Never expires** when you create or extend a link. People can keep using the same link. Once it expires, create a new link to share again. One-time links created by older clients keep their original behavior.
+Open **Details** from the guest link status on web and desktop, or tap **Guest link active** above the mobile composer, to see who joined and manage the link. Before it expires, choose **Extend** to add time to the current expiry. You can choose **Never expires** when you create or extend a link. People can keep using the same link. Once it expires, create a new link to share again. One-time links created by older clients keep their original behavior.
 
 Choose **Stop sharing** anytime to end access for everyone. Archiving the thread, replacing the link, or unlinking T3 Connect also ends access.
 

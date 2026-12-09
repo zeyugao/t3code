@@ -194,9 +194,23 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
       title={menu.status ?? menu.title}
       onPressAction={({ nativeEvent }) => selectMenuItem(menu.items, nativeEvent.event)}
     >
-      {(open) => (
-        <ScreenHeaderButton accessibilityLabel={menu.title} icon={menu.icon} onPress={open} />
-      )}
+      {(open) =>
+        menu.icon === "ellipsis" && props.moreActionsBadge ? (
+          <View>
+            <ScreenHeaderButton
+              accessibilityLabel={`${menu.title}, ${props.moreActionsBadge}`}
+              icon={menu.icon}
+              onPress={open}
+            />
+            <View
+              pointerEvents="none"
+              className="absolute right-2 top-2 size-2.5 rounded-full bg-danger-foreground"
+            />
+          </View>
+        ) : (
+          <ScreenHeaderButton accessibilityLabel={menu.title} icon={menu.icon} onPress={open} />
+        )
+      }
     </AndroidAnchoredMenu>
   ));
   const confirmButton = props.confirm ? (
