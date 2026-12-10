@@ -25,6 +25,8 @@ Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the s
 | Select all retained output | `Cmd+A`                            | `Ctrl+Shift+A` (`Ctrl+A` stays shell home) |
 | Next / previous terminal   | `Cmd+Shift+]` / `Cmd+Shift+[`      | `Ctrl+Alt+]` / `Ctrl+Alt+[`                |
 
+In the desktop terminal, hold `Cmd` on macOS or `Ctrl` on Windows and Linux while clicking a URL or file path to open it.
+
 On iOS/iPadOS, long-press the terminal to paste or choose **Select Text**.
 
 In the mobile terminal, double-tap the output to send `Tab`, or drag the arrow key in the direction you want to move. Tap a modifier to apply it to the next keystroke. On iOS, use Command with Left or Right to move to the beginning or end of the shell command line.

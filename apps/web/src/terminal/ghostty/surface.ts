@@ -580,6 +580,11 @@ export class GhosttyTerminalSurface {
   private readonly context: CanvasRenderingContext2D;
   private readonly core: GhosttyTerminalCore;
   private readonly options: GhosttyTerminalSurfaceOptions;
+  private readonly linkActivationModifier = window.desktopBridge
+    ? isMacPlatform(navigator.platform)
+      ? "metaKey"
+      : "ctrlKey"
+    : null;
   private visible: boolean;
   private hasSize = false;
   private metrics: GhosttyCellMetrics;
@@ -626,7 +631,6 @@ export class GhosttyTerminalSurface {
   private linkActivationOrigin: {
     x: number;
     y: number;
-    clickCount: number;
   } | null = null;
   private hoveredLink: TerminalLinkWithRange | null = null;
   private hoverPointer: { x: number; y: number } | null = null;
@@ -1457,8 +1461,14 @@ export class GhosttyTerminalSurface {
     }
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
-    const link = this.linkAt(event.clientX, event.clientY, true);
-    if (link && !event.shiftKey && clickCount === 1) {
+    const link =
+      !event.shiftKey &&
+      this.allowsLinkActivation(event) &&
+      (clickCount === 1 || this.linkActivationModifier !== null)
+        ? this.linkAt(event.clientX, event.clientY, true)
+        : null;
+    if (link) {
+      if (this.linkActivationModifier !== null) this.selectionClickSequence = null;
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;
@@ -1467,7 +1477,6 @@ export class GhosttyTerminalSurface {
       this.linkActivationOrigin = {
         x: event.clientX,
         y: event.clientY,
-        clickCount,
       };
       this.canvas.setPointerCapture(event.pointerId);
       return;
@@ -1557,7 +1566,7 @@ export class GhosttyTerminalSurface {
           clientX: origin.x,
           clientY: origin.y,
         },
-        origin.clickCount,
+        1,
       );
     }
     // Only DEC 1003 reports hover motion without a captured pressed button.
@@ -1752,7 +1761,9 @@ export class GhosttyTerminalSurface {
         this.sendMouse("press", ghosttyMouseButton(0), event);
         this.sendMouse("release", ghosttyMouseButton(0), event);
       } else {
-        const link = this.linkAt(event.clientX, event.clientY, true);
+        const link = this.allowsLinkActivation(event)
+          ? this.linkAt(event.clientX, event.clientY, true)
+          : null;
         if (link) this.activateLink(link, event);
         else this.clearSelection();
       }
@@ -1771,10 +1782,13 @@ export class GhosttyTerminalSurface {
       if (this.canvas.hasPointerCapture(event.pointerId)) {
         this.canvas.releasePointerCapture(event.pointerId);
       }
-      if (event.type !== "pointercancel") {
-        if (link && isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY, true))) {
-          this.activateLink(link, event, validation);
-        }
+      if (
+        event.type !== "pointercancel" &&
+        this.allowsLinkActivation(event) &&
+        link &&
+        isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY, true))
+      ) {
+        this.activateLink(link, event, validation);
       }
       return;
     }
@@ -2222,6 +2236,10 @@ export class GhosttyTerminalSurface {
         ),
       ),
     };
+  }
+
+  private allowsLinkActivation(event: Pick<MouseEvent, "ctrlKey" | "metaKey">): boolean {
+    return this.linkActivationModifier === null || event[this.linkActivationModifier];
   }
 
   private activatableLink(link: TerminalLinkWithRange): TerminalLinkWithRange | null {
