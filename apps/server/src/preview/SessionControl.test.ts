@@ -116,6 +116,22 @@ describe("SessionControl", () => {
     );
   });
 
+  it("reports a session replacement to an agent whose page action was interrupted", async () => {
+    const control = new SessionControl("agent");
+    const started = Promise.withResolvers<void>();
+    const oldPage = Promise.withResolvers<void>();
+    const running = control.agent("agent", () => {
+      started.resolve();
+      return oldPage.promise;
+    });
+    await started.promise;
+    const replaced = new BrowserControlInterrupted({ message: "The tab switched sessions." });
+    const closed = control.close(replaced);
+    const outcome = expect(running).rejects.toBe(replaced);
+    oldPage.reject(new Error("Page closed while waiting for navigation"));
+    await Promise.all([closed, outcome]);
+  });
+
   it("invalidates queued human actions and refs when a viewer disconnects", async () => {
     let invalidations = 0;
     const control = new SessionControl("agent", () => invalidations++);
