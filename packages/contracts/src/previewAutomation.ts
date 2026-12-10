@@ -107,6 +107,7 @@ export const PreviewAutomationStatus = Schema.Struct({
         type: Schema.String,
         message: Schema.String,
         defaultValue: Schema.String,
+        dialogId: Schema.optional(Schema.String),
         authChallengeId: Schema.optional(Schema.String),
       }),
     ),
@@ -149,6 +150,7 @@ export type PreviewAutomationStatus = typeof PreviewAutomationStatus.Type;
 export const PreviewAutomationDialogInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
   accept: Schema.Boolean,
+  dialogId: Schema.optional(Schema.String),
   promptText: Schema.optional(Schema.String),
   authChallengeId: Schema.optional(Schema.String),
 });
