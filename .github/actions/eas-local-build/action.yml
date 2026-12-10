@@ -77,7 +77,7 @@ runs:
 
     # Matches the EAS build image in eas.json.
     - name: Select Xcode 27.1
-      if: inputs.platform == 'ios'
+      if: inputs.platform == 'ios' && runner.environment == 'github-hosted'
       shell: bash
       run: |
         xcode=/Applications/Xcode_27.1.app
@@ -90,9 +90,23 @@ runs:
         xcodebuild -version
         echo "- Xcode: \`$(basename "$xcode")\`" >> "$GITHUB_STEP_SUMMARY"
 
+    - name: Check self-hosted iOS toolchain
+      if: inputs.platform == 'ios' && runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        : "${DEVELOPER_DIR:?Set DEVELOPER_DIR in the runner service}"
+        xcode_version=$(xcodebuild -version)
+        if [[ "$xcode_version" != 'Xcode 27.'* ]]; then
+          echo "::error::This build requires Xcode 27. Found $xcode_version"
+          exit 1
+        fi
+        xcrun --sdk iphoneos --show-sdk-path
+        for tool in ccache fastlane pod; do command -v "$tool"; done
+        printf '%s\n' "$xcode_version"
+
     # EAS's credentials step fails to import the distribution certificate without it.
     - name: Install Apple WWDR G3 intermediate
-      if: inputs.platform == 'ios'
+      if: inputs.platform == 'ios' && runner.environment == 'github-hosted'
       shell: bash
       run: |
         curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
@@ -115,6 +129,8 @@ runs:
       id: ios_cache
       if: inputs.platform == 'ios' && inputs.cache == 'true' && inputs.ios-cache == 'true'
       shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
       run: |
         if ! command -v ccache; then
           brew install ccache
@@ -122,6 +138,13 @@ runs:
         ccache_binary=$(command -v ccache)
         cache_dir="$RUNNER_TEMP/ccache"
         cache_size=1G
+        pnpm_store="$RUNNER_TEMP/pnpm-store"
+        if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+          local_cache="$HOME/Library/Caches/Overkite/ios"
+          cache_dir="$local_cache/ccache"
+          cache_size=2G
+          pnpm_store="$local_cache/pnpm-store"
+        fi
         build_dir="$RUNNER_TEMP/eas-build"
         compiler_dir="$RUNNER_TEMP/ios-compilers"
         mkdir -p "$compiler_dir"
@@ -139,7 +162,7 @@ runs:
         done
         printf 'CC = %s/clang\nCXX = %s/clang++\n' "$compiler_dir" "$compiler_dir" > "$compiler_dir/cache.xcconfig"
         {
-          echo "pnpm_config_store_dir=$RUNNER_TEMP/pnpm-store"
+          echo "pnpm_config_store_dir=$pnpm_store"
           echo "CCACHE_DIR=$cache_dir"
           echo "CCACHE_MAXSIZE=$cache_size"
           echo "XCODE_XCCONFIG_FILE=$compiler_dir/cache.xcconfig"
@@ -149,7 +172,7 @@ runs:
 
     - name: Restore iOS dependency downloads
       id: ios_deps_cache
-      if: steps.ios_cache.outcome == 'success'
+      if: runner.environment == 'github-hosted' && steps.ios_cache.outcome == 'success'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -161,7 +184,7 @@ runs:
 
     - name: Restore iOS native compilation cache
       id: ios_ccache
-      if: steps.ios_cache.outcome == 'success'
+      if: runner.environment == 'github-hosted' && steps.ios_cache.outcome == 'success'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
@@ -190,7 +213,7 @@ runs:
       uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
       with:
         eas-version: ${{ inputs.eas-version }}
-        eas-cache: ${{ inputs.cache }}
+        eas-cache: ${{ runner.environment == 'github-hosted' && inputs.cache == 'true' }}
         token: ${{ inputs.expo-token }}
         # npm, not pnpm: this only installs eas-cli into the action's own
         # tool dir, and pnpm 11 hard-fails that install on dtrace-provider's
@@ -198,7 +221,7 @@ runs:
         packager: npm
 
     - name: Build tools
-      if: inputs.platform == 'ios'
+      if: inputs.platform == 'ios' && runner.environment == 'github-hosted'
       shell: bash
       run: |
         command -v pod || sudo gem install cocoapods --no-document
@@ -262,6 +285,11 @@ runs:
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ steps.ios_ccache.outputs.cache-primary-key }}
+
+    - name: Clean up pulled EAS configuration
+      if: always() && runner.environment == 'self-hosted'
+      shell: bash
+      run: rm -f apps/mobile/.env.local
 
     - name: Report ccache
       if: >-
