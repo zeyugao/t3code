@@ -80,7 +80,7 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import type { CDPSession, Download, FileChooser, Frame, Page } from "playwright-core";
+import type { CDPSession, Download, FileChooser, Frame, Page, Request } from "playwright-core";
 
 import { PENDING_ATTACHMENT_THREAD_SEGMENT } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -198,6 +198,18 @@ const OFFER_SELECT_MENU_SCRIPT = rawAsset("preview/offerSelectMenu.raw.js");
 const CHOOSE_SELECT_OPTION_SCRIPT = rawAsset("preview/chooseSelectOption.raw.js");
 const UNATTACHED_FILL_VIEWPORT = { width: 1280, height: 800 } as const;
 const NAVIGATION_TIMEOUT_MS = 15_000;
+const CERTIFICATE_DECISION_TIMEOUT_MS = 60_000;
+const CERTIFICATE_RECONNECT_TIMEOUT_MS = 15_000;
+
+const CERTIFICATE_REASONS = new Map([
+  ["ERR_CERT_AUTHORITY_INVALID", "No trusted authority issued this certificate."],
+  ["ERR_CERT_COMMON_NAME_INVALID", "This certificate is not for this address."],
+  ["ERR_CERT_DATE_INVALID", "This certificate has expired or is not valid yet."],
+]);
+const certificateSessionChanged = () =>
+  new BrowserControlInterrupted({
+    message: "The tab switched to a private browser session. Read preview_status before retrying.",
+  });
 // Status reads run in the renderer; a busy page must not hold a status past the broker's grace.
 const STATUS_READ_MS = 250;
 const VIEWER_NAVIGATION_OPTIONS = { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS } as const;
@@ -324,6 +336,7 @@ export class ServerBrowser extends Context.Service<
       readonly quality: number;
       readonly canOperate: boolean;
       readonly paused?: boolean;
+      readonly streamIdentity?: ViewerStreamIdentity;
     }) => Effect.Effect<
       ServerBrowserViewer,
       ServerBrowserTabNotFoundError | ServerBrowserLaunchError,
@@ -367,9 +380,15 @@ interface SentFrame {
   readonly resized: boolean;
 }
 
+interface ViewerStreamIdentity {
+  readonly sessionId: string;
+  readonly streamId: string;
+}
+
 interface ViewerState {
   readonly id: string;
   readonly canOperate: boolean;
+  readonly streamIdentity: ViewerStreamIdentity | undefined;
   readonly pressedKeys: Map<string, { key: string; code: string }>;
   readonly pressedButtons: Map<"left" | "middle" | "right", { x: number; y: number }>;
   /** Handle for the guarded select under a held left press; its release offers the menu. */
@@ -417,6 +436,7 @@ const recorderCrashed = (stage: string) =>
 
 interface DialogResponse {
   readonly accept: boolean;
+  readonly dialogId?: string | undefined;
   readonly promptText?: string | undefined;
   readonly authChallengeId?: string | undefined;
   readonly username?: string;
@@ -426,11 +446,26 @@ interface DialogResponse {
 interface PendingDialog {
   readonly dialogId: string;
   readonly authChallengeId?: string;
+  readonly certificateRequest?: Request;
+  readonly certificate?: CertificateApproval;
   readonly type: string;
   readonly message: string;
   readonly defaultValue: string;
   readonly accept: (input: DialogResponse) => Promise<void>;
   readonly dismiss: () => Promise<void>;
+}
+
+interface CertificateApproval {
+  readonly origin: string;
+  readonly error: string;
+}
+
+interface CertificateSession {
+  readonly approval: CertificateApproval;
+  readonly controller: {
+    readonly id: string;
+    readonly streamIdentity: ViewerStreamIdentity;
+  } | null;
 }
 
 interface ServerTab {
@@ -471,8 +506,7 @@ interface ServerTab {
     readonly offeredTo: string | null;
   } | null;
   dialog: PendingDialog | null;
-  /** Released when an HTTP auth challenge holds a navigation until it is answered. */
-  readonly authWaiters: Set<() => void>;
+  readonly navigationDialogWaiters: Set<() => void>;
   setting: PreviewViewportSetting;
   /** The setting a desktop tab was last sized for; `setting` may run ahead of it. */
   desktopSetting: PreviewViewportSetting;
@@ -496,6 +530,13 @@ interface ServerTab {
   desktopResizeUndrawn: boolean;
   loading: boolean;
   loadError: PreviewAutomationLoadError | undefined;
+  rejectedCertificateUrl: string | null;
+  replacingForCertificate: boolean;
+  reconnectingController: {
+    readonly id: string;
+    readonly streamIdentity: ViewerStreamIdentity;
+    readonly timer: ReturnType<typeof setTimeout>;
+  } | null;
   /** The renderer crash this page died of, or the one the page it replaced died of. */
   crash: PreviewAutomationLoadError | undefined;
   /** What Reload loads after a crash; the reported URL is shortened and drops data payloads. */
@@ -650,7 +691,11 @@ const make = Effect.gen(function* () {
   const tabs = new Map<string, ServerTab>();
   const pendingTabs = new Map<
     string,
-    { readonly agentId: string | null; promise?: Promise<ServerTab> }
+    {
+      readonly agentId: string | null;
+      promise?: Promise<ServerTab>;
+      readonly recoverAfterFailure?: boolean;
+    }
   >();
 
   /** Recording starts still finding their tab, which takes a while when its page is reopening. */
@@ -740,8 +785,10 @@ const make = Effect.gen(function* () {
       }
       return createTab(snapshot, tab.page.url());
     })().finally(() => {
-      pendingTabs.delete(key);
-      closedPendingTabs.delete(key);
+      if (pendingTabs.get(key)?.promise === reopening) {
+        pendingTabs.delete(key);
+        closedPendingTabs.delete(key);
+      }
     });
     // Reserved before the dead page leaves, so a lookup in between waits for its replacement.
     pendingTabs.set(key, { agentId: tab.control.agentId, promise: reopening });
@@ -754,6 +801,7 @@ const make = Effect.gen(function* () {
           type: tab.dialog.type,
           message: graphemePrefix(tab.dialog.message, 4_000),
           defaultValue: graphemePrefix(tab.dialog.defaultValue, 4_000),
+          ...(tab.dialog.type === "certificate" ? { dialogId: tab.dialog.dialogId } : {}),
           ...(tab.dialog.authChallengeId ? { authChallengeId: tab.dialog.authChallengeId } : {}),
         }
       : null;
@@ -763,6 +811,7 @@ const make = Effect.gen(function* () {
       ? {
           dialogId: tab.dialog.dialogId,
           ...dialogStatus(tab)!,
+          ...(tab.dialog.certificate ? { certificate: tab.dialog.certificate } : {}),
         }
       : null;
 
@@ -794,14 +843,29 @@ const make = Effect.gen(function* () {
       });
   };
 
+  const navigationDialogPending = (tab: ServerTab) =>
+    tab.dialog?.type === "auth" || tab.dialog?.type === "certificate";
+
+  const abandonNavigationDialog = (tab: ServerTab) => {
+    if (!tab.dialog || !navigationDialogPending(tab)) return;
+    const dialog = tab.dialog;
+    tab.dialog = null;
+    void dialog.dismiss().catch(Function.constVoid);
+    broadcastControl(tab);
+  };
+
   const resolveDialog = async (tab: ServerTab, input: DialogResponse) => {
     const dialog = tab.dialog;
     if (!dialog) throw new Error("No dialog is pending.");
-    if (dialog.authChallengeId !== input.authChallengeId) {
+    if (
+      dialog.authChallengeId !== input.authChallengeId ||
+      (((dialog.type === "certificate" && input.accept) || input.dialogId !== undefined) &&
+        dialog.dialogId !== input.dialogId)
+    ) {
       throw new Error("The browser dialog has changed. Read its current status before responding.");
     }
     // A wrong password is challenged again at once, and an abandoned request cannot be answered.
-    if (dialog.type === "auth") tab.dialog = null;
+    if (navigationDialogPending(tab)) tab.dialog = null;
     try {
       if (input.accept) await dialog.accept(input);
       else await dialog.dismiss();
@@ -848,20 +912,23 @@ const make = Effect.gen(function* () {
       dismiss: () => respond({ response: "CancelAuth" }),
     };
     broadcastControl(tab);
-    for (const release of tab.authWaiters) release();
+    for (const release of tab.navigationDialogWaiters) release();
   };
 
-  /** A sign-in prompt holds its navigation, so waiting for one ends when the prompt shows. */
-  const settleOnAuth = (tab: ServerTab, start: () => Promise<unknown>): Promise<void> => {
+  /** A sign-in or certificate prompt holds its navigation until the viewer responds. */
+  const settleOnNavigationDialog = (
+    tab: ServerTab,
+    start: () => Promise<unknown>,
+  ): Promise<void> => {
     let release = Function.constVoid;
     const challenged = new Promise<void>((resolve) => {
       release = resolve;
-      tab.authWaiters.add(resolve);
+      tab.navigationDialogWaiters.add(resolve);
     });
     return Promise.race([
       start()
         .then(Function.constVoid)
-        .finally(() => tab.authWaiters.delete(release)),
+        .finally(() => tab.navigationDialogWaiters.delete(release)),
       challenged,
     ]);
   };
@@ -888,9 +955,9 @@ const make = Effect.gen(function* () {
       .catch(() => null)
       .then((history) => {
         // A status the dead page still had in flight must not replace the crash.
-        if (tab.crash) return;
+        if (tab.closing || tab.crash || tab.replacingForCertificate) return;
         if (
-          navStatus._tag === "Success" &&
+          (navStatus._tag === "Success" || navStatus._tag === "LoadFailed") &&
           (tab.navigationGeneration !== generation || tab.loadError !== loadError)
         )
           return;
@@ -913,7 +980,13 @@ const make = Effect.gen(function* () {
   const reportLoaded = async (tab: ServerTab) => {
     const url = tab.page.url();
     // Chromium's error page loads after `requestfailed` and must not clear LoadFailed.
-    if (url === "about:blank" || url.startsWith("chrome-error://")) return;
+    if (
+      url === "about:blank" ||
+      url.startsWith("chrome-error://") ||
+      tab.dialog?.type === "certificate" ||
+      tab.rejectedCertificateUrl !== null
+    )
+      return;
     // A navigation that starts and fails during the title read leaves the URL unchanged.
     const generation = tab.navigationGeneration;
     const loadError = tab.loadError;
@@ -1199,13 +1272,18 @@ const make = Effect.gen(function* () {
     if (tabs.get(key) !== tab) return;
     tabs.delete(key);
     tab.closing = true;
+    if (tab.reconnectingController) clearTimeout(tab.reconnectingController.timer);
     tab.onViewerActive?.();
     clearAbortedNavigation(tab);
     // A desktop page outlives the connection unless its session closed with it.
+    const hadDialog = tab.dialog !== null;
+    abandonNavigationDialog(tab);
     const end =
       (tab.desktop || reopening) && !closeSession && sessionOpen(tab) ? "reconnect" : "gone";
     for (const viewer of tab.viewers) viewer.push({ _tag: end });
-    void tab.control.close().catch(Function.constVoid);
+    void tab.control
+      .close(tab.replacingForCertificate ? certificateSessionChanged() : undefined)
+      .catch(Function.constVoid);
     if (tab.desktop) void tab.desktop.close().catch(Function.constVoid);
     else {
       const page = tab.page;
@@ -1222,7 +1300,7 @@ const make = Effect.gen(function* () {
       void closed.then(() => clearTimeout(forceClose));
       void page
         // A crashed page never answers `beforeunload`, so that close would not finish.
-        .close({ runBeforeUnload: tab.dialog === null && tab.crash === undefined })
+        .close({ runBeforeUnload: !hadDialog && tab.crash === undefined })
         .catch(() => page.close())
         .catch(Function.constVoid);
       if (tab.isolatedContext)
@@ -1278,10 +1356,11 @@ const make = Effect.gen(function* () {
   const createTab = async (
     snapshot: PreviewSessionSnapshot,
     crashedUrl?: string,
+    certificateSession?: CertificateSession,
   ): Promise<ServerTab> => {
     const opened: Array<() => Promise<void>> = [];
     try {
-      return await setUpTab(snapshot, opened, crashedUrl);
+      return await setUpTab(snapshot, opened, crashedUrl, certificateSession);
     } catch (cause) {
       // An unpublished tab is in no list, so nothing else would ever close it.
       for (const close of opened.reverse()) await close().catch(Function.constVoid);
@@ -1289,10 +1368,91 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const reopenWithCertificateApproval = async (
+    tab: ServerTab,
+    url: string,
+    approval: CertificateApproval,
+    generation: number,
+    canApprove: () => boolean,
+    cancel: () => Promise<void>,
+  ) => {
+    const key = tabKey(tab.threadId, tab.tabId);
+    const controller = [...tab.viewers].find((viewer) => viewer.id === tab.control.controller);
+    const controlGeneration = tab.control.generation;
+    const reopening = (async () => {
+      const { sessions } = await runPromise(manager.list({ threadId: tab.threadId }));
+      const snapshot = sessions.find((session) => session.tabId === tab.tabId);
+      if (!snapshot || tabs.get(key) !== tab || tab.closing || tab.crash) {
+        throw new ServerBrowserTabNotFoundError({ threadId: tab.threadId, tabId: tab.tabId });
+      }
+      if (
+        tab.dialog !== null ||
+        tab.navigationGeneration !== generation ||
+        tab.stoppedGeneration === generation ||
+        tab.control.generation !== controlGeneration ||
+        !canApprove()
+      ) {
+        throw new BrowserControlInterrupted();
+      }
+      // Chromium pools TLS connections by context. Never continue on the user's profile.
+      tab.replacingForCertificate = true;
+      void cancel().catch(Function.constVoid);
+      dropTab(tab, false, true);
+      return await createTab(
+        {
+          ...snapshot,
+          headless: true,
+          profileId: INCOGNITO_BROWSER_PROFILE_ID,
+          navStatus: { _tag: "Loading", url, title: "" },
+        },
+        undefined,
+        {
+          approval,
+          controller: controller?.streamIdentity
+            ? { id: controller.id, streamIdentity: controller.streamIdentity }
+            : null,
+        },
+      ).catch(async (cause: unknown) => {
+        if (isTabNotFound(cause) || closedPendingTabs.has(key)) throw cause;
+        await runPromise(
+          manager
+            .reportStatus({
+              threadId: tab.threadId,
+              tabId: tab.tabId,
+              serverControlled: true,
+              navStatus: {
+                _tag: "LoadFailed",
+                title: "",
+                url,
+                code: -2,
+                description: "Could not start a private browser session.",
+              },
+              canGoBack: false,
+              canGoForward: false,
+            })
+            .pipe(Effect.ignore),
+        );
+        throw cause;
+      });
+    })().finally(() => {
+      if (pendingTabs.get(key)?.promise === reopening) {
+        pendingTabs.delete(key);
+        closedPendingTabs.delete(key);
+      }
+    });
+    pendingTabs.set(key, {
+      agentId: tab.control.agentId,
+      promise: reopening,
+      recoverAfterFailure: true,
+    });
+    await reopening;
+  };
+
   const setUpTab = async (
     snapshot: PreviewSessionSnapshot,
     opened: Array<() => Promise<void>>,
     crashedUrl: string | undefined,
+    certificateSession: CertificateSession | undefined,
   ): Promise<ServerTab> => {
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
@@ -1307,7 +1467,11 @@ const make = Effect.gen(function* () {
     if (!desktop) {
       await runPromise(
         manager
-          .markHeadless({ threadId: ThreadId.make(snapshot.threadId), tabId: snapshot.tabId })
+          .markHeadless({
+            threadId: ThreadId.make(snapshot.threadId),
+            tabId: snapshot.tabId,
+            ...(certificateSession ? { incognito: true } : {}),
+          })
           .pipe(Effect.ignore),
       );
     }
@@ -1321,7 +1485,11 @@ const make = Effect.gen(function* () {
       desktop?.page.context() ??
       (await contexts.contextFor(
         snapshot.profileId ?? "default",
-        isolatedContext ? tabKey(snapshot.threadId, snapshot.tabId) : undefined,
+        certificateSession
+          ? NodeCrypto.randomUUID()
+          : isolatedContext
+            ? tabKey(snapshot.threadId, snapshot.tabId)
+            : undefined,
       ));
     if (isolatedContext) opened.push(() => context.close());
     if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
@@ -1337,6 +1505,7 @@ const make = Effect.gen(function* () {
       snapshot.automationOwner ?? null,
       () => ServerBrowserPage.invalidateRefs(page),
       (run, agent) => whilePainting(tab, run, agent),
+      certificateSession?.controller?.id,
     );
     let pendingFileChooserOffer = Promise.resolve();
     const tab: ServerTab = {
@@ -1370,7 +1539,7 @@ const make = Effect.gen(function* () {
       downloads: [],
       fileChooser: null,
       dialog: null,
-      authWaiters: new Set(),
+      navigationDialogWaiters: new Set(),
       setting: snapshot.viewport ?? FILL_PREVIEW_VIEWPORT,
       desktopSetting: snapshot.viewport ?? FILL_PREVIEW_VIEWPORT,
       colorScheme: "system",
@@ -1386,6 +1555,9 @@ const make = Effect.gen(function* () {
       desktopResizeUndrawn: false,
       loading: false,
       loadError: undefined,
+      rejectedCertificateUrl: null,
+      replacingForCertificate: false,
+      reconnectingController: null,
       // The page a crash left behind is blank; the session still names what crashed.
       crash:
         !desktop && !adopted && snapshot.navStatus._tag === "LoadFailed"
@@ -1476,8 +1648,11 @@ const make = Effect.gen(function* () {
       url(): string;
       frame(): unknown;
     }) => appLinkUrl(request.url()) === null && isMainFrameNavigation(request);
-    const navigationGenerations = new WeakMap<object, number>();
+    const navigationGenerations = new WeakMap<Request, number>();
+    const certificateRequests = new Set<Request>();
+    let certificateApproval = certificateSession?.approval ?? null;
     page.on("request", (request) => {
+      if (!desktop && request.url().startsWith("https:")) certificateRequests.add(request);
       if (appLinkUrl(request.url()) !== null && isMainFrameNavigation(request)) {
         // A redirect into an app link ends the navigation that led there.
         const redirectedFrom = request.redirectedFrom();
@@ -1486,6 +1661,9 @@ const make = Effect.gen(function* () {
         return;
       }
       if (!isMainNavigation(request)) return;
+      if (certificateApproval && URL.parse(request.url())?.origin !== certificateApproval.origin) {
+        certificateApproval = null;
+      }
       // Playwright can deliver the first request after Stop has already settled its navigation.
       const stoppedInitialRequest =
         request.url() === tab.pendingInitialRequestUrl &&
@@ -1493,12 +1671,8 @@ const make = Effect.gen(function* () {
       tab.pendingInitialRequestUrl = null;
       navigationGenerations.set(request, ++tab.navigationGeneration);
       clearAbortedNavigation(tab);
-      // A new navigation abandons a pending sign-in; release its paused request.
-      if (tab.dialog?.type === "auth") {
-        void tab.dialog.dismiss().catch(Function.constVoid);
-        tab.dialog = null;
-        broadcastControl(tab);
-      }
+      abandonNavigationDialog(tab);
+      tab.rejectedCertificateUrl = null;
       tab.loading = true;
       tab.loadError = undefined;
       tab.crash = undefined;
@@ -1515,6 +1689,7 @@ const make = Effect.gen(function* () {
       });
     });
     page.on("load", () => {
+      if (tab.dialog?.type === "certificate") return;
       tab.pendingInitialRequestUrl = null;
       tab.loading = false;
       void reportLoaded(tab);
@@ -1524,6 +1699,22 @@ const make = Effect.gen(function* () {
       if (!frame.parentId) for (const viewer of tab.viewers) withdrawSelectMenu(viewer);
     });
     page.on("framenavigated", (frame) => {
+      const mainFrame = frame === page.mainFrame();
+      if (mainFrame) {
+        const url = frame.url();
+        if (certificateApproval && URL.parse(url)?.origin !== certificateApproval.origin) {
+          certificateApproval = null;
+        }
+        if (
+          tab.rejectedCertificateUrl !== null &&
+          url !== tab.rejectedCertificateUrl &&
+          !url.startsWith("chrome-error://")
+        ) {
+          tab.rejectedCertificateUrl = null;
+          tab.loadError = undefined;
+          if (url === "about:blank") report(tab, { _tag: "Idle" });
+        }
+      }
       const open = tab.fileChooser;
       if (open) {
         void isFileChooserCurrent(open.chooser).then((current) => {
@@ -1531,12 +1722,15 @@ const make = Effect.gen(function* () {
         });
       }
       // Same-document navigations (SPA routes) fire no load event.
-      if (frame === page.mainFrame() && !tab.loading) void reportLoaded(tab);
+      if (mainFrame && !tab.loading) void reportLoaded(tab);
       if (!desktop) void recordFrameCopies(tab, frame);
     });
     // An adopted popup's frames may have loaded before the tab listened.
     if (adopted) for (const frame of page.frames()) void recordFrameCopies(tab, frame);
     page.on("requestfailed", (request) => {
+      certificateRequests.delete(request);
+      if (tab.replacingForCertificate) return;
+      if (tab.dialog?.certificateRequest === request) abandonNavigationDialog(tab);
       const errorText = request.failure()?.errorText ?? "";
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(request.url()),
@@ -1556,6 +1750,7 @@ const make = Effect.gen(function* () {
           settleStoppedNavigation(tab, generation);
           return;
         }
+        if (tab.rejectedCertificateUrl === request.url()) return;
         const url = request.url();
         const navigationGeneration = tab.navigationGeneration;
         clearAbortedNavigation(tab);
@@ -1577,6 +1772,7 @@ const make = Effect.gen(function* () {
       report(tab, { _tag: "LoadFailed", url, title: "", code, description });
     });
     page.on("response", (response) => {
+      certificateRequests.delete(response.request());
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(response.url()),
         method: response.request().method(),
@@ -1607,7 +1803,7 @@ const make = Effect.gen(function* () {
         void dialog.accept().catch(Function.constVoid);
         return;
       }
-      if (tab.dialog?.type === "auth") void tab.dialog.dismiss().catch(Function.constVoid);
+      abandonNavigationDialog(tab);
       tab.dialog = {
         dialogId: NodeCrypto.randomUUID(),
         type: dialog.type(),
@@ -1618,6 +1814,123 @@ const make = Effect.gen(function* () {
       };
       broadcastControl(tab);
     });
+    if (!desktop) {
+      let interceptCertificates = false;
+      cdp.on("Security.certificateError", ({ eventId, errorType, requestURL }) => {
+        const respond = (action: "cancel" | "continue") =>
+          cdp.send("Security.handleCertificateError", { eventId, action }).then(Function.constVoid);
+        const url = URL.parse(requestURL);
+        if (!interceptCertificates || !url || tab.closing) {
+          void respond("cancel").catch(Function.constVoid);
+          return;
+        }
+        const failureDetails = ServerBrowserPage.parseNetError(errorType);
+        const origin = url.protocol === "wss:" ? `https://${url.host}` : url.origin;
+        if (
+          (url.protocol === "https:" || url.protocol === "wss:") &&
+          certificateApproval?.origin === origin &&
+          certificateApproval.error === failureDetails.description
+        ) {
+          void respond("continue").catch(Function.constVoid);
+          return;
+        }
+        url.hash = "";
+        // CDP omits the request and frame IDs. Never approve an ambiguous URL match.
+        const matching = [...certificateRequests].filter((request) => request.url() === url?.href);
+        const request = matching.length === 1 ? matching[0] : undefined;
+        const generation = tab.navigationGeneration;
+        if (
+          url.protocol !== "https:" ||
+          !request ||
+          tab.dialog ||
+          navigationGenerations.get(request) !== generation ||
+          tab.stoppedGeneration === generation
+        ) {
+          void respond("cancel").catch(Function.constVoid);
+          return;
+        }
+        const fail = () => {
+          if (
+            tab.closing ||
+            tab.navigationGeneration !== generation ||
+            tab.stoppedGeneration === generation
+          )
+            return;
+          tab.loading = false;
+          tab.rejectedCertificateUrl = request.url();
+          clearAbortedNavigation(tab);
+          const failure = {
+            url: request.url().slice(0, 2048),
+            ...failureDetails,
+          };
+          tab.loadError = failure;
+          report(tab, { _tag: "LoadFailed", title: "", ...failure });
+        };
+        const reason = CERTIFICATE_REASONS.get(failureDetails.description);
+        if (reason === undefined || request.method() !== "GET") {
+          fail();
+          void respond("cancel").catch(Function.constVoid);
+          return;
+        }
+        const dialogId = NodeCrypto.randomUUID();
+        const canApprove = () =>
+          certificateRequests.has(request) &&
+          ![...certificateRequests].some(
+            (other) => other !== request && other.url() === request.url(),
+          );
+        const respondToCertificate = async (accept: boolean) => {
+          clearTimeout(timer);
+          if (
+            accept &&
+            tab.navigationGeneration === generation &&
+            tab.stoppedGeneration !== generation &&
+            canApprove()
+          ) {
+            const approval = { origin, error: failureDetails.description };
+            try {
+              await reopenWithCertificateApproval(
+                tab,
+                request.url(),
+                approval,
+                generation,
+                canApprove,
+                () => respond("cancel"),
+              );
+              return;
+            } catch {
+              if (tab.replacingForCertificate) return;
+            }
+          }
+          fail();
+          await respond("cancel").catch(Function.constVoid);
+        };
+        const timer = setTimeout(() => {
+          if (tab.dialog?.dialogId === dialogId) {
+            void resolveDialog(tab, { accept: false, dialogId }).catch(Function.constVoid);
+          }
+        }, CERTIFICATE_DECISION_TIMEOUT_MS);
+        tab.dialog = {
+          dialogId,
+          type: "certificate",
+          certificateRequest: request,
+          certificate: { origin, error: failureDetails.description },
+          message: `${origin} presented an untrusted certificate. ${reason} A viewer using an updated T3 Code client can review it in the Browser panel.`,
+          defaultValue: "",
+          accept: () => respondToCertificate(true),
+          dismiss: () => respondToCertificate(false),
+        };
+        broadcastControl(tab);
+        for (const release of tab.navigationDialogWaiters) release();
+      });
+      // Chromium versions without this CDP capability keep their ordinary TLS validation.
+      interceptCertificates = await cdp
+        .send("Security.enable")
+        .then(() => cdp.send("Security.setOverrideCertificateErrors", { override: true }))
+        .then(
+          () => true,
+          () => false,
+        );
+    }
     page.on("download", (download) => void saveDownload(tab, download));
     updateFileChooserInterception(tab);
     // Popups become tabs and keep `window.opener`, so sign-in popups can report back.
@@ -1633,6 +1946,17 @@ const make = Effect.gen(function* () {
     }
     page.on("close", () => dropTab(tab, true));
     page.on("crash", () => reopenCrashedTab(tab));
+    if (certificateSession?.controller) {
+      const controller = certificateSession.controller;
+      tab.reconnectingController = {
+        ...controller,
+        timer: setTimeout(() => {
+          tab.reconnectingController = null;
+          void control.release(controller.id).catch(Function.constVoid);
+          broadcastControl(tab);
+        }, CERTIFICATE_RECONNECT_TIMEOUT_MS),
+      };
+    }
     tabs.set(key, tab);
     reportLiveTabs();
     // Desktop pages and popups navigate on their own and can finish loading before these listeners attach.
@@ -1649,7 +1973,7 @@ const make = Effect.gen(function* () {
       tab.pendingInitialRequestUrl = initialUrl?.href ?? null;
       const options = { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS } as const;
       const url = snapshot.navStatus.url;
-      tab.initialNavigation = settleOnAuth(tab, () =>
+      tab.initialNavigation = settleOnNavigationDialog(tab, () =>
         ((desktop || adopted) && page.url() === url
           ? page.reload(options)
           : page.goto(url, options)
@@ -2004,7 +2328,25 @@ const make = Effect.gen(function* () {
   const ensureTab = (snapshot: PreviewSessionSnapshot): Promise<ServerTab> => {
     const key = tabKey(snapshot.threadId, snapshot.tabId);
     const pending = pendingTabs.get(key);
-    if (pending?.promise) return pending.promise;
+    if (pending?.promise) {
+      if (!pending.recoverAfterFailure) return pending.promise;
+      return pending.promise.catch(async (cause: unknown) => {
+        if (isTabNotFound(cause)) throw cause;
+        const { sessions } = await runPromise(
+          manager.list({ threadId: ThreadId.make(snapshot.threadId) }),
+        );
+        const current = sessions.find(
+          (session) => session.tabId === snapshot.tabId && session.runtime === "server",
+        );
+        if (!current) {
+          throw new ServerBrowserTabNotFoundError({
+            threadId: snapshot.threadId,
+            tabId: snapshot.tabId,
+          });
+        }
+        return ensureTab(current);
+      });
+    }
     const existing = tabs.get(key);
     if (existing) return Promise.resolve(existing);
     const opening = createTab(snapshot)
@@ -2365,6 +2707,7 @@ const make = Effect.gen(function* () {
 
   const loadErrorOf = (tab: ServerTab): PreviewAutomationLoadError | undefined => {
     if (tab.crash) return tab.crash;
+    if (tab.rejectedCertificateUrl !== null) return tab.loadError;
     if (!tab.page.url().startsWith("chrome-error://")) return undefined;
     // A desktop failure from before CDP attached is superseded by any navigation we observe.
     if (tab.loadError || !tab.desktop || tab.navigationGeneration > 0) return tab.loadError;
@@ -2525,7 +2868,7 @@ const make = Effect.gen(function* () {
         message: "A browser dialog is pending. Read preview_status and use preview_dialog first.",
         reason: "dialogPending",
       });
-    const navigation = settleOnAuth(tab, () =>
+    const navigation = settleOnNavigationDialog(tab, () =>
       tab.page.goto(url, { timeout: remaining(), waitUntil: "commit" }),
     );
     if (readiness === "none") {
@@ -2543,7 +2886,7 @@ const make = Effect.gen(function* () {
         });
     const loaded = navigation
       .then(() => {
-        if (tab.dialog?.type !== "auth") return settleOnAuth(tab, ready);
+        if (!navigationDialogPending(tab)) return settleOnNavigationDialog(tab, ready);
       })
       .catch((cause: unknown) => {
         const message = cause instanceof Error ? cause.message : String(cause);
@@ -3122,7 +3465,7 @@ const make = Effect.gen(function* () {
               await Promise.resolve(tab.initialNavigation)
                 .then(async () => {
                   if (url && !tab.dialog) {
-                    const loaded = settleOnAuth(tab, () =>
+                    const loaded = settleOnNavigationDialog(tab, () =>
                       tab.page.waitForLoadState("load", { timeout: navigationTimeout }),
                     );
                     await ServerBrowserPage.orDialog(tab.page, loaded, Function.constVoid).catch(
@@ -3132,6 +3475,7 @@ const make = Effect.gen(function* () {
                   assertNavigationSucceeded(tab);
                 })
                 .catch(async (cause: unknown) => {
+                  if (tab.replacingForCertificate) throw certificateSessionChanged();
                   // Playwright rejects downloads too; their tab must survive to save the file.
                   if (cause instanceof Error && cause.message.includes("Download is starting")) {
                     throw cause;
@@ -3259,8 +3603,13 @@ const make = Effect.gen(function* () {
           message: "Enter HTTP sign-in credentials in the Browser panel.",
           reason: "dialogPending",
         });
-      const { accept, promptText, authChallengeId } = response;
-      await resolveDialog(tab, { accept, promptText, authChallengeId });
+      if (tab.dialog?.type === "certificate" && response.accept)
+        throw new BrowserControlInterrupted({
+          message: "Only a viewer can trust a certificate in the Browser panel.",
+          reason: "dialogPending",
+        });
+      const { accept, promptText, authChallengeId, dialogId } = response;
+      await resolveDialog(tab, { accept, promptText, authChallengeId, dialogId });
       return statusWithTitle(tab, request.agentSessionId);
     }
     const agentSessionId = request.agentSessionId!;
@@ -3797,7 +4146,7 @@ const make = Effect.gen(function* () {
           tab.pendingInitialRequestUrl = null;
           await leaveBusyPage(tab, session);
           tab.control.trackUntilHandoff(
-            settleOnAuth(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)),
+            settleOnNavigationDialog(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)),
           );
         }
         return;
@@ -3810,7 +4159,7 @@ const make = Effect.gen(function* () {
         tab.pendingInitialRequestUrl = null;
         await leaveBusyPage(tab, session);
         tab.control.trackUntilHandoff(
-          settleOnAuth(tab, () =>
+          settleOnNavigationDialog(tab, () =>
             num(message.delta) < 0
               ? tab.page.goBack(VIEWER_NAVIGATION_OPTIONS)
               : tab.page.goForward(VIEWER_NAVIGATION_OPTIONS),
@@ -3820,6 +4169,7 @@ const make = Effect.gen(function* () {
       case "stopLoading": {
         const generation = tab.navigationGeneration;
         tab.stoppedGeneration = generation;
+        abandonNavigationDialog(tab);
         await session.send("Page.stopLoading");
         // Stopping a committed document need not emit Playwright's load or requestfailed events.
         settleStoppedNavigation(tab, generation);
@@ -3833,13 +4183,20 @@ const make = Effect.gen(function* () {
           );
           return;
         }
+        if (tab.rejectedCertificateUrl !== null) {
+          const url = tab.rejectedCertificateUrl;
+          tab.control.trackUntilHandoff(
+            settleOnNavigationDialog(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)),
+          );
+          return;
+        }
         await leaveBusyPage(tab, session);
         if (message.ignoreCache === true) {
           await session.send("Page.reload", { ignoreCache: true });
           return;
         }
         tab.control.trackUntilHandoff(
-          settleOnAuth(tab, () => tab.page.reload(VIEWER_NAVIGATION_OPTIONS)),
+          settleOnNavigationDialog(tab, () => tab.page.reload(VIEWER_NAVIGATION_OPTIONS)),
         );
         return;
       case "selectMenu": {
@@ -4040,9 +4397,9 @@ const make = Effect.gen(function* () {
       }
       return true;
     };
-    const viewer: ViewerState = {
-      id: NodeCrypto.randomUUID(),
+    const viewerState: Omit<ViewerState, "id"> = {
       canOperate: input.canOperate,
+      streamIdentity: input.streamIdentity,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
       selectPress: null,
@@ -4108,14 +4465,28 @@ const make = Effect.gen(function* () {
       scrolledAt: 0,
       requestedSize: null,
     };
-    yield* Effect.acquireRelease(
+    const viewer = yield* Effect.acquireRelease(
       Effect.sync(() => {
+        const reconnecting = tab.reconnectingController;
+        const resumed =
+          reconnecting &&
+          input.canOperate &&
+          reconnecting.streamIdentity.sessionId === input.streamIdentity?.sessionId &&
+          reconnecting.streamIdentity.streamId === input.streamIdentity?.streamId
+            ? reconnecting
+            : null;
+        if (resumed) {
+          clearTimeout(resumed.timer);
+          tab.reconnectingController = null;
+        }
+        const viewer: ViewerState = { ...viewerState, id: resumed?.id ?? NodeCrypto.randomUUID() };
         tab.viewers.add(viewer);
         syncPainting(tab);
         if (!viewer.paused) tab.onViewerActive?.();
         reportLiveTabs();
+        return viewer;
       }),
-      () =>
+      (viewer) =>
         Effect.promise(async () => {
           tab.viewers.delete(viewer);
           const leaving = tab.control.disconnect(viewer.id, async () => {
@@ -4307,7 +4678,11 @@ const make = Effect.gen(function* () {
               typeof message.accept === "boolean"
             ) {
               await resolveDialog(tab, {
-                accept: message.accept,
+                // Old viewers cannot identify a certificate prompt. Their reply can only cancel it.
+                accept:
+                  message.accept &&
+                  (tab.dialog?.type !== "certificate" || typeof message.dialogId === "string"),
+                ...(typeof message.dialogId === "string" ? { dialogId: message.dialogId } : {}),
                 ...(typeof message.promptText === "string"
                   ? { promptText: message.promptText }
                   : {}),

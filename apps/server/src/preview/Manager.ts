@@ -1,3 +1,4 @@
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 import {
   type PreviewCloseInput,
   type PreviewEvent,
@@ -45,7 +46,7 @@ export class PreviewManager extends Context.Service<
     ) => Effect.Effect<void, PreviewError>;
     /** Records that a server tab runs headless. It stays headless until it closes. */
     readonly markHeadless: (
-      input: PreviewCloseInput & { readonly tabId: string },
+      input: PreviewCloseInput & { readonly tabId: string; readonly incognito?: boolean },
     ) => Effect.Effect<void, PreviewError>;
     /** Publishes the tab's unchanged snapshot again, for clients that dropped the tab. */
     readonly announce: (
@@ -279,10 +280,13 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       input.threadId,
       input.tabId,
       Effect.fn("PreviewManager.markSessionHeadless")(function* (session) {
-        if (session.headless) return { next: session, emit: null, result: undefined };
+        const profileId = input.incognito ? INCOGNITO_BROWSER_PROFILE_ID : session.profileId;
+        if (session.headless && profileId === session.profileId)
+          return { next: session, emit: null, result: undefined };
         const snapshot: PreviewSessionSnapshot = {
           ...session,
           headless: true,
+          ...(profileId === undefined ? {} : { profileId }),
           updatedAt: yield* currentIsoTimestamp,
         };
         return {
