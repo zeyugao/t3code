@@ -23167,6 +23167,14 @@
   "c5385a5c132bc69a": "Freigabe beenden?",
   "7c4d3f4b15279f9d": "Alle, die den Link verwenden, verlieren den Zugriff.",
   "f05c8af03f6989ed": "Gäste können den Thread einschließlich der Befehlsausgabe und der Gedankengänge des Agenten sehen. Jede Gastnachricht muss von dir genehmigt werden.",
+  "8930286b4c6e67d8": "Dieses Zertifikat wurde von keiner vertrauenswürdigen Zertifizierungsstelle ausgestellt.",
+  "e72f231f482907fd": "Dieses Zertifikat passt nicht zu dieser Adresse.",
+  "534feb3050ddeb82": "Dieses Zertifikat ist abgelaufen oder noch nicht gültig.",
+  "2a8c68aa2287463a": [["origin"], " hat ein nicht vertrauenswürdiges Zertifikat vorgelegt."],
+  "00cb89cfe6482aee": "Wenn du fortfährst, wird die Seite in einer privaten Sitzung mit separaten Cookies neu geöffnet.",
+  "76e4dfd7867e4ab5": "Nicht vertrauenswürdiges Zertifikat",
+  "4ef47b5139528c29": "Nicht vertrauenswürdiges Zertifikat",
+  "8652d77c0b9798be": "Vertrauen und fortfahren",
   "ab3eb29c2afd79f9": "Eingabe erforderlich",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

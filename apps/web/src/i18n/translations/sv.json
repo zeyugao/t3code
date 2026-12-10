@@ -22941,6 +22941,14 @@
   "c5385a5c132bc69a": "Sluta dela?",
   "7c4d3f4b15279f9d": "Alla som använder länken förlorar åtkomsten.",
   "f05c8af03f6989ed": "Gäster kan se tråden, inklusive kommandoutdata och agentens resonemang. Varje gästmeddelande behöver ditt godkännande.",
+  "8930286b4c6e67d8": "Certifikatet har inte utfärdats av någon betrodd certifikatutfärdare.",
+  "e72f231f482907fd": "Certifikatet stämmer inte överens med den här adressen.",
+  "534feb3050ddeb82": "Certifikatet har upphört att gälla eller är ännu inte giltigt.",
+  "2a8c68aa2287463a": [["origin"], " visade upp ett certifikat som inte är betrott."],
+  "00cb89cfe6482aee": "Om du fortsätter öppnas sidan igen i en privat session med separata kakor.",
+  "76e4dfd7867e4ab5": "Ej betrott certifikat",
+  "4ef47b5139528c29": "Ej betrott certifikat",
+  "8652d77c0b9798be": "Lita på och fortsätt",
   "ab3eb29c2afd79f9": "Behöver svar",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

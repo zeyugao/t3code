@@ -1,6 +1,7 @@
 import {
   createPreviewFramePainter,
   createPreviewStreamClient,
+  createPreviewStreamId,
   previewStreamModifiers,
   type PreviewStreamClient,
   type PreviewStreamControl,
@@ -155,6 +156,7 @@ export function start(configuration: PreviewStreamConfiguration) {
     input.blur();
   };
 
+  const streamId = createPreviewStreamId();
   const connect = () => {
     if (client) reportStatus("connecting");
     client?.stop();
@@ -166,6 +168,7 @@ export function start(configuration: PreviewStreamConfiguration) {
         access: configuration.access,
         threadId: configuration.threadId,
         tabId: configuration.tabId,
+        streamId,
         maxWidth: cap.width,
         maxHeight: cap.height,
         interactive,
@@ -206,8 +209,12 @@ export function start(configuration: PreviewStreamConfiguration) {
         onControl: (nextControl) => {
           const previous = control;
           control = nextControl;
-          // An HTTP challenge can pause the page before it draws the first frame.
-          if (nextControl.dialog?.type === "auth" && !streaming && !stopped)
+          // A navigation challenge can pause the page before it draws the first frame.
+          if (
+            (nextControl.dialog?.type === "auth" || nextControl.dialog?.type === "certificate") &&
+            !streaming &&
+            !stopped
+          )
             reportStatus("streaming");
           post({ type: "control", ...nextControl });
           if (nextControl.controller === "you") agentCursor.style.opacity = "0";

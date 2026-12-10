@@ -23203,6 +23203,14 @@
   "c5385a5c132bc69a": "Arrêter le partage ?",
   "7c4d3f4b15279f9d": "Toutes les personnes qui utilisent le lien perdront leur accès.",
   "f05c8af03f6989ed": "Les invités peuvent voir la discussion, y compris les sorties des commandes et le raisonnement de l’agent. Chaque message d’un invité doit être approuvé.",
+  "8930286b4c6e67d8": "Ce certificat n’a pas été émis par une autorité de confiance.",
+  "e72f231f482907fd": "Ce certificat ne correspond pas à cette adresse.",
+  "534feb3050ddeb82": "Ce certificat a expiré ou n’est pas encore valide.",
+  "2a8c68aa2287463a": [["origin"], " a présenté un certificat non approuvé."],
+  "00cb89cfe6482aee": "Si vous continuez, cette page se rouvrira dans une session privée avec des cookies distincts.",
+  "76e4dfd7867e4ab5": "Certificat non approuvé",
+  "4ef47b5139528c29": "Certificat non approuvé",
+  "8652d77c0b9798be": "Faire confiance et continuer",
   "ab3eb29c2afd79f9": "Réponse requise",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

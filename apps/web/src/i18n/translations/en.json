@@ -22806,6 +22806,14 @@
   "c5385a5c132bc69a": "Stop sharing?",
   "7c4d3f4b15279f9d": "Everyone using the link loses access.",
   "f05c8af03f6989ed": "Guests can see the thread, including command output and agent reasoning. Each guest message needs your approval.",
+  "8930286b4c6e67d8": "No trusted authority issued this certificate.",
+  "e72f231f482907fd": "This certificate does not match this address.",
+  "534feb3050ddeb82": "This certificate has expired or is not valid yet.",
+  "2a8c68aa2287463a": [["origin"], " presented an untrusted certificate."],
+  "00cb89cfe6482aee": "Continuing reopens this page in a private session with separate cookies.",
+  "76e4dfd7867e4ab5": "Untrusted certificate",
+  "4ef47b5139528c29": "Untrusted certificate",
+  "8652d77c0b9798be": "Trust and continue",
   "ab3eb29c2afd79f9": "Needs input",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

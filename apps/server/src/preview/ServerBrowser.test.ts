@@ -568,18 +568,23 @@ const dependencies = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
-const ready = Effect.gen(function* () {
+const openTestTab = Effect.fnUntraced(function* (profileId?: string) {
   const browser = yield* ServerBrowser.ServerBrowser;
   const broker = yield* Broker.PreviewAutomationBroker;
   yield* Effect.yieldNow;
   const opened = yield* broker.invoke<PreviewAutomationStatus>({
     scope,
     operation: "open",
-    input: { reuseExistingTab: false, show: false },
+    input: {
+      reuseExistingTab: false,
+      show: false,
+      ...(profileId === undefined ? {} : { profileId }),
+    },
   });
   const tabId = PreviewTabId.make(opened.tabId!);
   return { browser, broker, tabId };
 });
+const ready = openTestTab();
 const viewerInput = (tabId: string, canOperate: boolean) => ({
   threadId: scope.thread.threadId,
   tabId,
@@ -4015,6 +4020,234 @@ const certificateError = {
   description: "ERR_CERT_AUTHORITY_INVALID",
 };
 const dataUrl = `data:text/html,${"PAYLOAD".repeat(300)}`;
+
+it.effect("a viewer reconnects to the failure state if the private session cannot start", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* openTestTab("default");
+      const manager = yield* Manager.PreviewManager;
+      const { page, sessions } = contexts[0]!;
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      yield* viewer.input({ type: "takeControl" });
+      page.emit("request", {
+        url: () => certificateError.url,
+        method: () => "GET",
+        isNavigationRequest: () => true,
+        frame: () => page,
+      });
+      sessions[0]!.emit("Security.certificateError", {
+        eventId: 1,
+        errorType: certificateError.description,
+        requestURL: certificateError.url,
+      });
+      const status = () =>
+        broker.invoke<PreviewAutomationStatus>({ scope, tabId, operation: "status", input: {} });
+      const dialogId = (yield* status()).dialog?.dialogId;
+      expect(dialogId).toBeDefined();
+
+      const opening = Promise.withResolvers<void>();
+      contextGate = opening;
+      pageSetupFailure = new Error("Could not attach the first private page");
+      const reportStatus = manager.reportStatus;
+      using _reports = vi.spyOn(manager, "reportStatus").mockImplementation((input) => {
+        if (input.navStatus._tag === "LoadFailed") pageSetupFailure = null;
+        return reportStatus(input);
+      });
+      const accepting = yield* viewer
+        .input({ type: "dialog", accept: true, dialogId })
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      yield* Stream.fromQueue(viewer.output).pipe(
+        Stream.filter((output) => output._tag === "reconnect"),
+        Stream.runHead,
+      );
+      const reconnecting = yield* browser
+        .attachViewer(viewerInput(tabId, true))
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      opening.resolve();
+      yield* Fiber.join(accepting);
+      const reconnected = yield* Fiber.join(reconnecting);
+
+      expect(page.isClosed()).toBe(true);
+      expect(yield* status()).toMatchObject({
+        tabId,
+        loadError: {
+          url: certificateError.url,
+          description: "Could not start a private browser session.",
+        },
+      });
+      yield* reconnected.input({ type: "takeControl" });
+      yield* reconnected.input({ type: "reload" });
+      expect(contexts.at(-1)!.page.goto).toHaveBeenCalledWith(
+        certificateError.url,
+        expect.anything(),
+      );
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "a controlling viewer can approve same-origin resources in a private browser session",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { broker, browser, tabId } = yield* openTestTab("default");
+        const { page, sessions } = contexts[0]!;
+        const cdp = sessions[0]!;
+        const status = () =>
+          broker.invoke<PreviewAutomationStatus>({ scope, tabId, operation: "status", input: {} });
+        const injectError = (
+          session: typeof cdp,
+          eventId: number,
+          requestURL = certificateError.url,
+          errorType = certificateError.description,
+        ) =>
+          session.emit("Security.certificateError", {
+            eventId,
+            errorType,
+            requestURL,
+          });
+        const request = {
+          url: () => certificateError.url,
+          method: () => "GET",
+          isNavigationRequest: () => true,
+          frame: () => page,
+          failure: () => ({ errorText: "net::ERR_ABORTED" }),
+        };
+
+        const image = { ...request, isNavigationRequest: () => false };
+        page.emit("request", image);
+        injectError(cdp, 1);
+        expect((yield* status()).dialog).toBeNull();
+        expect(cdp.send).toHaveBeenCalledWith("Security.handleCertificateError", {
+          eventId: 1,
+          action: "cancel",
+        });
+        page.emit("requestfailed", image);
+
+        const viewerInputWithIdentity = {
+          ...viewerInput(tabId, true),
+          streamIdentity: { sessionId: "operator", streamId: "a".repeat(32) },
+        };
+        const viewer = yield* browser.attachViewer(viewerInputWithIdentity);
+        const readOnlyViewer = yield* browser.attachViewer(viewerInput(tabId, false));
+        const navigation = Promise.withResolvers<void>();
+        yield* Effect.addFinalizer(() => Effect.sync(() => navigation.resolve()));
+        page.goto.mockImplementationOnce(async () => {
+          page.emit("request", request);
+          injectError(cdp, 2);
+          await navigation.promise;
+        });
+        const pending = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          tabId,
+          operation: "navigate",
+          input: { url: certificateError.url },
+        });
+        expect(pending.dialog).toMatchObject({
+          type: "certificate",
+          dialogId: expect.any(String),
+          message: expect.stringContaining("https://device.local"),
+        });
+        const dialogId = pending.dialog!.dialogId!;
+        const denied = yield* broker
+          .invoke<PreviewAutomationStatus>({
+            scope,
+            tabId,
+            operation: "dialog",
+            input: { accept: true, dialogId },
+          })
+          .pipe(Effect.flip);
+        expect(denied).toMatchObject({ reason: "dialogPending" });
+        yield* readOnlyViewer.input({ type: "takeControl" });
+        yield* readOnlyViewer.input({ type: "dialog", accept: true, dialogId });
+        yield* viewer.input({ type: "takeControl" });
+        yield* viewer.input({ type: "dialog", accept: true, dialogId: "stale" });
+        expect(contextRequests).toEqual([{ profileId: "default", isolated: false }]);
+        expect(cdp.send).not.toHaveBeenCalledWith("Security.handleCertificateError", {
+          eventId: 2,
+          action: "continue",
+        });
+        const manager = yield* Manager.PreviewManager;
+        using statusReports = vi.spyOn(manager, "reportStatus");
+        const send = cdp.send.getMockImplementation()!;
+        cdp.send.mockImplementation(async (method, input) => {
+          if (method === "Security.handleCertificateError") {
+            request.failure = () => ({ errorText: "net::ERR_CERT_AUTHORITY_INVALID" });
+            page.emit("requestfailed", request);
+          }
+          return send(method, input);
+        });
+        yield* viewer.input({ type: "dialog", accept: true, dialogId });
+        expect(statusReports.mock.calls.map(([input]) => input.navStatus._tag)).not.toContain(
+          "LoadFailed",
+        );
+        expect(cdp.send).not.toHaveBeenCalledWith("Security.handleCertificateError", {
+          eventId: 2,
+          action: "continue",
+        });
+        expect(contextRequests).toHaveLength(2);
+        expect(contextRequests[1]).toEqual({ profileId: "incognito", isolated: true });
+        const privatePage = contexts[1]!.page;
+        const privateCdp = contexts[1]!.sessions[0]!;
+        expect(privatePage.goto).toHaveBeenCalledWith(certificateError.url, expect.anything());
+        const anotherViewer = yield* browser.attachViewer({
+          ...viewerInputWithIdentity,
+          streamIdentity: { ...viewerInputWithIdentity.streamIdentity, sessionId: "other-session" },
+        });
+        yield* anotherViewer.input({ type: "takeControl" });
+        expect(yield* Queue.clear(anotherViewer.output)).toContainEqual(
+          expect.objectContaining({ _tag: "control", controller: "another-viewer" }),
+        );
+        const privateViewer = yield* browser.attachViewer(viewerInputWithIdentity);
+        expect(yield* Queue.clear(privateViewer.output)).toContainEqual(
+          expect.objectContaining({ _tag: "control", controller: "you" }),
+        );
+        navigation.resolve();
+
+        const resourceCases = [
+          [4, "https://device.local/logo.png", certificateError.description, "continue"],
+          [5, "https://device.local:8443/logo.png", certificateError.description, "cancel"],
+          [6, "https://device.local/logo.png", "ERR_CERT_DATE_INVALID", "cancel"],
+          [7, "wss://device.local/socket", certificateError.description, "continue"],
+        ] as const;
+        for (const [eventId, url, error, action] of resourceCases) {
+          const resource = { ...image, frame: () => privatePage, url: () => url };
+          privatePage.emit("request", resource);
+          injectError(privateCdp, eventId, url, error);
+          expect(privateCdp.send).toHaveBeenCalledWith("Security.handleCertificateError", {
+            eventId,
+            action,
+          });
+          privatePage.emit("requestfailed", resource);
+        }
+        expect((yield* status()).dialog).toBeNull();
+
+        const replacement = { ...request, frame: () => privatePage };
+        privatePage.emit("request", { ...replacement, url: () => "https://other.local/" });
+        privatePage.emit("request", replacement);
+        injectError(privateCdp, 3);
+        const replacementId = (yield* status()).dialog?.dialogId;
+        expect(replacementId).toBeDefined();
+        expect(replacementId).not.toBe(dialogId);
+        yield* privateViewer.input({ type: "dialog", accept: false, dialogId });
+        expect((yield* status()).dialog?.dialogId).toBe(replacementId);
+        yield* privateViewer.input({ type: "dialog", accept: false });
+        privatePage.emit("requestfailed", replacement);
+        expect(yield* status()).toMatchObject({
+          dialog: null,
+          loading: false,
+          loadError: certificateError,
+        });
+        expect(privateCdp.send).toHaveBeenCalledWith("Security.handleCertificateError", {
+          eventId: 3,
+          action: "cancel",
+        });
+        privatePage.commit(dataUrl);
+        privatePage.emit("framenavigated", privatePage);
+        expect(yield* status()).not.toHaveProperty("loadError");
+      }),
+    ).pipe(Effect.provide(layer)),
+);
 
 it.effect("reports why a page failed to load while the tab shows the error page", () =>
   Effect.scoped(

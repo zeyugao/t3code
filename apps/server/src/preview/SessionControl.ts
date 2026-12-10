@@ -35,11 +35,16 @@ export class SessionControl {
   private readonly handoff = new Set<Promise<void>>();
   private owner: string | null = null;
   private epoch = 0;
-  private closed = false;
+  private closed: BrowserControlInterrupted | null = null;
 
-  constructor(agentId: string | null, onGenerationChange: () => void = () => {}) {
+  constructor(
+    agentId: string | null,
+    onGenerationChange: () => void = () => {},
+    controller: string | null = null,
+  ) {
     this.agentId = agentId;
     this.onGenerationChange = onGenerationChange;
+    this.owner = controller;
   }
 
   get controller() {
@@ -74,11 +79,19 @@ export class SessionControl {
   }
 
   private assertOpen() {
-    if (this.closed)
-      throw new BrowserControlInterrupted({
-        message: "This browser tab is closed.",
-        reason: "closed",
-      });
+    if (this.closed) throw this.closed;
+  }
+
+  private runOnPage<A>(run: () => Promise<A>) {
+    return run().then(
+      (result) => {
+        if (this.closed?.reason === "interrupted") throw this.closed;
+        return result;
+      },
+      (cause: unknown) => {
+        throw this.closed?.reason === "interrupted" ? this.closed : cause;
+      },
+    );
   }
 
   private changeOwner(owner: string | null) {
@@ -102,7 +115,7 @@ export class SessionControl {
           "TimeoutError",
         );
       }
-      return run();
+      return this.runOnPage(run);
     });
   }
 
@@ -135,7 +148,7 @@ export class SessionControl {
   /** Read without control or queueing so agents can observe without delaying human input. */
   observe<A>(run: () => Promise<A>) {
     this.assertOpen();
-    return run();
+    return this.runOnPage(run);
   }
 
   system<A>(run: () => Promise<A>) {
@@ -204,9 +217,14 @@ export class SessionControl {
     if (!this.closed && this.owner === viewerId) await this.release(viewerId, afterDrain);
   }
 
-  async close() {
+  async close(
+    error = new BrowserControlInterrupted({
+      message: "This browser tab is closed.",
+      reason: "closed",
+    }),
+  ) {
     if (!this.closed) {
-      this.closed = true;
+      this.closed = error;
       this.changeOwner(null);
     }
     await this.tail;

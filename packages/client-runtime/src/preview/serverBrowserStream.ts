@@ -27,8 +27,32 @@ export interface PreviewStreamControl {
     readonly message: string;
     readonly defaultValue: string;
     readonly authChallengeId?: string;
+    readonly certificate?: { readonly origin: string; readonly error: string };
   };
 }
+
+export const previewStreamDialogMessage = (
+  dialog: NonNullable<PreviewStreamControl["dialog"]>,
+  resolve: M = mFallback,
+): string => {
+  if (dialog.type !== "certificate" || !dialog.certificate) return dialog.message;
+  const { origin, error } = dialog.certificate;
+  const reason =
+    error === "ERR_CERT_AUTHORITY_INVALID"
+      ? resolve(msg("No trusted authority issued this certificate."))
+      : error === "ERR_CERT_COMMON_NAME_INVALID"
+        ? resolve(msg("This certificate does not match this address."))
+        : error === "ERR_CERT_DATE_INVALID"
+          ? resolve(msg("This certificate has expired or is not valid yet."))
+          : null;
+  return [
+    resolve(msg`${{ origin }} presented an untrusted certificate.`),
+    reason,
+    resolve(msg("Continuing reopens this page in a private session with separate cookies.")),
+  ]
+    .filter((part) => part !== null)
+    .join("\n\n");
+};
 
 export const previewStreamControlLabel = (
   control: PreviewStreamControl | null,
@@ -56,7 +80,14 @@ const isPreviewStreamDialog = (value: unknown): value is PreviewStreamControl["d
     "defaultValue" in value &&
     typeof value.defaultValue === "string" &&
     (!("dialogId" in value) || typeof value.dialogId === "string") &&
-    (!("authChallengeId" in value) || typeof value.authChallengeId === "string"));
+    (!("authChallengeId" in value) || typeof value.authChallengeId === "string") &&
+    (!("certificate" in value) ||
+      (typeof value.certificate === "object" &&
+        value.certificate !== null &&
+        "origin" in value.certificate &&
+        typeof value.certificate.origin === "string" &&
+        "error" in value.certificate &&
+        typeof value.certificate.error === "string")));
 
 /** Coordinates are page CSS px. */
 export type PreviewStreamInput =
@@ -65,6 +96,7 @@ export type PreviewStreamInput =
   | {
       readonly type: "dialog";
       readonly accept: boolean;
+      readonly dialogId?: string | undefined;
       readonly promptText?: string;
       readonly authChallengeId?: string | undefined;
       readonly username?: string;
@@ -214,6 +246,7 @@ export interface PreviewStreamTarget {
   readonly access: DeviceHubAccess;
   readonly threadId: string;
   readonly tabId: string;
+  readonly streamId?: string;
   /** Viewer backing-store size in device px. The server never sends larger frames. */
   readonly maxWidth: number;
   readonly maxHeight: number;
@@ -251,15 +284,23 @@ export interface PreviewStreamClient {
 const ACK_MESSAGE = JSON.stringify({ type: "ack" });
 const PAUSE_MESSAGE = JSON.stringify({ type: "pause" });
 const RESUME_MESSAGE = JSON.stringify({ type: "resume" });
+
+export const createPreviewStreamId = () =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
 export function createPreviewStreamClient(
   target: PreviewStreamTarget,
   events: PreviewStreamEvents,
 ): PreviewStreamClient {
+  const streamId = target.streamId ?? createPreviewStreamId();
   let paused = target.paused === true;
   const streamUrl = () => {
     const query = new URLSearchParams({
       threadId: target.threadId,
       tabId: target.tabId,
+      streamId,
       maxWidth: String(Math.max(1, Math.round(target.maxWidth))),
       maxHeight: String(Math.max(1, Math.round(target.maxHeight))),
     });

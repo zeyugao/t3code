@@ -24741,6 +24741,14 @@
   "c5385a5c132bc69a": "Przestać udostępniać?",
   "7c4d3f4b15279f9d": "Wszyscy korzystający z linku stracą dostęp.",
   "f05c8af03f6989ed": "Goście mogą zobaczyć wątek, w tym wyniki poleceń i tok rozumowania agenta. Każda wiadomość gościa wymaga Twojej zgody.",
+  "8930286b4c6e67d8": "Żaden zaufany urząd certyfikacji nie wydał tego certyfikatu.",
+  "e72f231f482907fd": "Ten certyfikat nie pasuje do tego adresu.",
+  "534feb3050ddeb82": "Ten certyfikat wygasł lub nie jest jeszcze ważny.",
+  "2a8c68aa2287463a": [["origin"], " przedstawił niezaufany certyfikat."],
+  "00cb89cfe6482aee": "Jeśli przejdziesz dalej, strona otworzy się ponownie w sesji prywatnej z osobnymi plikami cookie.",
+  "76e4dfd7867e4ab5": "Niezaufany certyfikat",
+  "4ef47b5139528c29": "Niezaufany certyfikat",
+  "8652d77c0b9798be": "Zaufaj i kontynuuj",
   "ab3eb29c2afd79f9": "Wymaga odpowiedzi",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }

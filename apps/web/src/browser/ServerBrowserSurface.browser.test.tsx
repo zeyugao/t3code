@@ -48,7 +48,7 @@ function setup() {
   }));
 }
 
-async function renderSurface(controller: PreviewStreamControl["controller"]) {
+async function renderSurface(controller: PreviewStreamControl["controller"], locale = "en") {
   const container = document.createElement("div");
   container.style.cssText = "width: 400px; height: 300px; display: flex;";
   await using stack = new AsyncDisposableStack();
@@ -62,7 +62,7 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
         followSize={false}
         className="flex-1"
       />,
-      { container },
+      { container, locale },
     ),
   );
   await vi.waitFor(() => expect(mocks.createClient).toHaveBeenCalled());
@@ -78,6 +78,38 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
 }
 
 const keys = () => mocks.sent.filter((input) => input.type === "key");
+
+it("shows the certificate reason in the viewer’s language and submits the matching dialog ID", async () => {
+  setup();
+  const { screen } = await renderSurface("you", "zh");
+  await using _screen = screen;
+  const handlers = mocks.createClient.mock.calls.at(-1)![1];
+  await act(() =>
+    handlers.onControl?.({
+      canOperate: true,
+      controller: "you",
+      generation: 1,
+      dialog: {
+        type: "certificate",
+        dialogId: "certificate-dialog",
+        defaultValue: "",
+        message: "Server fallback copy",
+        certificate: { origin: "https://device.local", error: "ERR_CERT_DATE_INVALID" },
+      },
+    }),
+  );
+  await expect
+    .element(screen.getByText(/此证书已过期或尚未生效/))
+    .toHaveTextContent(
+      "https://device.local 提供了不受信任的证书。 此证书已过期或尚未生效。 继续后，此页面将使用独立的 Cookie 在私密会话中重新打开。",
+    );
+  await screen.getByRole("button", { name: "信任并继续" }).click();
+  expect(mocks.sent).toContainEqual({
+    type: "dialog",
+    accept: true,
+    dialogId: "certificate-dialog",
+  });
+});
 
 describe("ServerBrowserSurface clipboard commands", () => {
   it("sends a keyboard Copy or Cut once and leaves menu Copy working after any shortcut", async () => {
