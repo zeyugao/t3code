@@ -1,7 +1,9 @@
 import {
   createPreviewFramePainter,
   createPreviewStreamClient,
+  createPreviewStreamId,
   previewStreamControlLabel,
+  previewStreamDialogMessage,
   previewStreamModifiers,
   type PreviewStreamClient,
   type PreviewStreamControl,
@@ -231,6 +233,7 @@ export function ServerBrowserSurface(props: {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const keySentRef = useRef(false);
   const clientRef = useRef<PreviewStreamClient | null>(null);
+  const [streamId] = useState(createPreviewStreamId);
   const viewportRef = useRef<PreviewStreamViewport | null>(null);
   const sizeRef = useRef<{ width: number; height: number } | null>(null);
   const hasFrameRef = useRef(false);
@@ -540,6 +543,7 @@ export function ServerBrowserSurface(props: {
         access,
         threadId,
         tabId,
+        streamId,
         maxWidth: cap.width,
         maxHeight: cap.height,
         paused: getDocumentHidden(),
@@ -658,6 +662,7 @@ export function ServerBrowserSurface(props: {
     environmentId,
     followSize,
     hostSetup,
+    streamId,
     tabId,
     threadId,
     unavailable,
@@ -1074,7 +1079,11 @@ export function ServerBrowserSurface(props: {
             </MenuPopup>
           </Menu>
         ) : null}
-        {visible && framesStalled && !pdfUrl && control?.dialog?.type !== "auth" ? (
+        {visible &&
+        framesStalled &&
+        !pdfUrl &&
+        control?.dialog?.type !== "auth" &&
+        control?.dialog?.type !== "certificate" ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center">
             <p role="alert" className="max-w-sm text-sm text-muted-foreground">
               <T>
@@ -1132,9 +1141,18 @@ export function ServerBrowserSurface(props: {
           <div
             className="absolute inset-x-2 top-2 z-10 flex flex-col gap-2 rounded-lg border border-border bg-background p-3 shadow-lg"
             role="dialog"
-            aria-label={gt`Browser dialog`}
+            aria-label={
+              control.dialog.type === "certificate" ? gt`Untrusted certificate` : gt`Browser dialog`
+            }
           >
-            <p className="break-words text-sm">{control.dialog.message}</p>
+            {control.dialog.type === "certificate" ? (
+              <p className="text-sm font-medium">
+                <T>Untrusted certificate</T>
+              </p>
+            ) : null}
+            <p className="whitespace-pre-line break-words text-sm">
+              {previewStreamDialogMessage(control.dialog, resolve)}
+            </p>
             {control.controller === "you" ? (
               <>
                 {control.dialog.type === "prompt" ? (
@@ -1173,11 +1191,12 @@ export function ServerBrowserSurface(props: {
                       send({
                         type: "dialog",
                         accept: false,
+                        dialogId: control.dialog?.dialogId,
                         authChallengeId: control.dialog?.authChallengeId,
                       })
                     }
                   >
-                    <T>Dismiss</T>
+                    {control.dialog.type === "certificate" ? <T>Cancel</T> : <T>Dismiss</T>}
                   </Button>
                   <Button
                     size="sm"
@@ -1185,6 +1204,7 @@ export function ServerBrowserSurface(props: {
                       send({
                         type: "dialog",
                         accept: true,
+                        dialogId: control.dialog?.dialogId,
                         ...(control.dialog?.type === "prompt" ? { promptText } : {}),
                         ...(control.dialog?.type === "auth"
                           ? {
@@ -1196,7 +1216,11 @@ export function ServerBrowserSurface(props: {
                       })
                     }
                   >
-                    <T>Accept</T>
+                    {control.dialog.type === "certificate" ? (
+                      <T>Trust and continue</T>
+                    ) : (
+                      <T>Accept</T>
+                    )}
                   </Button>
                 </div>
               </>
