@@ -52,6 +52,11 @@ export function serializeComposerFileLink(path: string): string {
   return `[${label}](${needsDotSlashPrefix(path) ? `./${destination}` : destination})`;
 }
 
+export function appendComposerFileLink(text: string, path: string): string {
+  const separator = text.length > 0 && !/\s$/.test(text) ? " " : "";
+  return `${text}${separator}${serializeComposerFileLink(path)} `;
+}
+
 /** The file a composer link names. Drops only the `./` serializeComposerFileLink adds, not one the author wrote. */
 export function composerFileLinkPath(encodedDestination: string, decodedPath: string): string {
   if (!encodedDestination.startsWith("./")) return decodedPath;

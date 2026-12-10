@@ -56,6 +56,7 @@ export function DraftThreadHeader(props: {
       environmentId,
       cwd: props.cwd,
       projectName: props.project.title,
+      composerDraftKey: props.composerDraftKey ?? undefined,
     });
   };
   const requiresThread = () =>
