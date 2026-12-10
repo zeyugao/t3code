@@ -671,7 +671,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-26
+    runs-on: ${{ github.repository == 'zeyugao/t3code' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.OVERKITE_MAC_CI_RUNNER || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -686,13 +686,18 @@ jobs:
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
-          cache: true
+          cache: ${{ runner.environment == 'github-hosted' }}
           run-install: |
             args:
               - --filter=@t3tools/scripts...
 
       - name: Install mobile native static analysis tools
+        if: runner.environment == 'github-hosted'
         run: brew bundle install --file apps/mobile/Brewfile
+
+      - name: Check self-hosted static analysis tools
+        if: runner.environment == 'self-hosted'
+        run: command -v swiftlint ktlint detekt
 
       - name: Lint mobile native sources
         run: vp run lint:mobile
