@@ -18,6 +18,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 import { Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { Menu } from "../../components/ui/Menu";
+import type { FileListActions } from "./use-file-list-actions";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
@@ -86,6 +88,7 @@ const FileTreeRow = memo(function FileTreeRow(props: {
   readonly searchChars?: readonly string[];
   readonly trailing?: ReactNode;
   readonly handlers: FileTreeRowHandlers;
+  readonly fileActions?: FileListActions;
 }) {
   const { path, name, kind, handlers } = props;
   const gt = useGT();
@@ -94,12 +97,27 @@ const FileTreeRow = memo(function FileTreeRow(props: {
   const nameStart = path.length - name.length;
   const pathMatch =
     searchChars && nameMatch === null ? (findMatchIndices(path, searchChars) ?? []) : [];
+  const { fileActions } = props;
+  const actions = fileActions
+    ? [
+        { id: "copy-path", title: gt`Copy path`, image: "doc.on.doc" },
+        ...(fileActions.addToChat
+          ? [{ id: "add-to-chat", title: gt`Add to chat`, image: "plus.bubble" }]
+          : []),
+      ]
+    : undefined;
+  const runAction = (id: string) => {
+    if (id === "copy-path") fileActions?.copyPath(projectEntryPath(path));
+    if (id === "add-to-chat") fileActions?.addToChat?.(projectEntryPath(path));
+  };
 
   const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={path}
       accessibilityState={{ selected: props.selected }}
+      accessibilityActions={actions?.map(({ id, title }) => ({ name: id, label: title }))}
+      onAccessibilityAction={actions && ((event) => runAction(event.nativeEvent.actionName))}
       onPressIn={() => {
         if (kind === "file") {
           handlers.onPreviewFile(path);
@@ -164,6 +182,19 @@ const FileTreeRow = memo(function FileTreeRow(props: {
       ) : null}
     </Pressable>
   );
+  const trigger = actions ? (
+    <Menu
+      key={path}
+      style={props.trailing ? { flex: 1, alignSelf: "stretch" } : undefined}
+      shouldOpenOnLongPress
+      actions={actions}
+      onPressAction={({ nativeEvent }) => runAction(nativeEvent.event)}
+    >
+      {row}
+    </Menu>
+  ) : (
+    row
+  );
   return props.trailing ? (
     <View
       className={cn(
@@ -171,11 +202,11 @@ const FileTreeRow = memo(function FileTreeRow(props: {
         props.selected && "bg-thread-selected",
       )}
     >
-      {row}
+      {trigger}
       {props.trailing}
     </View>
   ) : (
-    row
+    trigger
   );
 });
 
@@ -184,6 +215,7 @@ export function OpenFileList(props: {
   readonly onSelect: (path: string) => void;
   readonly onClose: (path: string) => void;
   readonly onPreview?: (path: string) => void;
+  readonly fileActions?: FileListActions;
 }) {
   const gt = useGT();
   const handlers: FileTreeRowHandlers = {
@@ -236,6 +268,7 @@ export function OpenFileList(props: {
                 </Pressable>
               }
               handlers={handlers}
+              fileActions={props.fileActions}
             />
           );
         })
@@ -268,6 +301,7 @@ export function FileTreeBrowser(props: {
   readonly onRefresh: () => void;
   readonly onSelectFile: (path: string) => void;
   readonly bottomPadding?: number;
+  readonly fileActions?: FileListActions;
 }) {
   const { expandedPaths, setExpandedPaths } = props;
   const gt = useGT();
@@ -395,10 +429,17 @@ export function FileTreeBrowser(props: {
           : undefined
       }
       handlers={rowHandlers}
+      fileActions={props.fileActions}
     />
   );
 
-  const extraData = { expandedPaths, loadingDirectories, selectedPath, searchChars };
+  const extraData = {
+    expandedPaths,
+    loadingDirectories,
+    selectedPath,
+    searchChars,
+    fileActions: props.fileActions,
+  };
 
   if (!showList) return <AppActivityIndicator size="small" />;
 

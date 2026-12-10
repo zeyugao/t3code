@@ -60,6 +60,7 @@ import {
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
 import {
+  appendComposerFileLink,
   type ComposerTrigger,
   isClearComposerCommand,
   isForkComposerCommand,
@@ -550,6 +551,7 @@ const draftLoaders = new Map<
   }
 >();
 const citationInserters = new Map<string, (citation: AssistantCitation) => boolean>();
+const pendingComposerSends = new Map<string, number>();
 
 const draftKeyOf = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
 
@@ -583,6 +585,14 @@ export function queueComposerDraft(
   }
   if (mode === "replace") globalVoiceSession.cancel(key);
   writeDraft(key, key, text);
+}
+
+export function appendComposerFileReference(ref: ScopedThreadRef, path: string): boolean {
+  const key = draftKeyOf(ref);
+  if (pendingComposerSends.has(key)) return false;
+  const draft = readComposerDraft(key);
+  queueComposerDraft(ref, appendComposerFileLink(draft.text, path));
+  return true;
 }
 
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
@@ -1518,12 +1528,17 @@ export const Composer = memo(function Composer(props: {
     }
     sendInFlightRef.current = true;
     setSendInFlight(true);
+    // Uploads and failed sends can clear or restore the draft after a file menu action.
+    pendingComposerSends.set(composerKey, (pendingComposerSends.get(composerKey) ?? 0) + 1);
     let handOffSucceeded = false;
     try {
       handOffSucceeded =
         (await performSend(followUp, sending, typed, text, records, sendingReviewCommentIds)) ===
         true;
     } finally {
+      const remaining = pendingComposerSends.get(composerKey)! - 1;
+      if (remaining === 0) pendingComposerSends.delete(composerKey);
+      else pendingComposerSends.set(composerKey, remaining);
       if (!handOffSucceeded) {
         sendInFlightRef.current = false;
         setSendInFlight(false);

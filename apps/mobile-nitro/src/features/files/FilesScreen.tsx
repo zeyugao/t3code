@@ -1,12 +1,22 @@
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { msg } from "gt-i18n";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProjectEntry, ProjectListEntriesResult } from "@t3tools/contracts/project";
+import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { fileBasename } from "@t3tools/shared/path";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import {
@@ -26,14 +36,18 @@ import { formatQueryError } from "../../state/forge.ts";
 import { useOptionalAtomValue } from "../../state/optionalAtom.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/server.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { copyText, impactHaptic, showAlert } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import { appendComposerFileReference } from "../thread/Composer.tsx";
 import {
   ancestorDirectories,
   buildFileTree,
@@ -60,70 +74,90 @@ type Rows = {
 interface FileTreeHandlers {
   readonly onToggleDirectory: (path: string, expand: boolean) => void;
   readonly onOpenFile: (path: string) => void;
+  readonly onCopyPath: (path: string) => void;
+  readonly onAddToChat?: (path: string) => void;
 }
 
 const FileTreeHandlersContext = createContext<FileTreeHandlers>({
   onToggleDirectory: () => {},
   onOpenFile: () => {},
+  onCopyPath: () => {},
 });
 
 function EntryRow(props: Rows["entry"]) {
   const theme = useTheme();
+  const m = useMessages();
   const handlers = useContext(FileTreeHandlersContext);
   const { node, depth, expanded, loading, selected } = props;
   const directory = node.kind === "directory";
+  const row = (
+    <Pressable
+      onPress={() => {
+        if (directory) {
+          handlers.onToggleDirectory(node.path, !expanded);
+        } else {
+          handlers.onOpenFile(node.path);
+        }
+      }}
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: Platform.OS === "android" ? 48 : 46,
+        paddingLeft: 8 + depth * 18,
+        paddingRight: 8,
+      }}
+      style={{
+        background: selected ? theme.splitSelection : theme.screenClear,
+        cornerRadius: 12,
+        cornerCurve: "continuous",
+      }}
+    >
+      {directory ? (
+        <Icon
+          name={expanded ? "chevron.down" : "chevron.right"}
+          size={12}
+          color={theme.iconMuted}
+        />
+      ) : (
+        <View layout={{ width: 12 }} />
+      )}
+      <Icon
+        name={directory ? "folder" : fileIconName(node.path)}
+        size={17}
+        color={theme.iconSubtle}
+      />
+      <Text
+        fontSize={14}
+        fontWeight={selected ? "bold" : "medium"}
+        color={selected ? theme.foreground : node.ignored ? theme.tertiary : theme.secondary}
+        numberOfLines={1}
+        iosRenderer="core-text"
+        layout={{ flex: 1 }}
+      >
+        {node.name}
+      </Text>
+      {directory && expanded && loading ? (
+        <ActivityIndicator layout={{ width: 16, height: 16 }} />
+      ) : null}
+    </Pressable>
+  );
   return (
     <View layout={{ paddingHorizontal: 8 }}>
-      <Pressable
-        onPress={() => {
-          if (directory) {
-            handlers.onToggleDirectory(node.path, !expanded);
-          } else {
-            handlers.onOpenFile(node.path);
-          }
-        }}
-        layout={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          minHeight: Platform.OS === "android" ? 48 : 46,
-          paddingLeft: 8 + depth * 18,
-          paddingRight: 8,
-        }}
-        style={{
-          background: selected ? theme.splitSelection : theme.screenClear,
-          cornerRadius: 12,
-          cornerCurve: "continuous",
+      <ContextMenu
+        items={[
+          { id: "copy-path", title: m(msg("Copy path")), systemImage: "doc.on.doc" },
+          ...(handlers.onAddToChat
+            ? [{ id: "add-to-chat", title: m(msg("Add to chat")), systemImage: "plus.bubble" }]
+            : []),
+        ]}
+        onSelect={(id) => {
+          if (id === "copy-path") handlers.onCopyPath(node.path);
+          if (id === "add-to-chat") handlers.onAddToChat?.(node.path);
         }}
       >
-        {directory ? (
-          <Icon
-            name={expanded ? "chevron.down" : "chevron.right"}
-            size={12}
-            color={theme.iconMuted}
-          />
-        ) : (
-          <View layout={{ width: 12 }} />
-        )}
-        <Icon
-          name={directory ? "folder" : fileIconName(node.path)}
-          size={17}
-          color={theme.iconSubtle}
-        />
-        <Text
-          fontSize={14}
-          fontWeight={selected ? "bold" : "medium"}
-          color={selected ? theme.foreground : node.ignored ? theme.tertiary : theme.secondary}
-          numberOfLines={1}
-          iosRenderer="core-text"
-          layout={{ flex: 1 }}
-        >
-          {node.name}
-        </Text>
-        {directory && expanded && loading ? (
-          <ActivityIndicator layout={{ width: 16, height: 16 }} />
-        ) : null}
-      </Pressable>
+        {row}
+      </ContextMenu>
     </View>
   );
 }
@@ -223,13 +257,14 @@ function ThreadFilesBrowser(props: {
   const inspectorPane = useInspectorPane();
   const insets = useSafeArea("left", "right");
   const listBottomPadding = useListBottomPadding(16);
-  const [threadRef] = useState<ScopedThreadRef>(() => ({
+  const threadRef: ScopedThreadRef = {
     environmentId: props.environmentId,
     threadId: props.threadId,
-  }));
+  };
   const { cwd, projectName } = useThreadWorkspace(threadRef);
   const m = useMessages();
   const access = useFilesystemReadAccess(props.environmentId);
+  const canAddToChat = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const [query, setQuery] = useState("");
   const search = query.trim().slice(0, 256);
   const readable = access.canReadFiles ? cwd : null;
@@ -427,6 +462,19 @@ function ThreadFilesBrowser(props: {
       });
     },
     onOpenFile: (path) => props.onOpenFile(projectPanelPath(path)),
+    onCopyPath: (path) => {
+      if (readable !== null) copyText(formatFilePathForClipboard(path, readable));
+    },
+    onAddToChat: canAddToChat
+      ? (path) => {
+          if (!readEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope)) return;
+          if (!appendComposerFileReference(threadRef, path)) {
+            void showAlert(m(msg("Could not attach file")), m(msg("Try again in a moment.")));
+            return;
+          }
+          impactHaptic();
+        }
+      : undefined,
   };
   const handlersRef = useRef(handlers);
   useLayoutEffect(() => {
@@ -435,7 +483,13 @@ function ThreadFilesBrowser(props: {
   const [rowHandlers] = useState<FileTreeHandlers>(() => ({
     onToggleDirectory: (path, expand) => handlersRef.current.onToggleDirectory(path, expand),
     onOpenFile: (path) => handlersRef.current.onOpenFile(path),
+    onCopyPath: (path) => handlersRef.current.onCopyPath(path),
+    onAddToChat: (path) => handlersRef.current.onAddToChat?.(path),
   }));
+  const contextHandlers = useMemo<FileTreeHandlers>(
+    () => (canAddToChat ? rowHandlers : { ...rowHandlers, onAddToChat: undefined }),
+    [canAddToChat, rowHandlers],
+  );
 
   // The native List owns its rows outside React.
   useEffect(() => {
@@ -570,7 +624,7 @@ function ThreadFilesBrowser(props: {
       : projectName;
 
   return (
-    <FileTreeHandlersContext.Provider value={rowHandlers}>
+    <FileTreeHandlersContext.Provider value={contextHandlers}>
       <View
         layout={{ flex: 1 }}
         style={{ background: inspectorPane !== null ? theme.sheet : theme.screen }}
