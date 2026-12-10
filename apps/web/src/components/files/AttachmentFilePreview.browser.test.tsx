@@ -605,6 +605,12 @@ it.each(["archive"] as const)("reauthorizes and retries a failed %s attachment",
 });
 
 it("toggles a Mermaid attachment between diagram and source through the lazy preview", async () => {
+  // Cold Vite transforms for the renderer and its parser can outlast the DOM assertion window.
+  await Promise.all([
+    import("./MermaidFilePreview"),
+    import("./MermaidViewer"),
+    import("pele/lazy").then((pele) => pele.load("flowchart")),
+  ]);
   const text = "flowchart LR\nA --> B";
   const file = new Blob([text], { type: "text/vnd.mermaid" });
   await using screen = await render(
