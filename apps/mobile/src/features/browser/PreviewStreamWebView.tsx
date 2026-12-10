@@ -5,6 +5,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import previewStreamScript from "@t3tools/mobile-preview-stream";
 import {
   previewStreamControlLabel,
+  previewStreamDialogMessage,
   previewStreamHostSetupMessage,
   type PreviewStreamControl,
   type PreviewStreamDownload,
@@ -522,7 +523,14 @@ function PreviewStreamDocumentView({
       ) : null}
       {!compact && control?.dialog ? (
         <View className="absolute inset-x-3 top-16 gap-3 rounded-xl border border-secondary-border bg-secondary p-4">
-          <AppText className="text-sm text-secondary-foreground">{control.dialog.message}</AppText>
+          {control.dialog.type === "certificate" ? (
+            <AppText className="text-sm font-medium text-secondary-foreground">
+              {gt`Untrusted certificate`}
+            </AppText>
+          ) : null}
+          <AppText className="text-sm text-secondary-foreground">
+            {previewStreamDialogMessage(control.dialog, messages)}
+          </AppText>
           {control.controller === "you" ? (
             <>
               {control.dialog.type === "prompt" ? (
@@ -564,23 +572,33 @@ function PreviewStreamDocumentView({
               ) : null}
               <View className="flex-row justify-end gap-3">
                 <Button
-                  label={gt({ context: "rejects a page dialog" })`Dismiss`}
+                  label={
+                    control.dialog.type === "certificate"
+                      ? gt`Cancel`
+                      : gt({ context: "rejects a page dialog" })`Dismiss`
+                  }
                   tone="text"
                   onPress={() =>
                     command({
                       type: "dialog",
                       accept: false,
+                      dialogId: control.dialog?.dialogId,
                       authChallengeId: control.dialog?.authChallengeId,
                     })
                   }
                 />
                 <Button
-                  label={gt({ context: "accepts a page dialog" })`Accept`}
+                  label={
+                    control.dialog.type === "certificate"
+                      ? gt`Trust and continue`
+                      : gt({ context: "accepts a page dialog" })`Accept`
+                  }
                   tone="secondary"
                   onPress={() =>
                     command({
                       type: "dialog",
                       accept: true,
+                      dialogId: control.dialog?.dialogId,
                       ...(control.dialog?.type === "prompt" ? { promptText } : {}),
                       ...(control.dialog?.type === "auth"
                         ? {

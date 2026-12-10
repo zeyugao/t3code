@@ -78,6 +78,8 @@ describe("preview stream control", () => {
         },
       );
       const firstSocket = FakeSocket.current;
+      const streamId = new URL(firstSocket.url).searchParams.get("streamId");
+      expect(streamId).toMatch(/^[0-9a-f]{32}$/);
       expect(new URL(firstSocket.url).searchParams.get("paused")).toBe("true");
       firstSocket.readyState = 0; // CONNECTING
       client.setPaused(false);
@@ -101,6 +103,7 @@ describe("preview stream control", () => {
       vi.advanceTimersByTime(500);
       expect(FakeSocket.current).not.toBe(firstSocket);
       expect(new URL(FakeSocket.current.url).searchParams.get("paused")).toBe("true");
+      expect(new URL(FakeSocket.current.url).searchParams.get("streamId")).toBe(streamId);
       client.stop();
     } finally {
       vi.useRealTimers();

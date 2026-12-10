@@ -23108,6 +23108,14 @@
   "c5385a5c132bc69a": "Parar de compartilhar?",
   "7c4d3f4b15279f9d": "Todas as pessoas que usam o link perderão o acesso.",
   "f05c8af03f6989ed": "Os convidados podem ver a conversa, incluindo a saída dos comandos e o raciocínio do agente. Cada mensagem de convidado precisa da sua aprovação.",
+  "8930286b4c6e67d8": "Nenhuma autoridade confiável emitiu este certificado.",
+  "e72f231f482907fd": "Este certificado não corresponde a este endereço.",
+  "534feb3050ddeb82": "Este certificado expirou ou ainda não é válido.",
+  "2a8c68aa2287463a": [["origin"], " apresentou um certificado não confiável."],
+  "00cb89cfe6482aee": "Ao continuar, esta página será reaberta em uma sessão privada com cookies separados.",
+  "76e4dfd7867e4ab5": "Certificado não confiável",
+  "4ef47b5139528c29": "Certificado não confiável",
+  "8652d77c0b9798be": "Confiar e continuar",
   "ab3eb29c2afd79f9": "Requer resposta",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]]
 }
