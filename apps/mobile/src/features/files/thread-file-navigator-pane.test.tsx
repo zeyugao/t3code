@@ -19,6 +19,7 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
 }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
+vi.mock("./use-file-list-actions", () => ({ useFileListActions: () => undefined }));
 vi.mock("./FileTreeBrowser", () => ({
   FileTreeBrowser: () => <section aria-label="Workspace files" />,
   OpenFileList: ({
