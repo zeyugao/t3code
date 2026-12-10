@@ -636,6 +636,12 @@ export class GhosttyTerminalSurface {
   private readonly core: GhosttyTerminalCore;
   private readonly options: GhosttyTerminalSurfaceOptions;
   private readonly host: GhosttyHost;
+  private readonly linkActivationModifier =
+    "desktopBridge" in window && window.desktopBridge
+      ? isMacPlatform(navigator.platform)
+        ? "metaKey"
+        : "ctrlKey"
+      : null;
   private visible: boolean;
   private hasSize = false;
   private metrics: GhosttyCellMetrics;
@@ -692,11 +698,11 @@ export class GhosttyTerminalSurface {
   private linkActivationOrigin: {
     x: number;
     y: number;
-    clickCount: number;
   } | null = null;
   private hoveredLink: TerminalLinkWithRange | null = null;
   private explicitHoverRange: TerminalLinkWithRange | null = null;
   private hoverPointer: { x: number; y: number } | null = null;
+  private linkHoverEnabled = this.linkActivationModifier === null;
   private linkHoverCandidate: TerminalLinkWithRange | null = null;
   private linkHoverTimer: number | null = null;
   private linkRowStability: Array<{
@@ -1492,13 +1498,19 @@ export class GhosttyTerminalSurface {
 
   // A release elsewhere must not leave a press for a later app shortcut to inherit.
   private readonly onWindowKeyUp = (event: KeyboardEvent) => {
+    this.setLinkHoverEnabled(this.allowsLinkActivation(event));
     if (event.composedPath().includes(this.input)) return;
     this.encodedKeyCodes.delete(event.code);
   };
 
   // A fresh press proves a release was missed; repeats can span a focus round trip.
   private readonly onWindowKeyDown = (event: KeyboardEvent) => {
+    this.setLinkHoverEnabled(this.allowsLinkActivation(event));
     if (!event.repeat) this.encodedKeyCodes.delete(event.code);
+  };
+
+  private readonly onWindowBlur = () => {
+    this.setLinkHoverEnabled(false);
   };
 
   private readonly onFocus = () => {
@@ -1689,8 +1701,14 @@ export class GhosttyTerminalSurface {
     }
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
-    const link = this.linkAt(event.clientX, event.clientY, true);
-    if (link && !event.shiftKey && clickCount === 1) {
+    const link =
+      !event.shiftKey &&
+      this.allowsLinkActivation(event) &&
+      (clickCount === 1 || this.linkActivationModifier !== null)
+        ? this.linkAt(event.clientX, event.clientY, true)
+        : null;
+    if (link) {
+      if (this.linkActivationModifier !== null) this.selectionClickSequence = null;
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;
@@ -1699,7 +1717,6 @@ export class GhosttyTerminalSurface {
       this.linkActivationOrigin = {
         x: event.clientX,
         y: event.clientY,
-        clickCount,
       };
       this.captureCanvasPress(event);
       return;
@@ -1803,7 +1820,7 @@ export class GhosttyTerminalSurface {
           clientX: origin.x,
           clientY: origin.y,
         },
-        origin.clickCount,
+        1,
       );
     }
     // Only DEC 1003 reports hover motion without a captured pressed button.
@@ -1816,6 +1833,7 @@ export class GhosttyTerminalSurface {
     ) {
       event.preventDefault();
       this.hoverPointer = { x: event.clientX, y: event.clientY };
+      this.linkHoverEnabled = this.allowsLinkActivation(event);
       this.setHoveredLink(null);
       this.canvas.style.cursor = "default";
       this.sendMouse("motion", this.buttonFromButtons(event.buttons), event);
@@ -1904,6 +1922,13 @@ export class GhosttyTerminalSurface {
 
   private updateHoverCursor(event: PointerEvent): void {
     this.hoverPointer = { x: event.clientX, y: event.clientY };
+    this.linkHoverEnabled = this.allowsLinkActivation(event);
+    this.refreshHoveredLink();
+  }
+
+  private setLinkHoverEnabled(enabled: boolean): void {
+    if (this.linkHoverEnabled === enabled) return;
+    this.linkHoverEnabled = enabled;
     this.refreshHoveredLink();
   }
 
@@ -1923,7 +1948,7 @@ export class GhosttyTerminalSurface {
     const pointer = this.hoverPointer;
     const link = pointer ? this.findLinkAt(pointer.x, pointer.y, true) : null;
     this.updateLinkHover(link);
-    this.setHoveredLink(link && this.activatableLink(link));
+    this.setHoveredLink(this.linkHoverEnabled && link ? this.activatableLink(link) : null);
   }
 
   private updateLinkHover(link: TerminalLinkWithRange | null): void {
@@ -2008,7 +2033,9 @@ export class GhosttyTerminalSurface {
         this.sendMouse("press", ghosttyMouseButton(0), event);
         this.sendMouse("release", ghosttyMouseButton(0), event);
       } else {
-        const link = this.linkAt(event.clientX, event.clientY, true);
+        const link = this.allowsLinkActivation(event)
+          ? this.linkAt(event.clientX, event.clientY, true)
+          : null;
         if (link) this.activateLink(link, event);
         else this.clearSelection();
       }
@@ -2028,10 +2055,13 @@ export class GhosttyTerminalSurface {
       if (this.canvas.hasPointerCapture(event.pointerId)) {
         this.canvas.releasePointerCapture(event.pointerId);
       }
-      if (event.type !== "pointercancel") {
-        if (link && isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY, true))) {
-          this.activateLink(link, event, validation);
-        }
+      if (
+        event.type !== "pointercancel" &&
+        this.allowsLinkActivation(event) &&
+        link &&
+        isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY, true))
+      ) {
+        this.activateLink(link, event, validation);
       }
       return;
     }
@@ -2047,8 +2077,7 @@ export class GhosttyTerminalSurface {
       if (event.type === "pointercancel") {
         this.clearHoveredLink();
       } else {
-        this.hoverPointer = { x: event.clientX, y: event.clientY };
-        this.refreshHoveredLink();
+        this.updateHoverCursor(event);
       }
       return;
     }
@@ -2206,6 +2235,7 @@ export class GhosttyTerminalSurface {
     // App shortcuts stop propagation at window, so observe the same capture target.
     this.view.addEventListener("keyup", this.onWindowKeyUp, { capture: true });
     this.view.addEventListener("keydown", this.onWindowKeyDown, { capture: true });
+    if (this.linkActivationModifier !== null) this.view.addEventListener("blur", this.onWindowBlur);
     this.input.addEventListener("focus", this.onFocus);
     this.input.addEventListener("blur", this.onBlur);
     this.input.addEventListener("input", this.onInput);
@@ -2238,6 +2268,7 @@ export class GhosttyTerminalSurface {
     this.input.removeEventListener("keyup", this.onKeyUp);
     this.view.removeEventListener("keyup", this.onWindowKeyUp, { capture: true });
     this.view.removeEventListener("keydown", this.onWindowKeyDown, { capture: true });
+    this.view.removeEventListener("blur", this.onWindowBlur);
     this.input.removeEventListener("focus", this.onFocus);
     this.input.removeEventListener("blur", this.onBlur);
     this.input.removeEventListener("input", this.onInput);
@@ -2518,6 +2549,10 @@ export class GhosttyTerminalSurface {
         ),
       ),
     };
+  }
+
+  private allowsLinkActivation(event: Pick<MouseEvent, "ctrlKey" | "metaKey">): boolean {
+    return this.linkActivationModifier === null || event[this.linkActivationModifier];
   }
 
   private activatableLink(link: TerminalLinkWithRange): TerminalLinkWithRange | null {
