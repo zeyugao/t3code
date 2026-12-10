@@ -13,12 +13,13 @@ vi.mock("@t3tools/client-runtime/state/filesystem", () => ({
 vi.mock("../../state/session", () => ({ environmentSession: { sessionStateAtom: () => null } }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null, error: null }) }));
 vi.mock("../../state/presentation", () => ({
-  useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
+  useEnvironmentConnection: () => ({ isReady: true, connection: null }),
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
 }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
+vi.mock("./use-file-list-actions", () => ({ useFileListActions: () => undefined }));
 vi.mock("./FileTreeBrowser", () => ({
   FileTreeBrowser: () => <section aria-label="Workspace files" />,
   OpenFileList: ({

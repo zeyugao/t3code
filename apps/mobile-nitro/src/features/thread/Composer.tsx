@@ -51,6 +51,7 @@ import {
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
 import {
+  appendComposerFileLink,
   type ComposerTrigger,
   detectComposerTrigger,
   isClearComposerCommand,
@@ -522,6 +523,7 @@ const draftLoaders = new Map<
   }
 >();
 const citationInserters = new Map<string, (citation: AssistantCitation) => void>();
+const pendingComposerSends = new Map<string, number>();
 
 const draftKeyOf = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
 
@@ -550,6 +552,14 @@ export function queueComposerDraft(
   const loader = draftLoaders.get(key);
   if (loader) loader.replace(text);
   else setComposerDraftText(key, text);
+}
+
+export function appendComposerFileReference(ref: ScopedThreadRef, path: string): boolean {
+  const key = draftKeyOf(ref);
+  if (pendingComposerSends.has(key)) return false;
+  const draft = readComposerDraft(key);
+  queueComposerDraft(ref, appendComposerFileLink(draft.text, path));
+  return true;
 }
 
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
@@ -1056,8 +1066,7 @@ export const Composer = memo(function Composer(props: {
   const failureText = (cause: Cause.Cause<unknown>) => Cause.pretty(cause).split("\n")[0] ?? null;
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
-  const send = async (followUp?: ActiveTurnComposerAction) => {
-    if (!canSend || !attachmentsCurrent()) return;
+  const sendDraft = async (followUp?: ActiveTurnComposerAction) => {
     setError(null);
     const sending = attachments;
     const typed = draftRef.current;
@@ -1299,6 +1308,16 @@ export const Composer = memo(function Composer(props: {
     settle(failure);
   };
 
+  const send = (followUp?: ActiveTurnComposerAction) => {
+    if (!canSend || !attachmentsCurrent()) return;
+    // Uploads and failed sends can clear or restore the draft after a file menu action.
+    pendingComposerSends.set(composerKey, (pendingComposerSends.get(composerKey) ?? 0) + 1);
+    return sendDraft(followUp).finally(() => {
+      const remaining = pendingComposerSends.get(composerKey)! - 1;
+      if (remaining === 0) pendingComposerSends.delete(composerKey);
+      else pendingComposerSends.set(composerKey, remaining);
+    });
+  };
   const queuedFollowUp = useRef<ActiveTurnComposerAction | undefined>(undefined);
   const sendDictation = (followUp?: ActiveTurnComposerAction) => {
     if (canSendDictation && attachmentsCurrent() && dictation.queueSend()) {

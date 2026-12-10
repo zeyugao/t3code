@@ -32,6 +32,7 @@ type FileViewerEntry = {
   readonly fileOpened?: true;
   readonly cwd?: string;
   readonly projectName?: string;
+  readonly composerDraftKey?: string;
 };
 
 export type FileViewerRouteParams = FileViewerEntry & {
@@ -76,6 +77,7 @@ export function fileViewerDestination(input: {
   readonly threadId: string | null;
   readonly cwd: string;
   readonly projectName: string;
+  readonly composerDraftKey?: string;
   readonly path: string;
   readonly line?: number;
   readonly lineRequest?: string;
@@ -86,7 +88,13 @@ export function fileViewerDestination(input: {
   const params = {
     environmentId: input.environmentId,
     ...(input.threadId === null
-      ? { cwd: input.cwd, projectName: input.projectName }
+      ? {
+          cwd: input.cwd,
+          projectName: input.projectName,
+          ...(input.composerDraftKey === undefined
+            ? {}
+            : { composerDraftKey: input.composerDraftKey }),
+        }
       : { threadId: input.threadId }),
     path: fileRoutePathSegments(input.path),
     ...(input.line === undefined ? {} : { line: String(input.line) }),
