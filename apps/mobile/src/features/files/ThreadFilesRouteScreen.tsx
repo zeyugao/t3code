@@ -69,6 +69,7 @@ import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/Fi
 import { LoadingScreen } from "../../components/LoadingScreen";
 import { attachmentTextAtom, noAttachmentText } from "../../lib/attachmentDocument";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
@@ -96,6 +97,7 @@ import { supportsSourceEditor } from "./SourceEditorInput";
 import { SourceFileSurface } from "./SourceFileSurface";
 import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
+import { useFileListActions } from "./use-file-list-actions";
 import { AppBar } from "../../components/ui/AppBar";
 import { Toast } from "../../components/ui/Toast";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
@@ -416,6 +418,7 @@ type ThreadFilesRouteScreenProps = StaticScreenProps<{
   readonly threadId?: string;
   readonly cwd?: string;
   readonly projectName?: string;
+  readonly composerDraftKey?: string;
 }>;
 
 type ThreadFileRouteScreenProps = StaticScreenProps<FileViewerRouteParams>;
@@ -524,6 +527,11 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const { cwd, environmentId, projectName, selectedThread, threadId } = useThreadFilesWorkspace(
     props.route.params,
   );
+  const composerDraftKey =
+    environmentId !== null && threadId !== null
+      ? scopedThreadKey(environmentId, threadId)
+      : (props.route.params.composerDraftKey ?? null);
+  const fileActions = useFileListActions(environmentId, cwd, composerDraftKey);
   const hasFileInspector = fileInspector.supported && threadId !== null;
   const viewerScope =
     environmentId !== null && cwd !== null ? fileTabScope(environmentId, cwd, threadId) : null;
@@ -574,7 +582,9 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     }
     const params = {
       environmentId: String(environmentId),
-      ...(threadId === null ? { cwd, projectName } : { threadId: String(threadId) }),
+      ...(threadId === null
+        ? { cwd, projectName, composerDraftKey: props.route.params.composerDraftKey }
+        : { threadId: String(threadId) }),
       path: fileRoutePathSegments(path),
     };
     if (threadId === null) {
@@ -600,6 +610,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
         environmentId={environmentId}
         projectName={projectName}
         viewerScope={viewerScope ?? undefined}
+        composerDraftKey={composerDraftKey}
         onSelectFile={handleSelectFile}
       />
     ) : null;
@@ -663,6 +674,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           onClose: (path) => closeFileTab(viewerScope, path),
           onPreview: handlePreviewFile,
           onSelect: handleSelectFile,
+          fileActions,
         }}
         renderHeader={(browse, toggle) => (
           <FilesBrowserHeader
@@ -698,6 +710,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
           onPreviewFile={handlePreviewFile}
           onRefresh={entriesQuery.refresh}
           onSelectFile={handleSelectFile}
+          fileActions={fileActions}
         />
         <FilesToolbarBottomFade />
       </FilePicker>
@@ -792,6 +805,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   );
   const metadataPending = !metadata.isSuccess && metadata.error === null;
   const directoryPath = metadata.data?.kind === "directory" ? targetPath : null;
+  const composerDraftKey =
+    environmentId !== null && threadId !== null
+      ? scopedThreadKey(environmentId, threadId)
+      : (params.composerDraftKey ?? null);
+  const directoryActions = useFileListActions(environmentId, directoryPath, composerDraftKey, cwd);
   const ready = useFileViewerReady();
   const viewerScope = useMemo(
     () =>
@@ -1054,7 +1072,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       );
     } else if (environmentId !== null && cwd !== null) {
       navigation.dispatch(
-        StackActions.replace("NewTaskFiles", { environmentId, cwd, projectName }),
+        StackActions.replace("NewTaskFiles", {
+          environmentId,
+          cwd,
+          projectName,
+          composerDraftKey: params.composerDraftKey,
+        }),
       );
     }
   };
@@ -1298,6 +1321,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         threadId,
         cwd,
         projectName,
+        composerDraftKey: params.composerDraftKey,
         path,
         line,
         lineRequest: line === undefined ? undefined : currentActionId(),
@@ -1367,6 +1391,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         projectName={directoryPath ?? projectName}
         workspaceDrafts={{ cwd, open: openDraft }}
         viewerScope={viewerScope ?? undefined}
+        composerDraftKey={composerDraftKey}
         selectedPath={directoryPath === null ? undefined : directorySelection}
         displayedFile={
           directoryPath === null && relativePath !== null
@@ -1786,6 +1811,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             selectionViewerKey={viewerScope?.key}
             onRefresh={entriesQuery.refresh}
             onSelectFile={handleSelectFile}
+            fileActions={directoryActions}
           />
           <FilesToolbarBottomFade />
         </ScreenContent>

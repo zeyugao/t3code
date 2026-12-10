@@ -17,6 +17,7 @@ import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { closeFileTab, useOpenFiles } from "./file-viewer-store";
 import type { ViewerScope } from "./file-viewer-state";
 import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
+import { useFileListActions } from "./use-file-list-actions";
 
 export function ThreadFileNavigatorPane(props: {
   readonly cwd: string;
@@ -25,6 +26,7 @@ export function ThreadFileNavigatorPane(props: {
   readonly selectedPath?: string | null;
   readonly workspaceDrafts?: { readonly cwd: string; readonly open: (path: string) => void };
   readonly viewerScope?: ViewerScope;
+  readonly composerDraftKey?: string | null;
   readonly onSelectFile: (path: string) => void;
   readonly onSelectOpenFile?: (path: string) => void;
   readonly displayedFile?: { readonly path: string; readonly close: () => void };
@@ -52,6 +54,18 @@ export function ThreadFileNavigatorPane(props: {
   );
   const { canReadFiles } = fileAccess;
   const hasTabs = canReadFiles && props.viewerScope !== undefined;
+  const workspaceRoot = props.workspaceDrafts?.cwd ?? props.cwd;
+  const treeActions = useFileListActions(
+    props.environmentId,
+    props.cwd,
+    props.composerDraftKey ?? null,
+    workspaceRoot,
+  );
+  const openedFileActions = useFileListActions(
+    props.environmentId,
+    workspaceRoot,
+    props.composerDraftKey ?? null,
+  );
   const afterSheetCloses = (action: () => void) => {
     if (closeInspectorSheet) closeInspectorSheet(action);
     else action();
@@ -113,6 +127,7 @@ export function ThreadFileNavigatorPane(props: {
       onPreviewFile={handlePreviewFile}
       onRefresh={entriesQuery.refresh}
       onSelectFile={(path) => afterSheetCloses(() => props.onSelectFile(path))}
+      fileActions={treeActions}
     />
   );
 
@@ -126,6 +141,7 @@ export function ThreadFileNavigatorPane(props: {
             ? {
                 files,
                 onClose: handleCloseFile,
+                fileActions: openedFileActions,
                 onSelect: (path) =>
                   afterSheetCloses(() => (props.onSelectOpenFile ?? props.onSelectFile)(path)),
               }

@@ -17,6 +17,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { Menu } from "../../components/ui/Menu";
+import type { FileListActions } from "./use-file-list-actions";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
@@ -75,6 +77,7 @@ const FileTreeRow = function FileTreeRow(props: {
   readonly onPressDirectory?: (path: string, expand: boolean) => void;
   readonly onPreviewFile?: (path: string) => void;
   readonly onPressFile: (path: string) => void;
+  readonly fileActions?: FileListActions;
 }) {
   const { node, depth } = props.item;
   const gt = useGT();
@@ -83,12 +86,27 @@ const FileTreeRow = function FileTreeRow(props: {
   const nameStart = node.path.length - node.name.length;
   const pathMatch =
     searchChars && nameMatch === null ? (findMatchIndices(node.path, searchChars) ?? []) : [];
+  const { fileActions } = props;
+  const actions = fileActions
+    ? [
+        { id: "copy-path", title: gt`Copy path`, image: "doc.on.doc" },
+        ...(fileActions.addToChat
+          ? [{ id: "add-to-chat", title: gt`Add to chat`, image: "plus.bubble" }]
+          : []),
+      ]
+    : undefined;
+  const runAction = (id: string) => {
+    if (id === "copy-path") fileActions?.copyPath(node.path);
+    if (id === "add-to-chat") fileActions?.addToChat?.(node.path);
+  };
 
   const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={node.path}
       accessibilityState={{ selected: props.selected }}
+      accessibilityActions={actions?.map(({ id, title }) => ({ name: id, label: title }))}
+      onAccessibilityAction={actions && ((event) => runAction(event.nativeEvent.actionName))}
       onPressIn={() => {
         if (node.kind === "file") {
           props.onPreviewFile?.(node.path);
@@ -156,6 +174,19 @@ const FileTreeRow = function FileTreeRow(props: {
       ) : null}
     </Pressable>
   );
+  const trigger = actions ? (
+    <Menu
+      key={node.path}
+      style={props.trailing ? { flex: 1, alignSelf: "stretch" } : undefined}
+      shouldOpenOnLongPress
+      actions={actions}
+      onPressAction={({ nativeEvent }) => runAction(nativeEvent.event)}
+    >
+      {row}
+    </Menu>
+  ) : (
+    row
+  );
   return props.trailing ? (
     <View
       className={cn(
@@ -163,11 +194,11 @@ const FileTreeRow = function FileTreeRow(props: {
         props.selected && "bg-thread-selected",
       )}
     >
-      {row}
+      {trigger}
       {props.trailing}
     </View>
   ) : (
-    row
+    trigger
   );
 };
 
@@ -176,6 +207,7 @@ export function OpenFileList(props: {
   readonly onSelect: (path: string) => void;
   readonly onClose: (path: string) => void;
   readonly onPreview?: (path: string) => void;
+  readonly fileActions?: FileListActions;
 }) {
   const gt = useGT();
   const topInset = useContentTopInset();
@@ -219,6 +251,7 @@ export function OpenFileList(props: {
               }
               onPreviewFile={props.onPreview}
               onPressFile={props.onSelect}
+              fileActions={props.fileActions}
             />
           );
         })
@@ -250,6 +283,7 @@ export function FileTreeBrowser(props: {
   readonly onPreviewFile?: (path: string) => void;
   readonly onRefresh: () => void;
   readonly onSelectFile: (path: string) => void;
+  readonly fileActions?: FileListActions;
 }) {
   const { expandedPaths, setExpandedPaths } = props;
   const gt = useGT();
@@ -360,10 +394,17 @@ export function FileTreeBrowser(props: {
       onPressDirectory={toggleDirectory}
       onPreviewFile={onPreviewFile}
       onPressFile={handleSelectFile}
+      fileActions={props.fileActions}
     />
   );
 
-  const extraData = { expandedPaths, loadingDirectories, selectedPath, searchChars };
+  const extraData = {
+    expandedPaths,
+    loadingDirectories,
+    selectedPath,
+    searchChars,
+    fileActions: props.fileActions,
+  };
 
   if (!showList) return <AppActivityIndicator size="small" />;
 
