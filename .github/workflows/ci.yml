@@ -879,7 +879,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-26
+    runs-on: ${{ github.repository == 'zeyugao/t3code' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.OVERKITE_MAC_CI_RUNNER || 'macos-26' }}
     timeout-minutes: 10
     steps:
       # The excluded paths hold no Swift or Kotlin that lint:mobile checks. Manifests and
@@ -923,6 +923,7 @@ jobs:
 
       # Runs in the background while Vite+ installs; the step before linting waits for it.
       - name: Start installing mobile native static analysis tools
+        if: runner.environment == 'github-hosted'
         run: |
           (
             set +e
@@ -931,13 +932,25 @@ jobs:
           ) > "$RUNNER_TEMP/brew.log" 2>&1 < /dev/null &
 
       - name: Setup Vite+
+        if: runner.environment == 'github-hosted'
         uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=@t3tools/scripts...
           # The uncached install finishes while brew runs, so a save adds ~9s for nothing.
           save-pnpm-store: false
 
+      - name: Setup Vite+ on the local Mac
+        if: runner.environment == 'self-hosted'
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: |
+            args:
+              - --filter=@t3tools/scripts...
+
       - name: Finish installing mobile native static analysis tools
+        if: runner.environment == 'github-hosted'
         timeout-minutes: 5
         run: |
           # Give up before the step timeout so a stuck install still prints its log.
@@ -945,6 +958,10 @@ jobs:
           cat "$RUNNER_TEMP/brew.log"
           test -s "$RUNNER_TEMP/brew-status" || { echo "::error::brew bundle install did not finish in 280s"; exit 1; }
           exit "$(cat "$RUNNER_TEMP/brew-status")"
+
+      - name: Check self-hosted static analysis tools
+        if: runner.environment == 'self-hosted'
+        run: command -v swiftlint ktlint detekt
 
       - name: Lint mobile native sources
         run: vp run lint:mobile
