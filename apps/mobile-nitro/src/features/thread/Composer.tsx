@@ -40,6 +40,7 @@ import {
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
 import {
+  appendComposerFileLink,
   type ComposerTrigger,
   detectComposerTrigger,
   isClearComposerCommand,
@@ -387,6 +388,7 @@ function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compac
 // Each mounted thread composer, so the queue sheet's Edit and quote actions can update its draft.
 const draftLoaders = new Map<string, (text: string) => void>();
 const citationInserters = new Map<string, (citation: AssistantCitation) => void>();
+const pendingComposerSends = new Map<string, number>();
 
 const draftKeyOf = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
 
@@ -400,6 +402,14 @@ export function queueComposerDraft(ref: ScopedThreadRef, text: string): void {
   const loader = draftLoaders.get(draftKeyOf(ref));
   if (loader) loader(text);
   else setComposerDraftText(draftKeyOf(ref), text);
+}
+
+export function appendComposerFileReference(ref: ScopedThreadRef, path: string): boolean {
+  const key = draftKeyOf(ref);
+  if (pendingComposerSends.has(key)) return false;
+  const draft = readComposerDraft(key);
+  queueComposerDraft(ref, appendComposerFileLink(draft.text, path));
+  return true;
 }
 
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
@@ -704,8 +714,7 @@ export function Composer(props: {
   const failureText = (cause: Cause.Cause<unknown>) => Cause.pretty(cause).split("\n")[0] ?? null;
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
-  const send = async (followUp?: ActiveTurnComposerAction) => {
-    if (!canSend) return;
+  const sendDraft = async (followUp?: ActiveTurnComposerAction) => {
     setError(null);
     const sending = attachments;
     const text = trimMessageText(draftRef.current);
@@ -894,6 +903,17 @@ export function Composer(props: {
       });
     }
     settle(failure);
+  };
+
+  const send = (followUp?: ActiveTurnComposerAction) => {
+    if (!canSend) return;
+    // Uploads and failed sends can clear or restore the draft after a file menu action.
+    pendingComposerSends.set(composerKey, (pendingComposerSends.get(composerKey) ?? 0) + 1);
+    return sendDraft(followUp).finally(() => {
+      const remaining = pendingComposerSends.get(composerKey)! - 1;
+      if (remaining === 0) pendingComposerSends.delete(composerKey);
+      else pendingComposerSends.set(composerKey, remaining);
+    });
   };
 
   const resume = async () => {
