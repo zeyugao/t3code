@@ -1,5 +1,6 @@
 import {
   previewStreamControlLabel,
+  previewStreamDialogMessage,
   previewStreamHostSetupMessage,
   type PreviewStreamControl,
   type PreviewStreamDownload,
@@ -290,7 +291,12 @@ function PreviewStreamDocumentView(
   const shownDialog = useRef<PreviewStreamControl["dialog"]>(null);
   const answerDialog = async (dialog: NonNullable<PreviewStreamControl["dialog"]>) => {
     const dismiss = () =>
-      command({ type: "dialog", accept: false, authChallengeId: dialog.authChallengeId });
+      command({
+        type: "dialog",
+        accept: false,
+        dialogId: dialog.dialogId,
+        authChallengeId: dialog.authChallengeId,
+      });
     if (dialog.type === "prompt") {
       const text = await prompt({
         title: dialog.message,
@@ -322,6 +328,15 @@ function PreviewStreamDocumentView(
         });
       return;
     }
+    if (dialog.type === "certificate") {
+      const index = await showAlert(
+        m(msg("Untrusted certificate")),
+        previewStreamDialogMessage(dialog, m),
+        [{ title: m(msg("Cancel")), style: "cancel" }, { title: m(msg("Trust and continue")) }],
+      );
+      command({ type: "dialog", accept: index === 1, dialogId: dialog.dialogId });
+      return;
+    }
     const index = await showAlert(dialog.message, "", [
       { title: m(msg({ context: "rejects a page dialog" })`Dismiss`), style: "cancel" },
       { title: m(msg({ context: "accepts a page dialog" })`Accept`) },
@@ -332,7 +347,11 @@ function PreviewStreamDocumentView(
 
   useEffect(() => {
     const dialog = control?.controller === "you" && !compact ? control.dialog : null;
-    if (dialog === shownDialog.current) return;
+    if (
+      dialog === shownDialog.current ||
+      (dialog?.dialogId !== undefined && dialog.dialogId === shownDialog.current?.dialogId)
+    )
+      return;
     shownDialog.current = dialog;
     if (dialog === null) return;
     void answerDialog(dialog);
