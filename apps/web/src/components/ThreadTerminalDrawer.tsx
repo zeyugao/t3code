@@ -1207,17 +1207,16 @@ function TerminalSessionViewport({
             fallbackToBrowser();
             return;
           }
-          void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
-            (error: unknown) => {
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: m(msg("Unable to open link")),
-                  description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-                }),
-              );
-            },
-          );
+          const forceBrowser = !window.desktopBridge && (event.metaKey || event.ctrlKey);
+          void openLinkInPreview(text, forceBrowser, fallbackToBrowser).catch((error: unknown) => {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: m(msg("Unable to open link")),
+                description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+              }),
+            );
+          });
           return;
         }
         const target = resolveTerminalLinkTarget(text, cwd, readHostname());
