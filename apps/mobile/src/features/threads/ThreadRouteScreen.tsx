@@ -991,6 +991,7 @@ function ThreadRouteContent(
           selectedThreadCwd,
           selectedThread.id,
         )}
+        composerDraftKey={scopedThreadKey(selectedThread.environmentId, selectedThread.id)}
         selectedPath={null}
         onSelectFile={handleSelectInspectorFile}
       />
