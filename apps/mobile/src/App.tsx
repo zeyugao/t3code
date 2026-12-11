@@ -26,9 +26,9 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
-import { useAuth } from "@clerk/expo";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
+import { useConnectAuth } from "./features/cloud/nativeCloudOAuth";
 import { environmentCatalog } from "./connection/catalog";
 import { AccountSheetHost } from "./features/layout/account-presentation";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
@@ -310,7 +310,7 @@ const SPLASH_WAIT_MS = 1_500;
 const WELCOME_PRELOAD_MS = 1_500;
 
 function ConnectLaunch() {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
   const empty = useAtomValue(environmentCatalog.catalogValueAtom, (catalog) =>
     catalog.isReady ? catalog.entries.size === 0 : undefined,
   );

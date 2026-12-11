@@ -38,7 +38,10 @@ export class IdentityProvider extends Context.Service<
     ) => Effect.Effect<{ readonly sub?: string; readonly aud?: unknown }, IdentityProviderError>;
     readonly verifyOAuthToken: (
       token: string,
-    ) => Effect.Effect<{ readonly sub: string }, IdentityProviderError>;
+    ) => Effect.Effect<
+      { readonly sub: string; readonly clientId: string | undefined },
+      IdentityProviderError
+    >;
     readonly getUserEmails: (
       userId: string,
     ) => Effect.Effect<IdentityUserEmails, IdentityProviderError>;
@@ -61,11 +64,13 @@ const MACHINE_SUBJECT_PREFIX = "mch_";
 
 const TokenClaims = Schema.Struct({
   sub: Schema.NonEmptyString,
+  client_id: Schema.optionalKey(Schema.String),
   iat: Schema.optionalKey(Schema.Finite),
   aud: Schema.optionalKey(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
 });
 
 const ClerkOAuthToken = Schema.Struct({
+  client_id: Schema.optionalKey(Schema.String),
   subject: Schema.String,
   revoked: Schema.Boolean,
   expired: Schema.Boolean,
@@ -167,7 +172,7 @@ const makeClerk = Effect.gen(function* () {
     if (verified.revoked || verified.expired) {
       return yield* new ClerkTokenRejected({ reason: "inactive" });
     }
-    return verified.subject;
+    return { sub: verified.subject, clientId: verified.client_id };
   });
 
   return IdentityProvider.of({
@@ -190,13 +195,13 @@ const makeClerk = Effect.gen(function* () {
     verifyOAuthToken: Effect.fn("IdentityProvider.verifyOAuthToken")(
       function* (token) {
         if (token.startsWith(OPAQUE_OAUTH_TOKEN_PREFIX)) {
-          return { sub: yield* verifyOpaqueOAuthToken(token) };
+          return yield* verifyOpaqueOAuthToken(token);
         }
         const { claims } = yield* verifyJwt(token, OAUTH_TOKEN_TYPES);
         if (claims.sub.startsWith(MACHINE_SUBJECT_PREFIX)) {
           return yield* new ClerkTokenRejected({ reason: "machine_token" });
         }
-        return { sub: claims.sub };
+        return { sub: claims.sub, clientId: claims.client_id };
       },
       Effect.mapError(
         (cause) => new IdentityProviderError({ operation: "verify_oauth_token", cause }),

@@ -7,6 +7,7 @@ import { T, useGT } from "gt-react";
 import { FingerprintPatternIcon, MailIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
+import { hasDesktopCloudOAuth, useConnectAuth } from "../../cloud/desktopCloudOAuth";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -14,6 +15,7 @@ import { useClientSettings, useClientSettingsHydrationStatus } from "../../hooks
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
+import { openDesktopSignIn } from "../clerk/desktopCloudOAuthDialogsState";
 import { GitHubIcon, GoogleIcon } from "../Icons";
 import { Button, InlineButton } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
@@ -103,15 +105,34 @@ export function DesktopSignInStep({
   ) {
     return children;
   }
+  const Gate = hasDesktopCloudOAuth ? OAuthSignedOutGate : SignedOutGate;
   return (
-    <SignedOutGate
+    <Gate
       onSkip={() => {
         setSkippedNow(true);
         setSkipped(true);
       }}
     >
       {children}
-    </SignedOutGate>
+    </Gate>
+  );
+}
+
+function OAuthSignedOutGate({
+  onSkip,
+  children,
+}: {
+  readonly onSkip: () => void;
+  readonly children: ReactNode;
+}) {
+  const { isLoaded, isSignedIn } = useConnectAuth();
+  if (isSignedIn) return children;
+  return (
+    <SignInLayout busy={!isLoaded} onSkip={onSkip}>
+      <Button size="lg" disabled={!isLoaded} onClick={openDesktopSignIn}>
+        <T>Sign in to T3 Connect</T>
+      </Button>
+    </SignInLayout>
   );
 }
 
@@ -257,6 +278,43 @@ function SignInPage({
   } satisfies Record<SignInMethod, unknown>;
 
   return (
+    <SignInLayout
+      busy={methods === undefined || busy}
+      onSkip={() => {
+        attemptRef.current += 1;
+        onSkip();
+      }}
+    >
+      {(methods ?? likelyMethods()).map((method) => {
+        const { label, icon: Icon } = buttons[method];
+        return (
+          <Button
+            key={method}
+            variant="outline"
+            size="lg"
+            disabled={methods === undefined || busy}
+            onClick={() => signInWith(method)}
+          >
+            <Icon aria-hidden className="mr-1" />
+            <span className="flex-1 text-start">{label}</span>
+          </Button>
+        );
+      })}
+    </SignInLayout>
+  );
+}
+
+function SignInLayout({
+  busy,
+  onSkip,
+  children,
+}: {
+  readonly busy: boolean;
+  readonly onSkip: () => void;
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt`Welcome`)}
       role="main"
@@ -276,32 +334,12 @@ function SignInPage({
             </p>
             <div
               className="mt-6 grid gap-2 [@media(max-height:30rem)]:mt-3 [@media(max-height:30rem)]:gap-1.5"
-              aria-busy={methods === undefined || busy}
+              aria-busy={busy}
             >
-              {(methods ?? likelyMethods()).map((method) => {
-                const { label, icon: Icon } = buttons[method];
-                return (
-                  <Button
-                    key={method}
-                    variant="outline"
-                    size="lg"
-                    disabled={methods === undefined || busy}
-                    onClick={() => signInWith(method)}
-                  >
-                    <Icon aria-hidden className="mr-1" />
-                    <span className="flex-1 text-start">{label}</span>
-                  </Button>
-                );
-              })}
+              {children}
             </div>
             <div className="mt-2 flex justify-center text-sm [@media(max-height:30rem)]:mt-0.5">
-              <InlineButton
-                tone="muted"
-                onClick={() => {
-                  attemptRef.current += 1;
-                  onSkip();
-                }}
-              >
+              <InlineButton tone="muted" onClick={onSkip}>
                 {/* Always underlined; the span also gives Skip its 44px target. */}
                 <span className="flex min-h-11 items-center px-3 underline decoration-current/50 underline-offset-2 [@media(max-height:30rem)]:min-h-9">
                   {gt`Skip for now`}

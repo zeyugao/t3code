@@ -1,4 +1,15 @@
-<!doctype html>
+export type LoopbackAuthorizationStage = "dev" | "nightly" | "latest";
+
+const stageBrands = {
+  dev: "T3 Code (Dev)",
+  nightly: "T3 Code (Nightly)",
+  latest: "T3 Code",
+} as const satisfies Record<LoopbackAuthorizationStage, string>;
+
+export function renderLoopbackAuthorizationCompleteHtml(stage: LoopbackAuthorizationStage): string {
+  const stageBrand = stageBrands[stage];
+
+  return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -12,9 +23,7 @@
         background: #f6f7f9;
         color: #17191f;
       }
-      * {
-        box-sizing: border-box;
-      }
+      * { box-sizing: border-box; }
       body {
         min-height: 100vh;
         margin: 0;
@@ -22,7 +31,8 @@
         place-items: center;
         padding: 32px 16px;
         background:
-          radial-gradient(48rem 22rem at 50% -8rem, rgba(47, 119, 235, 0.15), transparent), #f6f7f9;
+          radial-gradient(48rem 22rem at 50% -8rem, rgba(47, 119, 235, 0.15), transparent),
+          #f6f7f9;
       }
       main {
         width: min(100%, 576px);
@@ -57,11 +67,7 @@
           linear-gradient(90deg, rgba(234, 246, 255, 0.25) 1px, transparent 1px),
           linear-gradient(rgba(234, 246, 255, 0.12) 1px, transparent 1px),
           linear-gradient(90deg, rgba(234, 246, 255, 0.12) 1px, transparent 1px);
-        background-size:
-          32px 32px,
-          32px 32px,
-          8px 8px,
-          8px 8px;
+        background-size: 32px 32px, 32px 32px, 8px 8px, 8px 8px;
       }
       .stage-nightly {
         background:
@@ -75,16 +81,9 @@
         opacity: 0.78;
         background-image:
           radial-gradient(circle at 12px 12px, rgba(228, 234, 255, 0.9) 0 1px, transparent 1.5px),
-          radial-gradient(
-            circle at 38px 28px,
-            rgba(228, 234, 255, 0.58) 0 0.8px,
-            transparent 1.3px
-          ),
+          radial-gradient(circle at 38px 28px, rgba(228, 234, 255, 0.58) 0 0.8px, transparent 1.3px),
           radial-gradient(circle at 58px 9px, rgba(200, 215, 255, 0.72) 0 0.9px, transparent 1.4px);
-        background-size:
-          72px 48px,
-          96px 64px,
-          128px 56px;
+        background-size: 72px 48px, 96px 64px, 128px 56px;
       }
       .stage::after {
         content: "";
@@ -109,12 +108,8 @@
         letter-spacing: 0.2em;
         text-transform: uppercase;
       }
-      .brand {
-        color: rgba(255, 255, 255, 0.82);
-      }
-      .content {
-        padding: 30px 32px 34px;
-      }
+      .brand { color: rgba(255, 255, 255, 0.82); }
+      .content { padding: 30px 32px 34px; }
       .eyebrow {
         margin: 0 0 8px;
         color: #2866cc;
@@ -123,54 +118,30 @@
         letter-spacing: 0.18em;
         text-transform: uppercase;
       }
-      h1 {
-        margin: 0;
-        font-size: clamp(26px, 5vw, 34px);
-        line-height: 1.12;
-        letter-spacing: -0.035em;
-      }
-      .description {
-        margin: 12px 0 0;
-        color: #646975;
-        font-size: 15px;
-        line-height: 1.6;
-      }
+      h1 { margin: 0; font-size: clamp(26px, 5vw, 34px); line-height: 1.12; letter-spacing: -0.035em; }
+      .description { margin: 12px 0 0; color: #646975; font-size: 15px; line-height: 1.6; }
       @media (prefers-color-scheme: dark) {
-        :root {
-          background: #101115;
-          color: #f1f3f7;
-        }
-        body {
-          background:
-            radial-gradient(48rem 22rem at 50% -8rem, rgba(55, 102, 210, 0.2), transparent), #101115;
-        }
-        main {
-          border-color: rgba(255, 255, 255, 0.1);
-          background: rgba(25, 27, 33, 0.96);
-        }
-        .eyebrow {
-          color: #77a8ff;
-        }
-        .description {
-          color: #a8adb8;
-        }
+        :root { background: #101115; color: #f1f3f7; }
+        body { background: radial-gradient(48rem 22rem at 50% -8rem, rgba(55, 102, 210, 0.2), transparent), #101115; }
+        main { border-color: rgba(255, 255, 255, 0.1); background: rgba(25, 27, 33, 0.96); }
+        .eyebrow { color: #77a8ff; }
+        .description { color: #a8adb8; }
       }
     </style>
   </head>
   <body>
     <main>
-      <header class="stage stage-__stage__" data-stage="__stage__">
+      <header class="stage stage-${stage}" data-stage="${stage}">
         <div class="stage-content">
-          <p class="brand">__brand__</p>
+          <p class="brand">${stageBrand}</p>
         </div>
       </header>
       <section class="content">
         <p class="eyebrow">Browser authorization complete</p>
         <h1>You're connected</h1>
-        <p class="description">
-          Return to your terminal to finish setting up T3 Connect. You can close this window.
-        </p>
+        <p class="description">Return to T3 Code to finish setting up T3 Connect. You can close this window.</p>
       </section>
     </main>
   </body>
-</html>
+</html>`;
+}

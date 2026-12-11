@@ -4,6 +4,8 @@ import { msg, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { hasDesktopCloudOAuth, useConnectAuth } from "../../cloud/desktopCloudOAuth";
+import { openDesktopAccount } from "./desktopCloudOAuthDialogsState";
 import { MobileClientsUserProfilePage } from "./MobileClientsUserProfilePage";
 import { T3ChatUserProfilePage } from "./T3ChatUserProfilePage";
 import { T3ConnectUserProfilePage } from "./T3ConnectUserProfilePage";
@@ -34,7 +36,7 @@ export type T3ConnectAccountPageUrl = (typeof T3_CONNECT_ACCOUNT_PAGES)[number][
 type PortalTargets = Readonly<Record<string, HTMLDivElement | undefined>>;
 
 /** Keep portals rendered while the modal can open; Clerk owns the custom-page DOM nodes. */
-export function useT3ConnectAccountPage(): {
+function useClerkAccountPage(): {
   readonly open: ((page?: T3ConnectAccountPageUrl) => void) | null;
   readonly portals: ReactNode;
 } {
@@ -70,3 +72,12 @@ export function useT3ConnectAccountPage(): {
 
   return { open: isSignedIn ? open : null, portals };
 }
+
+function useDesktopAccountPage() {
+  const { isSignedIn } = useConnectAuth();
+  return { open: isSignedIn ? openDesktopAccount : null, portals: null };
+}
+
+export const useT3ConnectAccountPage = hasDesktopCloudOAuth
+  ? useDesktopAccountPage
+  : useClerkAccountPage;

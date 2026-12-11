@@ -1,10 +1,16 @@
 import { UserButton, useAuth } from "@clerk/react";
 import { T, useMessages } from "gt-react";
-import { LogInIcon, RotateCwIcon } from "lucide-react";
+import { LogInIcon, RotateCwIcon, UserRoundIcon } from "lucide-react";
 
+import {
+  hasDesktopCloudOAuth,
+  useConnectAuth,
+  useDesktopCloudOAuth,
+} from "../../cloud/desktopCloudOAuth";
+import { openDesktopAccount } from "./desktopCloudOAuthDialogsState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
-import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
+import { retryClerkLoad, useConnectAuthLoadFailed } from "./clerkLoadFailure";
 import { T3_CONNECT_ACCOUNT_PAGES } from "./T3ConnectAccountPages";
 import { useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
 
@@ -17,7 +23,11 @@ export function T3ConnectSidebarSignIn() {
 export function T3ConnectSidebarAvatar() {
   if (!hasCloudPublicConfig()) return null;
 
-  return <ConfiguredT3ConnectSidebarAvatar />;
+  return hasDesktopCloudOAuth ? (
+    <DesktopT3ConnectSidebarAvatar />
+  ) : (
+    <ConfiguredT3ConnectSidebarAvatar />
+  );
 }
 
 function ConfiguredT3ConnectSidebarAvatar() {
@@ -50,9 +60,24 @@ function ConfiguredT3ConnectSidebarAvatar() {
   );
 }
 
+function DesktopT3ConnectSidebarAvatar() {
+  const { account } = useDesktopCloudOAuth();
+  if (!account) return null;
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton onClick={() => openDesktopAccount()}>
+          <UserRoundIcon />
+          <span>{account.email ?? "T3 Connect"}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
 function ConfiguredT3ConnectSidebarSignIn() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const loadFailed = useClerkLoadFailed();
+  const { isLoaded, isSignedIn } = useConnectAuth();
+  const loadFailed = useConnectAuthLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
 
   if (loadFailed) {

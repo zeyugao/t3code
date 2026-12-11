@@ -180,6 +180,11 @@ describe("IdentityProvider", () => {
         clerk.responses[path] = { ...active, expired: true };
         expect(yield* verify("oat_1")).toBe("rejected");
         expect(clerk.requests).toContain(`POST https://api.clerk.com${path}`);
+
+        const signed = yield* key.sign({ typ: "at+jwt" }, { client_id: "native_app" });
+        expect((yield* identity.verifyOAuthToken(signed)).clientId).toBe("native_app");
+        clerk.responses[path] = { ...active, client_id: "native_app" };
+        expect((yield* identity.verifyOAuthToken("oat_1")).clientId).toBe("native_app");
       }).pipe(Effect.scoped),
   );
 

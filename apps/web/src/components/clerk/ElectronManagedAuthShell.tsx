@@ -3,7 +3,9 @@ import { ClerkProvider } from "@clerk/electron/react";
 import { clerkUIScriptUrl } from "@clerk/react/internal";
 import type { ReactNode } from "react";
 
-import { ManagedRelayAuthProvider } from "../../cloud/managedAuth";
+import { hasDesktopCloudOAuth } from "../../cloud/desktopCloudOAuth";
+import { DesktopCloudOAuthDialogs } from "./DesktopCloudOAuthDialogs";
+import { DesktopRelayAuthProvider, ManagedRelayAuthProvider } from "../../cloud/managedAuth";
 import { clerkAppearance } from "./clerkAppearance";
 import { preloadClerkScript } from "./preloadClerkScript";
 
@@ -19,7 +21,14 @@ export default function ElectronManagedAuthShell({
   preloadClerkScript(clerkUIScriptUrl({ publishableKey }));
   return (
     <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} passkeys={passkeys}>
-      <ManagedRelayAuthProvider>{children}</ManagedRelayAuthProvider>
+      {hasDesktopCloudOAuth ? (
+        <DesktopRelayAuthProvider>
+          {children}
+          <DesktopCloudOAuthDialogs />
+        </DesktopRelayAuthProvider>
+      ) : (
+        <ManagedRelayAuthProvider>{children}</ManagedRelayAuthProvider>
+      )}
     </ClerkProvider>
   );
 }

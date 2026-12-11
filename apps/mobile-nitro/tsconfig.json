@@ -11,5 +11,5 @@
     "lib": ["ESNext", "DOM"],
     "types": []
   },
-  "include": ["src", "scripts"]
+  "include": ["bundler", "src", "scripts"]
 }

@@ -2,10 +2,12 @@ import type { Clerk } from "@clerk/clerk-js";
 import { useClerk } from "@clerk/react";
 import { clerkUIScriptUrl } from "@clerk/react/internal";
 import {
+  type CloudAccountSource,
   createCloudAccountService,
   isClientFromClerkApi,
   ManagedRelay,
   setManagedRelaySession,
+  nativeCloudAccountSource,
 } from "@t3tools/client-runtime/relay";
 import {
   reportAtomCommandResult,
@@ -20,6 +22,7 @@ import { useEffect, type ReactNode } from "react";
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { desktopCloudOAuth } from "./desktopCloudOAuth";
 import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 export function deactivateManagedRelayAuthentication(): void {
@@ -38,9 +41,17 @@ export function activateManagedRelayAuthentication(
 
 type ClerkInstance = ReturnType<typeof useClerk>;
 
-function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
-  return async () =>
-    clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
+type CloudSource = CloudAccountSource & {
+  readonly session?: ClerkInstance["session"];
+  readonly readToken?: () => Promise<string | null>;
+};
+
+function cloudTokenReader(source: CloudSource): () => Promise<string | null> {
+  return (
+    source.readToken ??
+    (async () =>
+      source.session ? await source.session.getToken(resolveRelayClerkTokenOptions()) : null)
+  );
 }
 
 let restoredAccountId: string | null = null;
@@ -66,12 +77,12 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
-const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+const managedRelayAccountService = createCloudAccountService<CloudSource>({
   deactivate: deactivateManagedRelayAuthentication,
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
   activate: ({ source, accountId }) =>
-    activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+    activateManagedRelayAuthentication(accountId, cloudTokenReader(source)),
 });
 
 const CLERK_RELOAD_RETRY_MS = 2_000;
@@ -160,5 +171,25 @@ export function ManagedRelayAuthProvider({ children }: { readonly children: Reac
   useEffect(() => managedRelayAccountService.attach(clerk), [clerk]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for the browser's online event to finish a sign-in load that failed offline
   useEffect(() => restoreSignInWhenOnline(clerk), [clerk]);
+  return children;
+}
+
+export function DesktopRelayAuthProvider({ children }: { readonly children: ReactNode }) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the Electron account service for the renderer's lifetime
+  useEffect(() => {
+    const unobserve = desktopCloudOAuth.observe();
+    const detach = managedRelayAccountService.attach(nativeCloudAccountSource(desktopCloudOAuth));
+    const restore = () => {
+      if (!desktopCloudOAuth.getSnapshot().loaded)
+        void desktopCloudOAuth.restore().catch(() => undefined);
+    };
+    restore();
+    window.addEventListener("focus", restore);
+    return () => {
+      window.removeEventListener("focus", restore);
+      unobserve();
+      detach();
+    };
+  }, []);
   return children;
 }

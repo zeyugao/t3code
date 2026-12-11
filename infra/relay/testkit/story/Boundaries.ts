@@ -454,7 +454,10 @@ const makeFakeIdentityProvider = () => {
   const emailLookups: string[] = [];
   const users = new Map<string, IdentityProvider.IdentityUserEmails>();
   const sessionTokens = new Map<string, { readonly sub?: string; readonly aud?: unknown }>();
-  const oauthTokens = new Map<string, { readonly sub: string }>();
+  const oauthTokens = new Map<
+    string,
+    { readonly sub: string; readonly clientId: string | undefined }
+  >();
 
   const addUser = (
     userId: string,
@@ -475,7 +478,7 @@ const makeFakeIdentityProvider = () => {
       sub: userId,
       aud: options?.audience === undefined ? Crypto.TEST_CLERK_AUDIENCE : options.audience,
     });
-    oauthTokens.set(oauthToken, { sub: userId });
+    oauthTokens.set(oauthToken, { sub: userId, clientId: undefined });
     return { userId, sessionToken, oauthToken, primaryEmail, verifiedEmails };
   };
 
