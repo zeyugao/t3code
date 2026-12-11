@@ -30,6 +30,7 @@ import {
   RelayClientAuth,
   RelayClientPrincipal,
   RelayAccessTokenType,
+  type RelayDpopAccessTokenRequest,
   RelayDpopClientAuth,
   RelayEnvironmentConnectScope,
   RelayEnvironmentStatusScope,
@@ -1290,13 +1291,12 @@ export const layerTokenApi = HttpApiBuilder.group(
           return yield* new HttpApiError.Unauthorized({});
         }
 
-        const verified = yield* verifyClerkBearerToken(
+        const verified = yield* verifyRelayExchangeSubject(
           identityProvider,
+          config,
           args.payload.subject_token,
+          args.payload.subject_token_type,
         ).pipe(Effect.catch(() => relayAuthInvalidError("invalid_bearer")));
-        if (!verified.sub || !hasExpectedClerkAudience(verified.aud, config.clerkJwtAudience)) {
-          return yield* relayAuthInvalidError("invalid_bearer");
-        }
         const proofKeyThumbprint = yield* requireDpopProof().pipe(
           Effect.provideService(DpopProofs.DpopProofReplay, dpopProofs),
         );
@@ -2005,6 +2005,35 @@ function verifyClerkOAuthBearerToken(
     .pipe(Effect.mapError((error) => new ClerkTokenVerificationFailed({ cause: error.cause })));
 }
 
+export function verifyRelayExchangeSubject(
+  identityProvider: IdentityProvider.IdentityProvider["Service"],
+  config: RelayConfiguration.RelayConfiguration["Service"],
+  token: string,
+  subjectTokenType: RelayDpopAccessTokenRequest["subject_token_type"],
+) {
+  const verifyOAuth = () =>
+    config.clerkNativeOAuthClientId
+      ? verifyClerkOAuthBearerToken(identityProvider, token).pipe(
+          Effect.filterOrFail(
+            (verified) => verified.clientId === config.clerkNativeOAuthClientId,
+            () => new ClerkTokenVerificationFailed({ cause: "unrecognized_oauth_client" }),
+          ),
+          Effect.map(({ sub }) => ({ sub })),
+        )
+      : Effect.fail(new ClerkTokenVerificationFailed({ cause: "native_oauth_disabled" }));
+
+  if (subjectTokenType === RelayAccessTokenType) return verifyOAuth();
+
+  return verifyClerkBearerToken(identityProvider, token).pipe(
+    Effect.flatMap((verified) =>
+      verified.sub && hasExpectedClerkAudience(verified.aud, config.clerkJwtAudience)
+        ? Effect.succeed({ sub: verified.sub })
+        : Effect.fail(new ClerkTokenVerificationFailed({ cause: "missing_relay_audience" })),
+    ),
+    Effect.catch(verifyOAuth),
+  );
+}
+
 export function verifyRelayClientBearerToken(
   config: RelayConfiguration.RelayConfiguration["Service"],
   identityProvider: IdentityProvider.IdentityProvider["Service"],
@@ -2018,7 +2047,7 @@ export function verifyRelayClientBearerToken(
     ),
     Effect.catch(() =>
       verifyClerkOAuthBearerToken(identityProvider, token).pipe(
-        Effect.map((verified) => ({ ...verified, mode: "clerk_oauth_bearer" as const })),
+        Effect.map(({ sub }) => ({ sub, mode: "clerk_oauth_bearer" as const })),
       ),
     ),
   );

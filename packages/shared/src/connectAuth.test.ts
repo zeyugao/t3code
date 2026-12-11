@@ -2,11 +2,51 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildConnectAuthorizeRequestUrl,
+  connectAuthorizeRedirectUri,
   connectLoopbackRedirectUri,
+  readConnectAuthorizationCallback,
   readConnectAuthorizeRequest,
 } from "./connectAuth.ts";
 
 describe("connectAuth", () => {
+  it("allows only registered mobile callback targets on the hosted sign-in page", () => {
+    const target = { mobileScheme: "t3code" } as const;
+    const url = new URL(
+      buildConnectAuthorizeRequestUrl({
+        hostedAppUrl: "https://app.t3.codes",
+        state: "state",
+        challenge: "challenge",
+        ...target,
+      }),
+    );
+    const request = readConnectAuthorizeRequest(url);
+    expect(request).toEqual({ state: "state", challenge: "challenge", ...target });
+    expect(connectAuthorizeRedirectUri(request!)).toBe("t3code://oauth/callback");
+    url.hash += "&port=34338";
+    expect(readConnectAuthorizeRequest(url)).toBeNull();
+    url.hash = "state=state&challenge=challenge&mobile=https://unknown.example";
+    expect(readConnectAuthorizeRequest(url)).toBeNull();
+  });
+
+  it("accepts a code only on the exact callback with one matching state", () => {
+    const redirect = "t3code://oauth/callback";
+    const query = "?state=expected&code=auth-code";
+    expect(readConnectAuthorizationCallback(`${redirect}${query}`, redirect, "expected")).toEqual({
+      type: "code",
+      code: "auth-code",
+    });
+    for (const invalid of [
+      `t3code-dev://oauth/callback${query}`,
+      `t3code://evil/callback${query}`,
+      `${redirect}/other${query}`,
+      `${redirect}${query}&state=expected`,
+      `${redirect}${query}&code=other`,
+      `${redirect}?state=wrong&code=auth-code`,
+    ]) {
+      expect(readConnectAuthorizationCallback(invalid, redirect, "expected")).toBeNull();
+    }
+  });
+
   it("round-trips state, challenge, and loopback port through the authorize URL fragment", () => {
     const url = buildConnectAuthorizeRequestUrl({
       hostedAppUrl: "https://app.t3.codes",

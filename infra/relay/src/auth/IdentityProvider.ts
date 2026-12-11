@@ -32,7 +32,7 @@ export class IdentityProvider extends Context.Service<
     ) => Effect.Effect<{ readonly sub?: string; readonly aud?: unknown }, IdentityProviderError>;
     readonly verifyOAuthToken: (
       token: string,
-    ) => Effect.Effect<{ readonly sub: string }, IdentityProviderError>;
+    ) => Effect.Effect<{ readonly sub: string; readonly clientId?: string }, IdentityProviderError>;
     readonly getUserEmails: (
       userId: string,
     ) => Effect.Effect<IdentityUserEmails, IdentityProviderError>;
@@ -71,7 +71,7 @@ const makeClerk = Effect.gen(function* () {
           if (!state.isAuthenticated || !auth.userId) {
             throw new Error("OAuth token is not authenticated.");
           }
-          return { sub: auth.userId };
+          return { sub: auth.userId, clientId: auth.clientId };
         },
         catch: (cause) => new IdentityProviderError({ operation: "verify_oauth_token", cause }),
       });
