@@ -80,9 +80,10 @@ slots.
 
 ## OAuth traps
 
-- Interactive clients use Clerk session-template JWTs; the headless CLI uses a public PKCE OAuth
-  client with no secret. The relay must accept both.
+- The web app uses Clerk session-template JWTs. Desktop and mobile can use the CLI's public OAuth
+  application to refresh independently of the browser session. The relay exchanges their OAuth access tokens
+  for device-bound tokens only when the verified OAuth client ID matches its configuration.
 - Loopback CLI login starts on the hosted `/connect` page so sign-in finishes before Clerk's
   authorize endpoint (going straight to authorize drops parameters across sign-in redirects).
-- SSH and headless sessions use Clerk's OAuth device authorization grant directly against Clerk's
+- Desktop, mobile, and headless CLI sessions use the device authorization grant against Clerk’s
   token endpoint, which must stay enabled on the CLI OAuth application.

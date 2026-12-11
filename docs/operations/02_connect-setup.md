@@ -13,28 +13,29 @@ T3CODE_CLERK_CLI_OAUTH_CLIENT_ID=<public OAuth application client ID>
 T3CODE_RELAY_URL=https://relay.example.com
 ```
 
-`CLERK_SECRET_KEY` belongs only in relay secrets, never in client config. Client and bundled-server builds embed these values at build time; EAS preview/production environments need the publishable key, JWT template, and relay URL.
+`CLERK_SECRET_KEY` belongs only in relay secrets, never in client config. Client and bundled-server builds embed these values at build time; EAS preview/production environments need the publishable key, JWT template, OAuth client ID, and relay URL.
 
 ## Clerk setup
 
-### CLI OAuth application
+### CLI, desktop, and mobile OAuth application
 
 Create a public OAuth application in Clerk (authorization code + PKCE):
 
 1. Redirect URI: `http://127.0.0.1:34338/callback`
 2. Scopes: `openid`, `profile`, `email`, `offline_access`
-3. Enable **Device authorization grant** (required for headless/SSH login; Clerk enables it per account on request).
-4. Set `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` to its public client ID.
+3. Enable **Device authorization grant** for headless CLI, desktop, and mobile sign-in.
+4. Set `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` in the app builds and `CLERK_CLI_OAUTH_CLIENT_ID` on the relay to the same public client ID.
+5. Deploy the relay before distributing native apps with the OAuth client ID. Existing desktop and mobile users sign in once after updating to authorize their device.
 
 ### JWT template
 
 Create a Clerk JWT template named `t3-relay` with `{ "aud": "t3-code-relay" }`. Set `T3CODE_CLERK_JWT_TEMPLATE=t3-relay` on clients and `CLERK_JWT_AUDIENCE=t3-code-relay` on the relay.
 
-### Desktop OAuth redirects
+### Legacy desktop session sign-in
 
 Enable Clerk's Native API, add `t3code-dev://app/` and `t3code://app/` to the SSO redirect allowlist, and add `t3code-dev://app` and `t3code://app` to `allowed_origins` via `PATCH https://api.clerk.com/v1/instance` (preserving existing entries).
 
-### Android native sign-in redirects
+### Legacy Android session sign-in
 
 In Clerk **Native applications > Allowlist for mobile SSO redirect**, allow each variant's callback:
 

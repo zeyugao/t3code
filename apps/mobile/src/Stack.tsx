@@ -447,12 +447,12 @@ const SETTINGS_SCREENS = {
   SettingsAuth: createNativeStackScreen({
     screen: SettingsAuthRouteScreen,
     linking: "settings/auth",
-    options: { headerShown: false, presentation: "modal" },
+    options: { headerShown: false, presentation: "modal", gestureEnabled: false },
   }),
   SettingsWaitlist: createNativeStackScreen({
     screen: SettingsAuthRouteScreen,
     linking: "settings/waitlist",
-    options: { headerShown: false, presentation: "modal" },
+    options: { headerShown: false, presentation: "modal", gestureEnabled: false },
   }),
 };
 

@@ -1123,6 +1123,35 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopCloudOAuthAction = Schema.Literals([
+  "restore",
+  "signIn",
+  "cancelSignIn",
+  "signOut",
+  "readToken",
+]);
+export type DesktopCloudOAuthAction = typeof DesktopCloudOAuthAction.Type;
+
+export const DesktopCloudOAuthState = Schema.Struct({
+  loaded: Schema.Boolean,
+  restoreFailed: Schema.Boolean,
+  account: Schema.NullOr(
+    Schema.Struct({ sub: Schema.String, email: Schema.optionalKey(Schema.String) }),
+  ),
+  prompt: Schema.NullOr(
+    Schema.Struct({ code: Schema.String, url: Schema.String, verificationUrl: Schema.String }),
+  ),
+  signingIn: Schema.Boolean,
+  checkingAuthorization: Schema.Boolean,
+});
+export type DesktopCloudOAuthState = typeof DesktopCloudOAuthState.Type;
+
+export const DesktopCloudOAuthResult = Schema.Struct({
+  state: DesktopCloudOAuthState,
+  token: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+export type DesktopCloudOAuthResult = typeof DesktopCloudOAuthResult.Type;
+
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
@@ -1222,6 +1251,10 @@ export interface DesktopBridge {
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;
+  readonly cloudOAuth?: {
+    readonly run: (action: DesktopCloudOAuthAction) => Promise<DesktopCloudOAuthResult>;
+    readonly subscribe: (listener: (state: DesktopCloudOAuthState) => void) => () => void;
+  };
   openExternal: (url: string) => Promise<boolean>;
   /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
