@@ -1,6 +1,7 @@
 import { Platform, View } from "react-native";
 
 import { useResolveClassNames } from "uniwind";
+import { AppActivityIndicator } from "./AppActivityIndicator";
 import { SymbolView } from "./AppSymbol";
 import { ListRowLayout, type ListRowContentProps } from "./ListRowLayout";
 import { RadioIndicator } from "./RadioIndicator";
@@ -9,20 +10,23 @@ import { RowPressable } from "./RowPressable";
 export function ListRow(
   props: ListRowContentProps & {
     readonly onPress: () => void;
+    readonly loading?: boolean;
     /** Marks the row as the chosen option while it still navigates. */
     readonly selected?: boolean;
   },
 ) {
   const rippleStyle = useResolveClassNames("bg-subtle-strong");
+  const disabled = Boolean(props.disabled || props.loading);
   return (
     <RowPressable
       accessibilityRole="button"
       accessibilityLabel={[props.label, props.description, props.detail].filter(Boolean).join(", ")}
       accessibilityState={{
-        disabled: Boolean(props.disabled),
+        disabled,
+        busy: Boolean(props.loading),
         ...(props.selected === undefined ? {} : { checked: props.selected }),
       }}
-      disabled={props.disabled}
+      disabled={disabled}
       onPress={props.onPress}
       android_ripple={{ color: rippleStyle.backgroundColor }}
       unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
@@ -30,6 +34,7 @@ export function ListRow(
     >
       <ListRowLayout
         {...props}
+        disabled={disabled}
         accessory={
           <View className="flex-row items-center gap-3">
             {props.selected === undefined ? null : (
@@ -51,13 +56,17 @@ export function ListRow(
                 ) : null}
               </View>
             )}
-            <SymbolView
-              name="chevron.right"
-              size={16}
-              tintColorClassName="accent-chevron"
-              type="monochrome"
-              weight="semibold"
-            />
+            {props.loading ? (
+              <AppActivityIndicator size="small" />
+            ) : (
+              <SymbolView
+                name="chevron.right"
+                size={16}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+                weight="semibold"
+              />
+            )}
           </View>
         }
       />

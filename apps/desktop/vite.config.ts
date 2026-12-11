@@ -33,6 +33,10 @@ const publicConfigDefine = {
   __T3CODE_BUILD_RELEASE_REPOSITORY__: JSON.stringify(repoEnv.T3CODE_RELEASE_REPOSITORY ?? ""),
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
+  __T3CODE_BUILD_HOSTED_APP_URL__: JSON.stringify(repoEnv.T3CODE_HOSTED_APP_URL?.trim() ?? ""),
+  __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__: JSON.stringify(
+    repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() ?? "",
+  ),
 };
 
 const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;

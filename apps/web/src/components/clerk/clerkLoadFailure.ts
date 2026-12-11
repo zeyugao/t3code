@@ -1,7 +1,14 @@
 import { useClerk } from "@clerk/react";
 
+import { hasDesktopCloudOAuth } from "../../cloud/desktopCloudOAuth";
+
 export function useClerkLoadFailed() {
   return useClerk().status === "error";
+}
+
+export function useConnectAuthLoadFailed() {
+  const clerkLoadFailed = useClerkLoadFailed();
+  return !hasDesktopCloudOAuth && clerkLoadFailed;
 }
 
 export function retryClerkLoad() {
