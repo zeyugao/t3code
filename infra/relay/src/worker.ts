@@ -181,6 +181,11 @@ export const layer = Api.make(
     const clerkSecretKey = yield* Config.Redacted("CLERK_SECRET_KEY");
     const clerkPublishableKey = yield* Config.String("CLERK_PUBLISHABLE_KEY");
     const clerkJwtAudience = yield* Config.String("CLERK_JWT_AUDIENCE");
+    const clerkNativeOAuthClientId = Option.getOrUndefined(
+      Option.map(yield* Config.option(Config.String("CLERK_CLI_OAUTH_CLIENT_ID")), (value) =>
+        value.trim(),
+      ),
+    );
     const clerkWebhookSigningSecret = Option.getOrUndefined(
       Option.filter(
         yield* Config.option(Config.Redacted("CLERK_WEBHOOK_SIGNING_SECRET")),
@@ -307,6 +312,7 @@ export const layer = Api.make(
         clerkSecretKey,
         clerkPublishableKey,
         clerkJwtAudience,
+        ...(clerkNativeOAuthClientId ? { clerkNativeOAuthClientId } : {}),
         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
         cloudMintPrivateKey: yield* cloudMintPrivateKey,
         cloudMintPublicKey: yield* cloudMintPublicKey,

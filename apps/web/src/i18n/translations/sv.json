@@ -11744,11 +11744,7 @@
   "c246e33dafd359cc": "Lägg till",
   "6e9c8c936d00accd": "Auktoriseringsbegäran",
   "574d77de110f6229": "Den här anslutningslänken är ofullständig",
-  "44a4ac4b96c80f53": "Länken saknar sin auktoriseringsbegäran. Kör `t3 connect` igen i terminalen och öppna den nyutskrivna URL:en.",
   "07f8d431b51259fc": "Auktorisering i webbläsaren",
-  "4875506ed308b0d1": "Ansluter din terminal",
-  "1bde34f41322fad2": "Omdirigerar för att auktorisera T3 Connect för ditt CLI…",
-  "b46b0a7d4c171cdd": "Logga in för att fortsätta auktorisera T3 Connect för ditt CLI.",
   "b3a5fbbe45a4bf16": "Publicera",
   "08f25beb431e8577": "Anslut enheter",
   "b0ad338a0a19ec63": "T3 Connect är aktiverat",
@@ -22950,5 +22946,14 @@
   "4ef47b5139528c29": "Ej betrott certifikat",
   "8652d77c0b9798be": "Lita på och fortsätt",
   "ab3eb29c2afd79f9": "Behöver svar",
-  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "00815f4b66cb8729": "Öppnar inloggning…",
+  "ffa62702bd034651": "Kontrollerar inloggning…",
+  "0707c10688987f92": "Väntar på inloggning i webbläsaren…",
+  "e5050a6810465ea9": "Använd en inloggningskod",
+  "5a1731b850facc8d": "Inloggad på T3 Connect",
+  "60da957629c0c151": "Länken saknar begäran om auktorisering. Gå tillbaka till T3 Code och starta inloggningen igen.",
+  "45ec50e280d202b8": "Anslut ditt konto",
+  "8e055f57d8fca23e": "Omdirigerar för att godkänna T3 Connect…",
+  "f198c11e4f0f2c46": "Logga in för att fortsätta godkänna T3 Connect."
 }

@@ -11920,11 +11920,7 @@
   "c246e33dafd359cc": "Hinzufügen",
   "6e9c8c936d00accd": "Autorisierungsanfrage",
   "574d77de110f6229": "Dieser Verbindungslink ist unvollständig",
-  "44a4ac4b96c80f53": "Dem Link fehlt die Autorisierungsanfrage. Führe `t3 connect` in deinem Terminal erneut aus und öffne die neu ausgegebene URL.",
   "07f8d431b51259fc": "Browser-Autorisierung",
-  "4875506ed308b0d1": "Dein Terminal wird verbunden",
-  "1bde34f41322fad2": "Weiterleitung zur Autorisierung von T3 Connect für deine CLI…",
-  "b46b0a7d4c171cdd": "Melde dich an, um mit der Autorisierung von T3 Connect für deine CLI fortzufahren.",
   "b3a5fbbe45a4bf16": "Veröffentlichen",
   "08f25beb431e8577": "Geräte verbinden",
   "b0ad338a0a19ec63": "T3 Connect aktiviert",
@@ -23176,5 +23172,14 @@
   "4ef47b5139528c29": "Nicht vertrauenswürdiges Zertifikat",
   "8652d77c0b9798be": "Vertrauen und fortfahren",
   "ab3eb29c2afd79f9": "Eingabe erforderlich",
-  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "00815f4b66cb8729": "Anmeldung wird geöffnet…",
+  "ffa62702bd034651": "Anmeldung wird geprüft…",
+  "0707c10688987f92": "Warten auf die Anmeldung im Browser…",
+  "e5050a6810465ea9": "Anmeldecode verwenden",
+  "5a1731b850facc8d": "Bei T3 Connect angemeldet",
+  "60da957629c0c151": "Dem Link fehlt die Autorisierungsanfrage. Kehre zu T3 Code zurück und starte die Anmeldung erneut.",
+  "45ec50e280d202b8": "Konto verbinden",
+  "8e055f57d8fca23e": "Weiterleitung zur Autorisierung von T3 Connect…",
+  "f198c11e4f0f2c46": "Melde dich an, um T3 Connect zu autorisieren."
 }

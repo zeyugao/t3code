@@ -1,4 +1,5 @@
-import { useAuth } from "@clerk/react";
+import { useConnectAuth } from "../../cloud/desktopCloudOAuth";
+import { useDesktopOAuthDialog } from "../clerk/desktopCloudOAuthDialogsState";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -70,7 +71,8 @@ function canPublishOnEnvironment(id: EnvironmentId | null): boolean {
 
 function ConfiguredConnectOnboardingDialog() {
   // Pending Clerk sessions must not look signed out or activation would look like a new sign-in.
-  const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn, userId } = useConnectAuth({ treatPendingAsSignedOut: false });
+  const desktopSignInOpen = useDesktopOAuthDialog()?.type === "signIn";
   const gt = useGT();
   const m = useMessages();
   const [optOutState, setOptOutState] = useLocalStorage(
@@ -150,7 +152,7 @@ function ConfiguredConnectOnboardingDialog() {
   // becomes available.
   const publishStepDecided = !canManageRelay || controller.linkState.target !== null;
 
-  if (requestedAccount !== null && openForAccount === null) {
+  if (requestedAccount !== null && openForAccount === null && !desktopSignInOpen) {
     if (homeScreenAddsComputers || optOutAccounts.includes(requestedAccount)) {
       setRequestedAccount(null);
     } else if (sessionScopesKnown && publishStepDecided) {

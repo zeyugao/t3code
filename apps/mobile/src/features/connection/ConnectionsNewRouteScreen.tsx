@@ -3,7 +3,7 @@ import { T, useGT } from "gt-react-native";
 import { ListRow } from "../../components/ui/ListRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useAuth } from "@clerk/expo";
+import { useConnectAuth, useOpenT3Account } from "../cloud/nativeCloudOAuth";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import {
@@ -394,8 +394,8 @@ function PairingScanCard(props: {
 
 function T3ConnectSection() {
   const gt = useGT();
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const navigation = useNavigation();
+  const { isLoaded, isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
+  const openT3Account = useOpenT3Account();
   const { connectedEnvironments, onSetEnvironmentEnabled, onRemoveEnvironmentPress } =
     useRemoteConnections();
   const { connectedCloudEnvironments } = splitEnvironmentSections({
@@ -419,8 +419,8 @@ function T3ConnectSection() {
         <ListRow
           label={gt`Sign in to ${{ product: "T3 Connect" }}`}
           description={gt`Reach your machines from anywhere, no network setup.`}
-          disabled={!isLoaded}
-          onPress={() => navigation.navigate("SettingsAuth")}
+          loading={!isLoaded}
+          onPress={openT3Account}
         />
       )}
     </View>

@@ -11,10 +11,9 @@ import { readEnvironmentScope } from "../../state/session";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useAuth } from "@clerk/expo";
+import { useConnectAuth, useOpenT3Account } from "../cloud/nativeCloudOAuth";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Notifications from "expo-notifications";
-import { useNavigation } from "@react-navigation/native";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -218,8 +217,8 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       ? gt`Install a newer app build to enable notifications`
       : agentAwarenessPlatform.subtitle;
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
-  const { getToken, isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const openT3Account = useOpenT3Account();
+  const { getToken, isLoaded, isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
   const { savedConnectionsById } = useSavedRemoteConnections();
   const notificationStatus = useAtomValue(notificationStatusAtom);
   const setNotificationStatus = useAtomSet(notificationStatusAtom);
@@ -315,7 +314,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
         { text: gt`Cancel`, style: "cancel" },
         {
           text: gt`Continue`,
-          onPress: () => navigation.navigate("SettingsAuth"),
+          onPress: openT3Account,
         },
       ],
     );
@@ -578,7 +577,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
                   : gt`Ongoing Agent Activity`
                 : gt`Live Activity Updates`
             }
-            subtitle={agentAwarenessSubtitle}
+            subtitle={isLoaded ? agentAwarenessSubtitle : gt`Checking sign-in…`}
             value={
               agentAwarenessPushAvailable &&
               (liveActivityStatus === "enabled" || liveActivityStatus === "linking") &&

@@ -17,7 +17,7 @@ const invalidLinkMessage = {
   context: msg("Authorization request"),
   title: msg("This connect link is incomplete"),
   description: msg(
-    "The link is missing its authorization request. Re-run `t3 connect` in your terminal and open the freshly printed URL.",
+    "The link is missing its authorization request. Return to T3 Code and start sign-in again.",
   ),
 } as const;
 
@@ -80,11 +80,11 @@ export function ConnectCliAuthorizeSurface() {
     <StandalonePage>
       <StandalonePageHeader
         context={gt`Browser authorization`}
-        title={gt`Connecting your terminal`}
+        title={gt`Connect your account`}
         description={
           isSignedIn
-            ? gt`Redirecting to authorize T3 Connect for your CLI…`
-            : gt`Sign in to continue authorizing T3 Connect for your CLI.`
+            ? gt`Redirecting to authorize T3 Connect…`
+            : gt`Sign in to continue authorizing T3 Connect.`
         }
       />
       {loadFailed ? (

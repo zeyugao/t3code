@@ -289,6 +289,11 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     }
   }
 
+  override fun authenticateInBrowser(url: String, callbackScheme: String): Promise<String?> =
+    Promise.resolved(null)
+
+  override fun cancelBrowserAuthentication() = Unit
+
   override fun copyText(text: String) {
     mainHandler.post {
       val manager = AndroidHost.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

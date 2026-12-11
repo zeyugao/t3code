@@ -1,3 +1,4 @@
+internal import AuthenticationServices
 internal import CoreMotion
 internal import CoreText
 internal import CryptoKit
@@ -214,6 +215,16 @@ final class HybridT3Platform: HybridT3PlatformSpec {
       guard let target = URL(string: url), UIApplication.shared.canOpenURL(target) else { return false }
       return await UIApplication.shared.open(target)
     }
+  }
+
+  func authenticateInBrowser(url: String, callbackScheme: String) throws -> any Promise<String?> {
+    return .async { @MainActor in
+      try await T3BrowserAuthentication.shared.open(url: url, callbackScheme: callbackScheme)
+    }
+  }
+
+  func cancelBrowserAuthentication() throws {
+    DispatchQueue.main.async { T3BrowserAuthentication.shared.cancel() }
   }
 
   func openAppSettings() throws {
@@ -438,6 +449,62 @@ final class HybridT3Platform: HybridT3PlatformSpec {
       kSecAttrService as String: keychainService,
       kSecAttrAccount as String: key,
     ]
+  }
+}
+
+@MainActor
+private final class T3BrowserAuthentication: NSObject, ASWebAuthenticationPresentationContextProviding {
+  static let shared = T3BrowserAuthentication()
+  private var session: ASWebAuthenticationSession?
+  private var window: UIWindow?
+  private var completion: CheckedContinuation<String?, any Error>?
+  private var attempt: UUID?
+
+  func open(url: String, callbackScheme: String) async throws -> String? {
+    guard session == nil, let target = URL(string: url), target.scheme == "https",
+      let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .filter({ $0.activationState == .foregroundActive }).compactMap(\.keyWindow).first
+    else { throw ASWebAuthenticationSessionError(.presentationContextInvalid) }
+    return try await withCheckedThrowingContinuation { continuation in
+      let attempt = UUID()
+      self.attempt = attempt
+      self.window = window
+      self.completion = continuation
+      let session = ASWebAuthenticationSession(url: target, callbackURLScheme: callbackScheme) { [weak self] url, error in
+        Task { @MainActor in
+          guard self?.attempt == attempt else { return }
+          if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+            self?.finish(.success(nil))
+          } else if let error {
+            self?.finish(.failure(error))
+          } else {
+            self?.finish(.success(url?.absoluteString))
+          }
+        }
+      }
+      session.presentationContextProvider = self
+      self.session = session
+      if !session.start() { finish(.failure(ASWebAuthenticationSessionError(.presentationContextInvalid))) }
+    }
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    window ?? UIWindow()
+  }
+
+  func cancel() {
+    let session = session
+    finish(.success(nil))
+    session?.cancel()
+  }
+
+  private func finish(_ result: Result<String?, any Error>) {
+    let continuation = completion
+    completion = nil
+    attempt = nil
+    session = nil
+    window = nil
+    continuation?.resume(with: result)
   }
 }
 

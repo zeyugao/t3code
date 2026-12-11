@@ -13813,5 +13813,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "No side chats",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Side chats, ", ["counts"]]
+  "d158a20995d6f6d2": ["Side chats, ", ["counts"]],
+  "5a1731b850facc8d": "Signed in to T3 Connect",
+  "0707c10688987f92": "Waiting for sign-in in your browser…",
+  "00815f4b66cb8729": "Opening sign-in…",
+  "ffa62702bd034651": "Checking sign-in…",
+  "76b6d057500880df": "Use a sign-in code"
 }

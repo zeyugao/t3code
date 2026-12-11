@@ -304,6 +304,10 @@
       "types": "./src/connectAuth.ts",
       "import": "./src/connectAuth.ts"
     },
+    "./connectAuthHtml": {
+      "types": "./src/connectAuthHtml.ts",
+      "import": "./src/connectAuthHtml.ts"
+    },
     "./symlink": {
       "types": "./src/symlink.ts",
       "import": "./src/symlink.ts"

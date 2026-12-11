@@ -508,6 +508,8 @@ const config: ExpoConfig = {
     },
     clerk: {
       publishableKey: clerkPublishableKey ?? null,
+      oauthClientId: repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID ?? null,
+      hostedAppUrl: repoEnv.T3CODE_HOSTED_APP_URL ?? null,
       jwtTemplate:
         repoEnv.EXPO_PUBLIC_CLERK_JWT_TEMPLATE ?? (isOverkiteTestFlight ? "t3-relay" : null),
     },
