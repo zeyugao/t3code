@@ -1,0 +1,65 @@
+name: Deploy Overkite Web
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overkite-web-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'zeyugao/t3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      T3CODE_RELAY_URL: https://t3-relay.elsanna.me
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+      T3CODE_CLERK_JWT_TEMPLATE: ${{ vars.CLERK_JWT_TEMPLATE }}
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
+      VITE_HOSTED_APP_URL: https://t3.elsanna.me
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --ignore-scripts
+              - --filter=@t3tools/scripts...
+              - --filter=@t3tools/web...
+
+      - name: Build web app
+        run: |
+          for key in CLOUDFLARE_ACCOUNT_ID T3CODE_CLERK_PUBLISHABLE_KEY T3CODE_CLERK_JWT_TEMPLATE T3CODE_CLERK_CLI_OAUTH_CLIENT_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing production configuration: $key"
+              exit 1
+            fi
+          done
+          vp run --filter @t3tools/web build
+          node scripts/apply-web-brand-assets.ts --channel latest
+          rm -rf apps/web/dist/.vite
+
+      - name: Deploy web app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: vp dlx wrangler@4.173.1 deploy --config apps/web/wrangler.overkite.jsonc
+
+      - name: Verify web app
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 20 --retry 5 \
+            https://t3.elsanna.me/connect --output "$RUNNER_TEMP/connect.html"
+          cmp "$RUNNER_TEMP/connect.html" apps/web/dist/index.html
