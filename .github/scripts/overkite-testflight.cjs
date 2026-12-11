@@ -2,6 +2,7 @@ const { createPrivateKey, sign } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 
 const API = "https://api.appstoreconnect.apple.com";
+const ASSIGNMENT_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000];
 
 function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIVATE_KEY: pem }) {
   if (!kid || !iss || !pem) throw new Error("Set the App Store Connect secrets in testflight.");
@@ -30,10 +31,12 @@ function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIV
     if (response.status === 204) return;
     const result = await response.json().catch(() => null);
     if (!response.ok) {
-      const detail = result?.errors?.map(({ code, detail }) => `${code}: ${detail}`).join("; ");
-      throw new Error(
+      const errors = Array.isArray(result?.errors) ? result.errors : [];
+      const detail = errors.map(({ code, detail }) => `${code}: ${detail}`).join("; ");
+      const error = new Error(
         `App Store Connect ${response.status} ${path}${detail ? ` — ${detail}` : ""}`,
       );
+      throw Object.assign(error, { status: response.status, errors });
     }
     return result;
   };
@@ -81,16 +84,32 @@ async function distributeBuild({ request, appId, groupName, build, wait = delay 
       if (group.attributes.hasAccessToAllBuilds) {
         return `${groupName} already receives all builds, including iOS ${build}.`;
       }
-      const { data: assigned } = await request("/v1/builds", {
-        query: { ...buildQuery, "filter[betaGroups]": group.id },
-      });
-      if (assigned.some(({ id }) => id === item.id)) {
-        return `iOS ${build} is already assigned to ${groupName}.`;
+      const assignmentPath = `/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/builds`;
+      const assignmentQuery = { ...buildQuery, "filter[betaGroups]": group.id };
+      for (let retry = 0; ; retry++) {
+        const { data: assigned } = await request("/v1/builds", { query: assignmentQuery });
+        if (assigned.some(({ id }) => id === item.id)) {
+          return `iOS ${build} is already assigned to ${groupName}.`;
+        }
+        try {
+          await request(assignmentPath, { body: { data: [{ type: "builds", id: item.id }] } });
+          return `Added iOS ${build} to ${groupName}.`;
+        } catch (error) {
+          const retryDelay = ASSIGNMENT_RETRY_DELAYS_MS[retry];
+          // A newly processed build can be visible in reads before the assignment endpoint sees it.
+          const buildNotFound =
+            error.status === 404 &&
+            error.errors?.some(
+              ({ code, detail }) =>
+                code === "NOT_FOUND" && detail?.includes(`type 'builds' with id '${item.id}'`),
+            );
+          if (!buildNotFound || retryDelay === undefined) throw error;
+          console.log(
+            `App Store Connect cannot assign iOS ${build} yet. Retrying in ${retryDelay / 1000}s.`,
+          );
+          await wait(retryDelay);
+        }
       }
-      await request(`/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/builds`, {
-        body: { data: [{ type: "builds", id: item.id }] },
-      });
-      return `Added iOS ${build} to ${groupName}.`;
     }
     if (attempt === 0) console.log(`Waiting for App Store Connect to process iOS ${build}.`);
     await wait(15_000);
