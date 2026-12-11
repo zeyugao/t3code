@@ -8,18 +8,33 @@ const group = {
 };
 const validBuild = { id: "build-24", attributes: { version: "24", processingState: "VALID" } };
 const options = { appId: "6839561626", groupName: "Internal Testers", build: "2.4.0+24" };
+const missingBuild = Object.assign(new Error("Build not found when assigning to group"), {
+  status: 404,
+  errors: [
+    {
+      code: "NOT_FOUND",
+      detail: `There is no resource of type 'builds' with id '${validBuild.id}'`,
+    },
+  ],
+});
+const assignment = {
+  path: "/v1/betaGroups/internal-id/relationships/builds",
+  body: { data: [{ type: "builds", id: validBuild.id }] },
+};
 
-test("waits for the exact iOS build and adds it to the named internal group", async () => {
-  let waits = 0;
+test("waits for the exact iOS build and retries assignment while its build ID is unavailable", async () => {
+  const waits = [];
   const assignments = [];
+  let membershipChecks = 0;
   const result = await distributeBuild({
     ...options,
-    wait: async () => {
-      waits++;
+    wait: async (milliseconds) => {
+      waits.push(milliseconds);
     },
     request: async (path, { query, body } = {}) => {
       if (body) {
         assignments.push({ path, body });
+        if (assignments.length <= 2) throw missingBuild;
         return;
       }
       assert.equal(query["filter[app]"], options.appId);
@@ -32,19 +47,64 @@ test("waits for the exact iOS build and adds it to the named internal group", as
       assert.equal(query["filter[preReleaseVersion.platform]"], "IOS");
       assert.equal(query["filter[preReleaseVersion.version]"], "2.4.0");
       assert.equal(query["filter[version]"], "24");
-      if (query["filter[betaGroups]"]) return { data: [] };
-      return { data: waits === 0 ? [] : [validBuild] };
+      if (query["filter[betaGroups]"]) {
+        assert.equal(query["filter[betaGroups]"], group.id);
+        membershipChecks++;
+        return { data: [] };
+      }
+      return { data: waits.length === 0 ? [] : [validBuild] };
     },
   });
-  assert.equal(waits, 1);
+  assert.deepEqual(waits, [15_000, 15_000, 30_000]);
   assert.equal(result, "Added iOS 2.4.0+24 to Internal Testers.");
-  assert.deepEqual(assignments, [
-    {
-      path: "/v1/betaGroups/internal-id/relationships/builds",
-      body: { data: [{ type: "builds", id: validBuild.id }] },
-    },
-  ]);
+  assert.equal(membershipChecks, 3);
+  assert.deepEqual(assignments, [assignment, assignment, assignment]);
 });
+
+for (const { name, error, expectedWaits } of [
+  {
+    name: "stops after four retries when the build ID never becomes visible for assignment",
+    error: missingBuild,
+    expectedWaits: [15_000, 30_000, 60_000, 120_000],
+  },
+  {
+    name: "fails immediately when the beta group is missing from the assignment endpoint",
+    error: Object.assign(new Error("Beta group not found"), {
+      status: 404,
+      errors: [
+        {
+          code: "NOT_FOUND",
+          detail: `There is no resource of type 'betaGroups' with id '${group.id}'`,
+        },
+      ],
+    }),
+    expectedWaits: [],
+  },
+]) {
+  test(name, async () => {
+    const waits = [];
+    let attempts = 0;
+    await assert.rejects(
+      distributeBuild({
+        ...options,
+        wait: async (milliseconds) => {
+          waits.push(milliseconds);
+        },
+        request: async (path, { query, body } = {}) => {
+          if (body) {
+            attempts++;
+            throw error;
+          }
+          if (path === "/v1/betaGroups") return { data: [group] };
+          return { data: query["filter[betaGroups]"] ? [] : [validBuild] };
+        },
+      }),
+      (cause) => cause === error,
+    );
+    assert.deepEqual(waits, expectedWaits);
+    assert.equal(attempts, expectedWaits.length + 1);
+  });
+}
 
 test("a repeated distribution leaves an already assigned build alone", async () => {
   const result = await distributeBuild({
