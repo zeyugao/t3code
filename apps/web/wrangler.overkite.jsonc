@@ -1,0 +1,12 @@
+// Deployed by .github/workflows/overkite-web.yml, which sets CLOUDFLARE_ACCOUNT_ID.
+{
+  "name": "overkite-code-web",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "t3.elsanna.me", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+}
