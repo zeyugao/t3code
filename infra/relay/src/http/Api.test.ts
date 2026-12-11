@@ -3,6 +3,7 @@ import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as Etag from "effect/http/Etag";
 import * as HeldHooks from "../hooks/HeldHooks.ts";
 import * as HttpServer from "effect/http/HttpServer";
+import { RelayAccessTokenType, RelayJwtSubjectTokenType } from "@t3tools/contracts/relay";
 import {
   RelayClientAuth,
   RelayClientPrincipal,
@@ -41,6 +42,7 @@ import {
   registerEnvironmentTunnelRecovery,
   unlinkEnvironmentRecord,
   verifyRelayClientBearerToken,
+  verifyRelayExchangeSubject,
   verifyEnvironmentTunnelRecoveryProof,
 } from "./Api.ts";
 import * as RelayHttpApi from "./Api.ts";
@@ -324,6 +326,53 @@ describe("relay client authentication", () => {
         secretKey: "clerk-secret-key",
         publishableKey: "pk_test_test",
       });
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          vi.mocked(verifyToken).mockReset();
+          vi.mocked(createClerkClient).mockReset();
+        }),
+      ),
+    ),
+  );
+  it.effect("only exchanges OAuth tokens from the configured native application", () =>
+    Effect.gen(function* () {
+      const config = { ...relaySettings, clerkNativeOAuthClientId: "client_native" };
+      const authenticateRequest = vi.fn();
+      vi.mocked(verifyToken).mockRejectedValue(new Error("not a session JWT"));
+      vi.mocked(createClerkClient).mockReturnValue({ authenticateRequest } as never);
+
+      authenticateRequest.mockResolvedValue({
+        isAuthenticated: true,
+        toAuth: () => ({ userId: "user_oauth", clientId: "client_native" }),
+      });
+      expect(
+        yield* verifyRelayExchangeSubject(config, "oauth.jwt.signature", RelayJwtSubjectTokenType),
+      ).toEqual({
+        sub: "user_oauth",
+      });
+      expect(
+        yield* verifyRelayExchangeSubject(config, "opaque-token", RelayAccessTokenType),
+      ).toEqual({ sub: "user_oauth" });
+      expect(
+        (yield* Effect.result(
+          verifyRelayExchangeSubject(
+            relaySettings,
+            "oauth.jwt.signature",
+            RelayJwtSubjectTokenType,
+          ),
+        ))._tag,
+      ).toBe("Failure");
+
+      authenticateRequest.mockResolvedValue({
+        isAuthenticated: true,
+        toAuth: () => ({ userId: "user_oauth", clientId: "client_other" }),
+      });
+      expect(
+        (yield* Effect.result(
+          verifyRelayExchangeSubject(config, "oauth.jwt.signature", RelayJwtSubjectTokenType),
+        ))._tag,
+      ).toBe("Failure");
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
