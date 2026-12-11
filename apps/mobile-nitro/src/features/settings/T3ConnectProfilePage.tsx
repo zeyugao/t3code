@@ -16,11 +16,19 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord, RelayHostRequest } from "@t3tools/contracts/relay";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { type ReactNode, useRef, useState } from "react";
+import { T3UIKit } from "app-t3uikit";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
-import { copyText } from "../../platform/native.ts";
+import { copyText, t3Platform } from "../../platform/native.ts";
 import { relativeTime } from "../home/threadRowStatus.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import {
@@ -29,9 +37,13 @@ import {
   useManagedRelayHostRequests,
   managedRelayQueries,
   presentCloudAccount,
+  nativeCloudOAuth,
+  signOutOfConnect,
+  startCloudAccount,
   relayEnvironmentDiscovery,
 } from "../../state/cloud.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
@@ -468,6 +480,14 @@ let connectPage: ViewController | undefined;
 
 /** Opens apps/mobile's T3 Account sheet. The T3 Connect page's React root is made once and reused. */
 export function openAccount(): void {
+  if (appAtomRegistry.get(accountSheetOpenAtom)) return;
+  if (nativeCloudOAuth) {
+    appAtomRegistry.set(accountSheetOpenAtom, true);
+    void presentOAuthAccount().catch(() => {
+      appAtomRegistry.set(accountSheetOpenAtom, false);
+    });
+    return;
+  }
   if (connectPage === undefined) {
     connectPage = new ViewController();
     renderRoot(
@@ -494,4 +514,121 @@ export function openAccount(): void {
   ).catch(() => {
     appAtomRegistry.set(accountSheetOpenAtom, false);
   });
+}
+
+let oauthSheet: ViewController | undefined;
+let oauthUIKit: T3UIKit | undefined;
+
+async function presentOAuthAccount() {
+  const oauth = nativeCloudOAuth!;
+  // The sheet can still offer retry if secure storage is temporarily unavailable.
+  await startCloudAccount().catch(() => undefined);
+  const previous = oauth.getSnapshot().account?.sub;
+  if (oauthSheet === undefined) {
+    oauthSheet = new ViewController();
+    renderRoot(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <OAuthAccountSheetContent />
+      </RegistryContext.Provider>,
+      oauthSheet,
+    );
+  }
+  (oauthUIKit ??= new T3UIKit()).presentSheet(
+    oauthSheet,
+    "T3 Connect",
+    "",
+    () => {},
+    () => {
+      oauth.cancelSignIn();
+      appAtomRegistry.set(accountSheetOpenAtom, false);
+      const account = oauth.getSnapshot().account;
+      if (account && account.sub !== previous) {
+        void requestConnectOnboarding(account.sub).catch(() => undefined);
+      }
+    },
+  );
+}
+
+function OAuthAccountSheetContent() {
+  return useAtomValue(accountSheetOpenAtom) ? <OAuthAccountSheet /> : null;
+}
+
+function OAuthAccountSheet() {
+  const oauth = nativeCloudOAuth!;
+  const { account, prompt, signingIn } = useSyncExternalStore(oauth.subscribe, oauth.getSnapshot);
+  const m = useMessages();
+  const theme = useTheme();
+  const [failed, setFailed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [startOnOpen] = useState(account === null);
+
+  const openBrowser = (url: string) => {
+    void t3Platform()
+      .openURL(url)
+      .then(
+        (opened) => setFailed(!opened),
+        () => setFailed(true),
+      );
+  };
+  const signIn = () => {
+    void oauth
+      .signIn(({ url }) => openBrowser(url))
+      .then(() => startCloudAccount())
+      .catch(() => setFailed(true));
+  };
+  const startSignIn = useEffectEvent(signIn);
+  useEffect(() => {
+    if (startOnOpen) startSignIn();
+  }, [startOnOpen]);
+
+  return (
+    <View layout={{ flex: 1 }} style={{ background: theme.sheet }}>
+      {account && <T3ConnectProfilePage />}
+      <View layout={{ gap: 10, padding: 20 }}>
+        {account ? (
+          <>
+            {account.email && (
+              <Text fontSize={14} color={theme.muted}>
+                {account.email}
+              </Text>
+            )}
+            <Button
+              label={m(msg("Sign out"))}
+              disabled={signingOut}
+              onPress={() => {
+                setFailed(false);
+                setSigningOut(true);
+                void signOutOfConnect()
+                  .then(() => oauthUIKit?.dismissSheet())
+                  .catch(() => setFailed(true))
+                  .finally(() => setSigningOut(false));
+              }}
+            />
+          </>
+        ) : prompt ? (
+          <>
+            <Text fontSize={20} color={theme.foreground}>
+              {prompt.code}
+            </Text>
+            <Button
+              label={m(msg("Open in browser"))}
+              tone="primary"
+              onPress={() => openBrowser(prompt.url)}
+            />
+            <Text fontSize={14} color={theme.muted} numberOfLines={0}>
+              {prompt.verificationUrl}
+            </Text>
+            <Button label={m(msg("Cancel"))} onPress={oauth.cancelSignIn} />
+          </>
+        ) : (
+          <Button label={m(msg("Sign in"))} tone="primary" disabled={signingIn} onPress={signIn} />
+        )}
+        {failed && (
+          <Text fontSize={14} color={theme.danger}>
+            {m(msg("Try again in a moment."))}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
 }

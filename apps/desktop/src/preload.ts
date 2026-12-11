@@ -1,5 +1,7 @@
 import type {
   DesktopBridge,
+  DesktopCloudOAuthAction,
+  DesktopCloudOAuthState,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -30,6 +32,14 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
     (id === undefined || typeof id === "string")
   );
 }
+
+declare const __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: string;
+declare const __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__: string;
+
+const hasNativeOAuth =
+  typeof __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__ !== "undefined" &&
+  Boolean(__T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__ && __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__) &&
+  ipcRenderer.sendSync(IpcChannels.CLOUD_OAUTH_AVAILABLE_CHANNEL) === true;
 
 exposeClerkBridge({ passkeys: true });
 
@@ -273,6 +283,20 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   cancelProviderAuthCallback: (url: string) =>
     ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
   startFileDrag: (input) => ipcRenderer.invoke(IpcChannels.START_FILE_DRAG_CHANNEL, input),
+  ...(hasNativeOAuth
+    ? {
+        cloudOAuth: {
+          run: (action: DesktopCloudOAuthAction) =>
+            ipcRenderer.invoke(IpcChannels.CLOUD_OAUTH_CHANNEL, action),
+          subscribe: (listener: (state: DesktopCloudOAuthState) => void) => {
+            const receive = (_event: Electron.IpcRendererEvent, state: DesktopCloudOAuthState) =>
+              listener(state);
+            ipcRenderer.on(IpcChannels.CLOUD_OAUTH_STATE_CHANNEL, receive);
+            return () => ipcRenderer.removeListener(IpcChannels.CLOUD_OAUTH_STATE_CHANNEL, receive);
+          },
+        },
+      }
+    : {}),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
   readMedia: (url: string) => ipcRenderer.invoke(IpcChannels.READ_MEDIA_CHANNEL, url),
   writeClipboardPng: (png: Uint8Array) =>

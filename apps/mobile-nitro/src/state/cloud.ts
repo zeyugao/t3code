@@ -4,7 +4,11 @@ import {
   RelayConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import {
+  createCloudAccountService,
   createManagedRelayQueryManager,
+  createNativeCloudOAuth,
+  nativeCloudAccountSource,
+  resolveNativeCloudOAuthConfig,
   deregisterManagedRelayEnvironment,
   ManagedRelay,
   managedRelaySessionAtom,
@@ -29,9 +33,15 @@ import {
   setPushRegistrationSession,
   unregisterPushDevice,
 } from "../features/notifications/pushRegistration.ts";
-import { CLERK_PUBLISHABLE_KEY, CLERK_RELAY_JWT_TEMPLATE } from "../cloud/config.ts";
+import {
+  CLERK_CLI_OAUTH_CLIENT_ID,
+  CLERK_PUBLISHABLE_KEY,
+  CLERK_RELAY_JWT_TEMPLATE,
+} from "../cloud/config.ts";
 import { connectionAtomRuntime, relayAtomRuntime } from "../connection/runtime.ts";
 import { onAppStateChange } from "../platform/deviceSignals.ts";
+import { platformFetch } from "../platform/globals.ts";
+import { t3Platform } from "../platform/native.ts";
 import { markStartupPhase } from "../platform/startupTrace.ts";
 import { environmentCatalog } from "./environments.ts";
 import { appAtomRegistry } from "./registry.ts";
@@ -111,6 +121,40 @@ export function useManagedRelayHostRequests() {
   };
 }
 
+const oauth = resolveNativeCloudOAuthConfig(CLERK_PUBLISHABLE_KEY, CLERK_CLI_OAUTH_CLIENT_ID);
+const credentialKey = "t3-connect-oauth";
+
+export const nativeCloudOAuth =
+  oauth &&
+  createNativeCloudOAuth({
+    ...oauth,
+    fetch: platformFetch,
+    read: async () => t3Platform().getSecureItem(credentialKey) ?? null,
+    write: async (value) => {
+      if (value === null) t3Platform().removeSecureItem(credentialKey);
+      else t3Platform().setSecureItem(credentialKey, value);
+    },
+  });
+
+const nativeAccountService = createCloudAccountService({
+  deactivate,
+  detach: deactivate,
+  cleanUp: async ({ accountId }) => {
+    if (accountId === null) {
+      await unregisterPushDevice(async () => {
+        await restoreClerkSession();
+        return readRelayClerkToken();
+      }).catch(() => undefined);
+    }
+    await clearRelayAccount();
+  },
+  activate: ({ accountId }) => {
+    const account = nativeCloudOAuth!.getSnapshot().account;
+    if (account?.sub === accountId)
+      activateAccount(accountId, account.email ?? null, nativeCloudOAuth!.readToken);
+  },
+});
+
 let clerk: T3Clerk | undefined;
 const nativeClerk = () => (clerk ??= new T3Clerk());
 
@@ -121,8 +165,11 @@ function ensureRetryOnActive(): void {
   if (retryOnActiveInstalled) return;
   retryOnActiveInstalled = true;
   onAppStateChange((state) => {
-    if (state === "active" && !appAtomRegistry.get(cloudAccountLoadedAtom)) {
+    if (state !== "active") return;
+    if (!appAtomRegistry.get(cloudAccountLoadedAtom)) {
       void startCloudAccount().catch(() => undefined);
+    } else {
+      void nativeCloudOAuth?.refreshAccount().catch(() => undefined);
     }
   });
 }
@@ -142,9 +189,17 @@ function activate(): void {
     deactivate();
     return;
   }
+  activateAccount(user.id, user.primaryEmail ?? null, readRelayClerkToken);
+}
+
+function activateAccount(
+  userId: string,
+  email: string | null,
+  readToken: () => Promise<string | null>,
+) {
   setManagedRelaySession(appAtomRegistry, {
-    accountId: user.id,
-    readClerkToken: readRelayClerkToken,
+    accountId: userId,
+    readClerkToken: readToken,
   });
   const managedSession = appAtomRegistry.get(managedRelaySessionAtom);
   setPushRegistrationSession(
@@ -153,7 +208,7 @@ function activate(): void {
       readClerkToken: () => Effect.runPromise(managedSession.readClerkToken()),
     },
   );
-  appAtomRegistry.set(cloudAccountAtom, { userId: user.id, email: user.primaryEmail ?? null });
+  appAtomRegistry.set(cloudAccountAtom, { userId, email });
 }
 
 function deactivate(): void {
@@ -172,9 +227,10 @@ function restoreClerkSession(): Promise<void> {
 /** Configures Clerk and restores a stored session. Call once at app start; later calls share it. */
 export function startCloudAccount(): Promise<void> {
   ensureRetryOnActive();
-  started ??= restoreClerkSession()
+  started ??= (nativeCloudOAuth ? nativeCloudOAuth.restore() : restoreClerkSession())
     .then(() => {
-      activate();
+      if (nativeCloudOAuth) nativeAccountService.attach(nativeCloudAccountSource(nativeCloudOAuth));
+      else activate();
       appAtomRegistry.set(cloudAccountLoadedAtom, true);
     })
     .catch((error: unknown) => {
@@ -217,13 +273,23 @@ const resetRelayTokenCache = createRuntimeCommand(connectionAtomRuntime, {
 /** Drops relay environments and relay tokens locally, then ends the Clerk session. */
 export async function signOutOfConnect(): Promise<void> {
   // Before the session ends, so the relay stops pushing to this device.
-  await unregisterPushDevice(readRelayClerkToken).catch(() => undefined);
+  await unregisterPushDevice(nativeCloudOAuth?.readToken ?? readRelayClerkToken).catch(
+    () => undefined,
+  );
+  if (nativeCloudOAuth) {
+    await nativeCloudOAuth.signOut();
+    return;
+  }
+  await clearRelayAccount();
+  await nativeClerk().signOut();
+}
+
+async function clearRelayAccount(): Promise<void> {
   deactivate();
   for (const command of [environmentCatalog.removeRelayEnvironments, resetRelayTokenCache]) {
     const result = await runAtomCommand(appAtomRegistry, command, undefined);
     if (result._tag !== "Success") throw squashAtomCommandFailure(result);
   }
-  await nativeClerk().signOut();
 }
 
 /** Adds a discovered relay environment to this device's catalog. */

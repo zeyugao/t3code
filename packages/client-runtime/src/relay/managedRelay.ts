@@ -687,7 +687,10 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
           payload: {
             grant_type: RelayDpopTokenExchangeGrantType,
             subject_token: input.clerkToken,
-            subject_token_type: RelayJwtSubjectTokenType,
+            subject_token_type:
+              input.clerkToken.split(".").length === 3
+                ? RelayJwtSubjectTokenType
+                : RelayAccessTokenType,
             requested_token_type: RelayAccessTokenType,
             resource: relayUrl,
             scope: encodeOAuthScope(input.scopes),

@@ -56,6 +56,7 @@ jobs:
       build: ${{ steps.upload.outputs.build }}
     env:
       T3CODE_OVERKITE_TESTFLIGHT: "1"
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
       OVERKITE_EXPO_OWNER: ${{ vars.OVERKITE_EXPO_OWNER }}
       OVERKITE_EXPO_PROJECT_ID: ${{ vars.OVERKITE_EXPO_PROJECT_ID }}
     steps:
