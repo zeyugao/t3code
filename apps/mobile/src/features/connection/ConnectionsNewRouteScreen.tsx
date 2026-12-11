@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/Button";
 import { ListRow } from "../../components/ui/ListRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useAuth } from "@clerk/expo";
+import { useConnectAuth } from "../cloud/nativeCloudOAuth";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import {
@@ -77,7 +77,7 @@ type PairingFormProps = {
 };
 
 function CloudPairingForm(props: PairingFormProps) {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isLoaded, isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
   return (
     <PairingForm
       {...props}

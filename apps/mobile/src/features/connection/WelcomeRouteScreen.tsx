@@ -1,4 +1,4 @@
-import { useAuth } from "@clerk/expo";
+import { useConnectAuth } from "../cloud/nativeCloudOAuth";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -47,7 +47,7 @@ export function WelcomeRouteScreen() {
   const focused = useIsFocused();
   const accountPresented = useAtomValue(accountSheetPresentedAtom);
   const colors = palettes[useControlTheme().colorScheme];
-  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
   const paired = useAtomValue(
     environmentCatalog.catalogValueAtom,
     (catalog) => catalog.entries.size > 0,
@@ -179,7 +179,7 @@ let uncoverSignOut: (() => void) | null = null;
  * route cannot fade itself: a modal cross-dissolve dims both screens over the black window.
  */
 export function WelcomeAfterSignOut() {
-  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
   const empty = useAtomValue(environmentCatalog.catalogValueAtom, (catalog) =>
     catalog.isReady ? catalog.entries.size === 0 : undefined,
   );

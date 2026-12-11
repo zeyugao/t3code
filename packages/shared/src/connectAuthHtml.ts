@@ -1,20 +1,12 @@
 export type LoopbackAuthorizationStage = "dev" | "nightly" | "latest";
 
-declare const __T3CODE_BUILD_CHANNEL__: "nightly" | "latest" | undefined;
-
-function resolveLoopbackAuthorizationStage(): LoopbackAuthorizationStage {
-  return typeof __T3CODE_BUILD_CHANNEL__ === "undefined" ? "dev" : __T3CODE_BUILD_CHANNEL__;
-}
-
 const stageBrands = {
   dev: "T3 Code (Dev)",
   nightly: "T3 Code (Nightly)",
   latest: "T3 Code",
 } as const satisfies Record<LoopbackAuthorizationStage, string>;
 
-export function renderLoopbackAuthorizationCompleteHtml(
-  stage: LoopbackAuthorizationStage = resolveLoopbackAuthorizationStage(),
-): string {
+export function renderLoopbackAuthorizationCompleteHtml(stage: LoopbackAuthorizationStage): string {
   const stageBrand = stageBrands[stage];
 
   return `<!doctype html>
@@ -147,7 +139,7 @@ export function renderLoopbackAuthorizationCompleteHtml(
       <section class="content">
         <p class="eyebrow">Browser authorization complete</p>
         <h1>You're connected</h1>
-        <p class="description">Return to your terminal to finish setting up T3 Connect. You can close this window.</p>
+        <p class="description">Return to T3 Code to finish setting up T3 Connect. You can close this window.</p>
       </section>
     </main>
   </body>

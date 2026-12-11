@@ -18,6 +18,8 @@ export interface CloudPublicConfig {
   readonly clerk: {
     readonly publishableKey: string | null;
     readonly jwtTemplate: string | null;
+    readonly oauthClientId: string | null;
+    readonly hostedAppUrl?: string | null;
   };
   readonly relay: {
     readonly url: string | null;
@@ -61,6 +63,10 @@ export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig
     clerk: {
       publishableKey: trimNonEmpty(extra?.clerk?.publishableKey),
       jwtTemplate: trimNonEmpty(extra?.clerk?.jwtTemplate),
+      oauthClientId: trimNonEmpty(extra?.clerk?.oauthClientId),
+      ...(extra?.clerk?.hostedAppUrl
+        ? { hostedAppUrl: normalizeSecureUrl(extra.clerk.hostedAppUrl) }
+        : {}),
     },
     relay: {
       url: normalizeSecureRelayUrl(trimNonEmpty(extra?.relay?.url) ?? ""),
