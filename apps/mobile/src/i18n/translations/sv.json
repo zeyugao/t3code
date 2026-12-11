@@ -13878,5 +13878,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "Inga sidochattar",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Sidochattar, ", ["counts"]]
+  "d158a20995d6f6d2": ["Sidochattar, ", ["counts"]],
+  "5a1731b850facc8d": "Inloggad på T3 Connect",
+  "0707c10688987f92": "Väntar på inloggning i webbläsaren…",
+  "00815f4b66cb8729": "Öppnar inloggning…",
+  "ffa62702bd034651": "Kontrollerar inloggning…",
+  "76b6d057500880df": "Använd en inloggningskod"
 }

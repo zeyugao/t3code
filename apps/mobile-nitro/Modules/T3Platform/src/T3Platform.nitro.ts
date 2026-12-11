@@ -145,6 +145,10 @@ export declare class T3Platform extends HybridObject {
   /** Opens `url` with the system (Safari or the app that claims it); resolves whether it opened. */
   openURL(url: string): Promise<boolean>;
 
+  /** Presents the iOS system authentication session and returns its callback URL. */
+  authenticateInBrowser(url: string, callbackScheme: string): Promise<string | undefined>;
+  cancelBrowserAuthentication(): void;
+
   /** Opens this app's page in the Settings app, e.g. after a permission was denied. */
   openAppSettings(): void;
 

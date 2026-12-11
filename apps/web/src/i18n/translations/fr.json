@@ -11872,11 +11872,7 @@
   "c246e33dafd359cc": "Ajouter",
   "6e9c8c936d00accd": "Demande d’autorisation",
   "574d77de110f6229": "Ce lien de connexion est incomplet",
-  "44a4ac4b96c80f53": "Il manque la demande d’autorisation dans le lien. Relancez `t3 connect` dans votre terminal et ouvrez l’URL qui vient d’être affichée.",
   "07f8d431b51259fc": "Autorisation dans le navigateur",
-  "4875506ed308b0d1": "Connexion de votre terminal",
-  "1bde34f41322fad2": "Redirection pour autoriser T3 Connect pour votre CLI…",
-  "b46b0a7d4c171cdd": "Connectez-vous pour continuer à autoriser T3 Connect pour votre CLI.",
   "b3a5fbbe45a4bf16": "Publier",
   "08f25beb431e8577": "Connecter des appareils",
   "b0ad338a0a19ec63": "T3 Connect activé",
@@ -23212,5 +23208,14 @@
   "4ef47b5139528c29": "Certificat non approuvé",
   "8652d77c0b9798be": "Faire confiance et continuer",
   "ab3eb29c2afd79f9": "Réponse requise",
-  "790fe16312dc8fe0": [["status"], ", ", ["count"]]
+  "790fe16312dc8fe0": [["status"], ", ", ["count"]],
+  "00815f4b66cb8729": "Ouverture de la connexion…",
+  "ffa62702bd034651": "Vérification de la connexion…",
+  "0707c10688987f92": "En attente de votre connexion dans le navigateur…",
+  "e5050a6810465ea9": "Utiliser un code de connexion",
+  "5a1731b850facc8d": "Connecté à T3 Connect",
+  "60da957629c0c151": "La demande d’autorisation manque dans le lien. Revenez à T3 Code et relancez la connexion.",
+  "45ec50e280d202b8": "Connectez votre compte",
+  "8e055f57d8fca23e": "Redirection pour autoriser T3 Connect…",
+  "f198c11e4f0f2c46": "Connectez-vous pour continuer à autoriser T3 Connect."
 }

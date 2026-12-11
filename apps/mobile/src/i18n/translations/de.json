@@ -14066,5 +14066,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "Keine Nebenchats",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Nebenchats, ", ["counts"]]
+  "d158a20995d6f6d2": ["Nebenchats, ", ["counts"]],
+  "5a1731b850facc8d": "Bei T3 Connect angemeldet",
+  "0707c10688987f92": "Warten auf die Anmeldung im Browser…",
+  "00815f4b66cb8729": "Anmeldung wird geöffnet…",
+  "ffa62702bd034651": "Anmeldung wird geprüft…",
+  "76b6d057500880df": "Anmeldecode verwenden"
 }

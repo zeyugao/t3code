@@ -14073,5 +14073,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "Aucune discussion secondaire",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Discussions secondaires, ", ["counts"]]
+  "d158a20995d6f6d2": ["Discussions secondaires, ", ["counts"]],
+  "5a1731b850facc8d": "Connecté à T3 Connect",
+  "0707c10688987f92": "En attente de votre connexion dans le navigateur…",
+  "00815f4b66cb8729": "Ouverture de la connexion…",
+  "ffa62702bd034651": "Vérification de la connexion…",
+  "76b6d057500880df": "Utiliser un code de connexion"
 }

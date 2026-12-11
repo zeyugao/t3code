@@ -2,6 +2,7 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage, findErrorTraceId } from "@t3tools/client-runtime/errors";
 import {
   hostRequestObservedLabel,
+  isNativeCloudSignInActive,
   managedRelaySessionAtom,
   readManagedRelaySnapshotState,
   verifiedHostRequestCode,
@@ -16,11 +17,20 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord, RelayHostRequest } from "@t3tools/contracts/relay";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { type ReactNode, useRef, useState } from "react";
+import { T3UIKit } from "app-t3uikit";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
-import { copyText } from "../../platform/native.ts";
+import { copyText, t3Platform } from "../../platform/native.ts";
+import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import { relativeTime } from "../home/threadRowStatus.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import {
@@ -29,16 +39,21 @@ import {
   useManagedRelayHostRequests,
   managedRelayQueries,
   presentCloudAccount,
+  nativeCloudOAuth,
+  signOutOfConnect,
+  startCloudAccount,
   relayEnvironmentDiscovery,
 } from "../../state/cloud.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { Button } from "../../ui/Button.tsx";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { requestConnectOnboarding } from "./connectOnboarding.ts";
-import { chooseOption, confirmAlert, showAlert } from "../../ui/uikit.ts";
+import { chooseOption, confirmAlert, showAlert, showToast } from "../../ui/uikit.ts";
 
 const linkedAtFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -468,6 +483,14 @@ let connectPage: ViewController | undefined;
 
 /** Opens apps/mobile's T3 Account sheet. The T3 Connect page's React root is made once and reused. */
 export function openAccount(): void {
+  if (appAtomRegistry.get(accountSheetOpenAtom)) return;
+  if (nativeCloudOAuth) {
+    appAtomRegistry.set(accountSheetOpenAtom, true);
+    void presentOAuthAccount().catch(() => {
+      appAtomRegistry.set(accountSheetOpenAtom, false);
+    });
+    return;
+  }
   if (connectPage === undefined) {
     connectPage = new ViewController();
     renderRoot(
@@ -494,4 +517,233 @@ export function openAccount(): void {
   ).catch(() => {
     appAtomRegistry.set(accountSheetOpenAtom, false);
   });
+}
+
+let oauthSheet: ViewController | undefined;
+let oauthUIKit: T3UIKit | undefined;
+
+async function presentOAuthAccount() {
+  const oauth = nativeCloudOAuth!;
+  // The sheet can still offer retry if secure storage is temporarily unavailable.
+  await startCloudAccount().catch(() => undefined);
+  const previous = oauth.getSnapshot().account?.sub;
+  if (oauthSheet === undefined) {
+    oauthSheet = new ViewController();
+    renderRoot(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <OAuthAccountSheetContent />
+      </RegistryContext.Provider>,
+      oauthSheet,
+    );
+  }
+  (oauthUIKit ??= new T3UIKit()).presentSheet(
+    oauthSheet,
+    "T3 Connect",
+    "",
+    () => {},
+    () => {
+      oauth.cancelSignIn();
+      appAtomRegistry.set(accountSheetOpenAtom, false);
+      const account = oauth.getSnapshot().account;
+      if (account && account.sub !== previous) {
+        showToast({
+          message: mNow(msg("Signed in to T3 Connect")),
+          actionTitle: "",
+          onAction: () => {},
+          onDismiss: () => {},
+        });
+        void requestConnectOnboarding(account.sub).catch(() => undefined);
+      }
+    },
+  );
+}
+
+function OAuthAccountSheetContent() {
+  return useAtomValue(accountSheetOpenAtom) ? <OAuthAccountSheet /> : null;
+}
+
+function OAuthAccountSheet() {
+  const oauth = nativeCloudOAuth!;
+  const { account, prompt, browserUrl, phase } = useSyncExternalStore(
+    oauth.subscribe,
+    oauth.getSnapshot,
+  );
+  const busy = isNativeCloudSignInActive(phase);
+  const m = useMessages();
+  const theme = useTheme();
+  const typography = useAppearanceTypography();
+  const [failed, setFailed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [startOnOpen] = useState(account === null);
+
+  const openBrowser = (url: string) => {
+    void t3Platform()
+      .openURL(url)
+      .then(
+        (opened) => setFailed(!opened),
+        () => setFailed(true),
+      );
+  };
+  const signIn = (deviceOnly = false) => {
+    let stop: (() => void) | undefined;
+    const showDeviceCode: NonNullable<Parameters<typeof oauth.signIn>[0]> = ({ url }, finish) => {
+      let leftApp = false;
+      stop = onAppStateChange((state) => {
+        if (state === "background") leftApp = true;
+        if (state === "active" && leftApp) finish();
+      });
+      openBrowser(url);
+    };
+    const task = deviceOnly ? oauth.signInWithCode(showDeviceCode) : oauth.signIn(showDeviceCode);
+    void task
+      .then(async () => {
+        if (!oauth.getSnapshot().account) return;
+        await startCloudAccount();
+        if (appAtomRegistry.get(accountSheetOpenAtom)) oauthUIKit?.dismissSheet();
+      })
+      .catch(() => setFailed(true))
+      .finally(() => stop?.());
+  };
+  const retrySignIn = (deviceOnly = false) => {
+    setFailed(false);
+    signIn(deviceOnly);
+  };
+  const startSignIn = useEffectEvent(signIn);
+  useEffect(() => {
+    if (startOnOpen) startSignIn();
+  }, [startOnOpen]);
+
+  const signedIn = account !== null && !startOnOpen;
+  const error = (failed || phase === "error") && (
+    <Text fontSize={14} color={theme.danger} textAlign="center">
+      {m(msg("The action could not be completed. Try again."))}
+    </Text>
+  );
+
+  if (signedIn) {
+    return (
+      <View layout={{ flex: 1 }} style={{ background: theme.clerkPage }}>
+        <T3ConnectProfilePage />
+        <View
+          layout={{ gap: 8, paddingLeft: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 24 }}
+        >
+          {account.email && (
+            <Text fontSize={14} color={theme.muted} textAlign="center">
+              {account.email}
+            </Text>
+          )}
+          {error}
+          <Button
+            label={m(msg("Sign out"))}
+            tone="danger"
+            fullWidth
+            disabled={signingOut}
+            onPress={() => {
+              setFailed(false);
+              setSigningOut(true);
+              void signOutOfConnect()
+                .then(() => oauthUIKit?.dismissSheet())
+                .catch(() => setFailed(true))
+                .finally(() => setSigningOut(false));
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const status =
+    phase === "starting"
+      ? m(msg("Opening sign-in…"))
+      : phase === "verifying" || (!busy && account)
+        ? m(msg("Checking sign-in…"))
+        : m(msg("Waiting for sign-in in your browser…"));
+
+  return (
+    <View
+      layout={{
+        flex: 1,
+        justifyContent: "center",
+        gap: 12,
+        paddingLeft: 24,
+        paddingRight: 24,
+        paddingBottom: 48,
+      }}
+      style={{ background: theme.sheet }}
+    >
+      {(busy || account) && (
+        <View
+          layout={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+        >
+          <ActivityIndicator />
+          <Text fontSize={15} color={theme.muted}>
+            {status}
+          </Text>
+        </View>
+      )}
+      {prompt && phase === "waiting" ? (
+        <>
+          <View
+            layout={{ alignItems: "center", gap: 4, padding: 16 }}
+            style={{ background: theme.groupedCard, cornerRadius: 16 }}
+          >
+            <Text
+              fontSize={24}
+              fontWeight="semibold"
+              color={theme.foreground}
+              {...(typography.monoFont === undefined ? {} : { font: typography.monoFont })}
+            >
+              {prompt.code}
+            </Text>
+            <Text fontSize={13} color={theme.muted} textAlign="center" numberOfLines={0}>
+              {prompt.verificationUrl}
+            </Text>
+          </View>
+          <Button
+            label={m(msg("Open in browser"))}
+            tone="primary"
+            fullWidth
+            onPress={() => openBrowser(prompt.url)}
+          />
+          <Button label={m(msg("Copy code"))} fullWidth onPress={() => copyText(prompt.code)} />
+          <Button label={m(msg("Cancel"))} tone="text" fullWidth onPress={oauth.cancelSignIn} />
+        </>
+      ) : busy || account ? (
+        phase === "waiting" && (
+          <>
+            {browserUrl && (
+              <Button
+                label={m(msg("Open in browser"))}
+                tone="primary"
+                fullWidth
+                onPress={() => openBrowser(browserUrl)}
+              />
+            )}
+            <Button
+              label={m(msg("Use a sign-in code"))}
+              tone="text"
+              fullWidth
+              onPress={() => retrySignIn(true)}
+            />
+          </>
+        )
+      ) : (
+        <>
+          <Button
+            label={m(msg("Sign in"))}
+            tone="primary"
+            fullWidth
+            onPress={() => retrySignIn()}
+          />
+          <Button
+            label={m(msg("Use a sign-in code"))}
+            tone="text"
+            fullWidth
+            onPress={() => retrySignIn(true)}
+          />
+        </>
+      )}
+      {error}
+    </View>
+  );
 }

@@ -26,7 +26,12 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { buildConnectAuthorizeRequestUrl } from "@t3tools/shared/connectAuth";
+import {
+  buildConnectAuthorizeRequestUrl,
+  makeConnectPkceRequest,
+  readConnectAuthorizationCallback,
+} from "@t3tools/shared/connectAuth";
+import { renderLoopbackAuthorizationCompleteHtml } from "@t3tools/shared/connectAuthHtml";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ExternalLauncher from "../process/externalLauncher.ts";
@@ -35,7 +40,8 @@ import {
   hostedAppUrlConfig,
   type CloudCliOAuthConfig,
 } from "./publicConfig.ts";
-import { renderLoopbackAuthorizationCompleteHtml } from "./cliAuthHtml.ts";
+
+declare const __T3CODE_BUILD_CHANNEL__: "nightly" | "latest" | undefined;
 
 const CLOUD_CLI_OAUTH_TOKEN_SECRET = "cloud-cli-oauth-token";
 const CLOUD_CLI_OAUTH_CALLBACK_TIMEOUT = Duration.minutes(10);
@@ -367,17 +373,6 @@ const exchangeToken = Effect.fn("cloud.cli_token.exchange")(function* (
   );
 });
 
-const makePkceRequest = Effect.gen(function* () {
-  const random = yield* SecureRandom.SecureRandom;
-  const digest = yield* Digest.Digest;
-  const verifier = Base64Url.encode(yield* random.randomBytes(32));
-  const challenge = Base64Url.encode(
-    yield* digest.digest(Digest.sha256, new TextEncoder().encode(verifier)),
-  );
-  const state = Base64Url.encode(yield* random.randomBytes(16));
-  return { verifier, challenge, state };
-});
-
 export interface DeviceAuthorizationPrompt {
   readonly verificationUri: string;
   readonly verificationUriComplete: string | undefined;
@@ -513,7 +508,7 @@ export const make = Effect.gen(function* () {
   const login = Effect.fn("cloud.cli_token.login")(function* () {
     const metadata = yield* cloudCliOAuthConfig;
     const hostedAppUrl = yield* hostedAppUrlConfig;
-    const { verifier, challenge, state } = yield* makePkceRequest;
+    const { verifier, challenge, state } = yield* makeConnectPkceRequest();
     const callback = yield* Deferred.make<string>();
     const layerCallbackRoute = HttpRouter.add(
       "GET",
@@ -521,14 +516,18 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const url = new URL(request.originalUrl, metadata.redirectUri);
-        const code = url.searchParams.get("code");
-        if (url.searchParams.get("state") !== state || !code) {
+        const result = readConnectAuthorizationCallback(url.href, metadata.redirectUri, state);
+        if (result?.type !== "code") {
           return HttpServerResponse.text("Invalid T3 Connect authorization callback.", {
             status: 400,
           });
         }
-        yield* Deferred.succeed(callback, code);
-        return HttpServerResponse.html(renderLoopbackAuthorizationCompleteHtml());
+        yield* Deferred.succeed(callback, result.code);
+        return HttpServerResponse.html(
+          renderLoopbackAuthorizationCompleteHtml(
+            typeof __T3CODE_BUILD_CHANNEL__ === "undefined" ? "dev" : __T3CODE_BUILD_CHANNEL__,
+          ),
+        );
       }),
     );
     yield* HttpRouter.serve(layerCallbackRoute, {

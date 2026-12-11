@@ -15121,5 +15121,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "Brak czatów pobocznych",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Czaty poboczne, ", ["counts"]]
+  "d158a20995d6f6d2": ["Czaty poboczne, ", ["counts"]],
+  "5a1731b850facc8d": "Zalogowano do T3 Connect",
+  "0707c10688987f92": "Oczekiwanie na zalogowanie w przeglądarce…",
+  "00815f4b66cb8729": "Otwieranie logowania…",
+  "ffa62702bd034651": "Sprawdzanie logowania…",
+  "76b6d057500880df": "Użyj kodu logowania"
 }

@@ -1,6 +1,6 @@
 import {
   buildConnectClerkAuthorizeUrl,
-  connectLoopbackRedirectUri,
+  connectAuthorizeRedirectUri,
   CONNECT_OAUTH_SCOPES,
   type ConnectAuthorizeRequest,
 } from "@t3tools/shared/connectAuth";
@@ -32,7 +32,7 @@ export function buildConnectCliClerkAuthorizeUrl(request: ConnectAuthorizeReques
   return buildConnectClerkAuthorizeUrl({
     authorizationEndpoint: `${clerkFrontendApiUrlFromPublishableKey(clerkPublishableKey)}/oauth/authorize`,
     clientId,
-    redirectUri: connectLoopbackRedirectUri(request.loopbackPort),
+    redirectUri: connectAuthorizeRedirectUri(request),
     scopes: CONNECT_OAUTH_SCOPES,
     state: request.state,
     challenge: request.challenge,

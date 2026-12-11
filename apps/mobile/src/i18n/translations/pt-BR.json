@@ -14016,5 +14016,10 @@
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "841c1401f26224b3": "Nenhuma conversa paralela",
   "8a0fba7521105a00": [["title"], ", ", ["status"]],
-  "d158a20995d6f6d2": ["Conversas paralelas, ", ["counts"]]
+  "d158a20995d6f6d2": ["Conversas paralelas, ", ["counts"]],
+  "5a1731b850facc8d": "Login no T3 Connect concluído",
+  "0707c10688987f92": "Aguardando o login no navegador…",
+  "00815f4b66cb8729": "Abrindo o login…",
+  "ffa62702bd034651": "Verificando o login…",
+  "76b6d057500880df": "Usar um código de login"
 }
