@@ -14,6 +14,7 @@ import { Platform } from "nitro-ui-core";
 import type { NavigationContainer } from "nitro-ui-navigation";
 
 import { m } from "../i18n/messages.ts";
+import { receiveConnectBrowserCallback } from "../cloud/browserAuthorization.ts";
 
 import {
   resolvePendingNewTaskPromptLink,
@@ -698,6 +699,7 @@ export function installAppLinks(): void {
   installed = true;
   const platform = t3Platform();
   platform.setOpenURLListener((url) => {
+    if (receiveConnectBrowserCallback(url)) return;
     const link = parseAppLink(url);
     if (link !== null) openAppLink(link);
   });
