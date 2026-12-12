@@ -306,7 +306,8 @@ function WorkspaceColumns(
     ownedRouteKey !== undefined &&
     ownedRouteKey === inspector.routeKey;
   const hideInspector = () => {
-    if (showInspector) toggleAuxiliaryPane();
+    // UIKit can report a hide after the tab changed but before this renders again.
+    if (showInspector && tabActivity?.isActive() !== false) toggleAuxiliaryPane();
   };
   const compactColumn = activeDetailKey ? "secondary" : "primary";
   const hostRef = useRef<SplitHostCommands>(null);
