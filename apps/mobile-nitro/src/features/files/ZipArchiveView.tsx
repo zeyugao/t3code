@@ -574,16 +574,17 @@ function ZipEntryPreview(props: {
           </Text>
         </View>
         {hasRenderedMode ? (
-          <Button
-            label={
-              rendered
-                ? m(msg({ context: "file view mode, raw source text" })`Source`)
-                : m(msg({ context: "file view mode" })`Preview`)
-            }
-            tone="secondary"
-            compact
+          <Pressable
+            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            style={{ background: theme.secondaryButton, cornerRadius: 22 }}
             onPress={() => setRendered((current) => !current)}
-          />
+          >
+            <Icon
+              name={rendered ? "chevron.left.forwardslash.chevron.right" : "eye"}
+              size={20}
+              color={theme.secondaryButtonForeground}
+            />
+          </Pressable>
         ) : null}
         <Button
           label={m(msg("Share"))}
