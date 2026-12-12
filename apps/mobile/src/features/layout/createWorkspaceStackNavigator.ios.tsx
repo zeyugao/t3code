@@ -271,7 +271,8 @@ function WorkspaceColumns(
   const compose = useWorkspaceCompose();
   const detailCompose = deviceType === "duo-unfolded" ? compose?.onPress : undefined;
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
-  const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
+  const slot = use(NativeWorkspaceTabActivityContext);
+  const headerOnly = slot?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
   if (shownPages.headerOnly !== headerOnly)
     setShownPages({
@@ -279,8 +280,11 @@ function WorkspaceColumns(
       keys: headerOnly ? new Set() : new Set(props.detail.map((route) => route.key)),
     });
   const inspector = use(NativeWorkspaceInspectorContext);
+  // UIKit turns a visible inspector into a sheet on collapse. A retained tab would
+  // present its own empty sheet over the active tab when the column content moves.
+  const showInspector = slot?.active !== false && inspector.visible;
   const hideInspector = () => {
-    if (inspector.visible) toggleAuxiliaryPane();
+    if (showInspector && slot?.isActive() !== false) toggleAuxiliaryPane();
   };
   const activeDetailKey = props.detail.at(-1)?.key;
   const compactColumn = activeDetailKey ? "secondary" : "primary";
@@ -380,7 +384,7 @@ function WorkspaceColumns(
       }}
       displayModeButtonVisibility="never"
       presentsWithGesture
-      showInspector={inspector.visible}
+      showInspector={showInspector}
       onInspectorHide={hideInspector}
       columnMetrics={{
         minimumPrimaryColumnWidth: layout.variant === "medium" ? primaryColumnWidth : 280,
@@ -452,7 +456,7 @@ function WorkspaceColumns(
         content={inspector.content}
         onClose={hideInspector}
         overlay={
-          inspector.visible ? (
+          showInspector ? (
             <GestureHandlerRootView
               style={[StyleSheet.absoluteFill, { zIndex: 100 }]}
               pointerEvents="box-none"
