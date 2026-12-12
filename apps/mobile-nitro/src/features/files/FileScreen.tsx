@@ -27,7 +27,7 @@ import {
 } from "../../navigation/splitView.ts";
 import { copyText } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useAssetUrl } from "../../state/assets.ts";
+import { refreshAssetUrl, useAssetUrl } from "../../state/assets.ts";
 import { useFilesystemReadAccess } from "../../state/filesystem.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -54,7 +54,7 @@ import { EpubFilePreview } from "./EpubFilePreview.tsx";
 import { FittedImage, urlMenuItems } from "./FilePreviews.tsx";
 import { HtmlFilePreview } from "./HtmlFilePreview.tsx";
 import { ThreadFilesInspectorPane } from "./FilesScreen.tsx";
-import { PdfFilePreview } from "./PdfFilePreview.tsx";
+import { WorkspacePdfFilePreview } from "./PdfFilePreview.tsx";
 import {
   buildSourceCommentLines,
   sourceLineRowId,
@@ -97,7 +97,9 @@ function workspaceAssetResource(
   threadRef: ScopedThreadRef,
   cwd: string,
   path: string,
+  isDraft: boolean,
 ): AssetResource {
+  if (isDraft) return { _tag: "draft-workspace-file", cwd, path };
   const kind = filePreviewKind({ name: path });
   return {
     _tag:
@@ -120,7 +122,7 @@ export function ThreadFileScreen() {
     environmentId: params.environmentId,
     threadId: params.threadId,
   }));
-  const { cwd, projectName } = useThreadWorkspace(threadRef);
+  const { cwd, isDraft, projectName } = useThreadWorkspace(threadRef);
   const access = useFilesystemReadAccess(params.environmentId);
   const theme = useTheme();
   const m = useMessages();
@@ -196,6 +198,7 @@ export function ThreadFileScreen() {
   }
   const view = fileView(params.path);
   const fileProps = {
+    isDraft,
     threadRef,
     cwd,
     path: params.path,
@@ -221,6 +224,7 @@ export function ThreadFileScreen() {
 }
 
 interface FileProps {
+  readonly isDraft: boolean;
   readonly threadRef: ScopedThreadRef;
   readonly cwd: string;
   readonly path: string;
@@ -233,10 +237,15 @@ interface FileProps {
 function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
   const theme = useTheme();
   const m = useMessages();
-  const url = useAssetUrl(
-    props.threadRef.environmentId,
-    workspaceAssetResource(props.threadRef, props.cwd, props.path),
-  );
+  const { environmentId } = props.threadRef;
+  const resource = workspaceAssetResource(props.threadRef, props.cwd, props.path, props.isDraft);
+  const url = useAssetUrl(environmentId, resource);
+  const [revision, setRevision] = useState(0);
+  const pdfUrl =
+    url === null || revision === 0
+      ? url
+      : `${url}${url.includes("?") ? "&" : "?"}revision=${revision}`;
+  const fileKey = JSON.stringify([environmentId, resolveWorkspaceFilePath(props.path, props.cwd)]);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -258,6 +267,20 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
               icon: "doc.on.doc",
               onPress: () => copyText(props.path),
             },
+            ...(props.view === "pdf"
+              ? [
+                  {
+                    id: "refresh",
+                    title: m(msg("Refresh")),
+                    icon: "arrow.clockwise",
+                    onPress: () => {
+                      void refreshAssetUrl(environmentId, resource).finally(() =>
+                        setRevision((current) => current + 1),
+                      );
+                    },
+                  },
+                ]
+              : []),
             ...urlMenuItems(
               url,
               m,
@@ -269,7 +292,7 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
       {props.view === "image" ? (
         <FittedImage url={url} />
       ) : props.view === "pdf" ? (
-        <PdfFilePreview url={url} />
+        <WorkspacePdfFilePreview key={fileKey} fileKey={fileKey} url={pdfUrl} />
       ) : props.view === "video" ? (
         <VideoFilePreview url={url} media={{ name: props.title }} />
       ) : props.view === "audio" ? (
@@ -303,7 +326,7 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
   const previewsHtml = props.kind === "html" && rendered;
   const htmlUrl = useAssetUrl(
     threadRef.environmentId,
-    previewsHtml ? workspaceAssetResource(threadRef, cwd, path) : null,
+    previewsHtml ? workspaceAssetResource(threadRef, cwd, path, props.isDraft) : null,
   );
   // The HTML preview loads the file itself; its source is read only when shown.
   const fileResult: Atom.Type<typeof fileAtom> = useAtomValue(

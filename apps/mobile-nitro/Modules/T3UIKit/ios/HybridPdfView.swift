@@ -34,6 +34,10 @@ final class HybridPdfView: HybridPdfViewSpec {
     view.onLoadEnd = listener
   }
 
+  func setOnPageChange(listener: (any Callback<(Double), Void>)?) throws {
+    view.onPageChange = listener
+  }
+
   func setOnPasswordRequired(listener: (any Callback<(Bool), Void>)?) throws {
     view.onPasswordRequired = listener
   }
@@ -52,8 +56,10 @@ final class PdfHostView: UIView, PDFViewDelegate {
   private var downloadTask: URLSessionDataTask?
   private var lockedDocument: PDFDocument?
   private var loadGeneration: UInt64 = 0
+  private var pageToRestore: PDFPage?
 
   var onLoadEnd: (any Callback<(Double), Void>)?
+  var onPageChange: (any Callback<(Double), Void>)?
   var onPasswordRequired: (any Callback<(Bool), Void>)?
   var onError: (any Callback<(String), Void>)?
   var onLinkPress: (any Callback<(String), Void>)?
@@ -67,6 +73,9 @@ final class PdfHostView: UIView, PDFViewDelegate {
     pdfView.backgroundColor = .clear
     pdfView.delegate = self
     addSubview(pdfView)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(reportPage), name: .PDFViewPageChanged, object: pdfView
+    )
   }
 
   required init?(coder: NSCoder) {
@@ -80,12 +89,14 @@ final class PdfHostView: UIView, PDFViewDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     pdfView.frame = bounds
+    restorePage()
   }
 
   func load(urlString: String, password: String, initialPage: Int) {
     downloadTask?.cancel()
     downloadTask = nil
     lockedDocument = nil
+    pageToRestore = nil
     pdfView.document = nil
     loadGeneration &+= 1
     let generation = loadGeneration
@@ -107,7 +118,8 @@ final class PdfHostView: UIView, PDFViewDelegate {
       return
     }
 
-    let task = URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
+    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+    let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
       DispatchQueue.main.async {
         guard let self, self.loadGeneration == generation else { return }
         if let error = error as NSError?, error.code == NSURLErrorCancelled { return }
@@ -158,16 +170,28 @@ final class PdfHostView: UIView, PDFViewDelegate {
   }
 
   private func present(document: PDFDocument, initialPage: Int) {
+    let count = document.pageCount
+    pageToRestore = document.page(at: max(1, min(count, initialPage)) - 1)
     pdfView.document = document
     pdfView.autoScales = true
-    let count = document.pageCount
-    if count > 0 {
-      let targetIndex = max(0, min(count - 1, initialPage - 1))
-      if let page = document.page(at: targetIndex) {
-        pdfView.go(to: page)
-      }
-    }
+    restorePage()
     onLoadEnd?.callAndForget(Double(count))
+  }
+
+  private func restorePage() {
+    guard let page = pageToRestore, !pdfView.bounds.isEmpty else { return }
+    pdfView.layoutDocumentView()
+    pdfView.go(to: page)
+    pageToRestore = nil
+    reportPage()
+  }
+
+  @objc private func reportPage() {
+    guard let onPageChange, pageToRestore == nil, let document = pdfView.document,
+      let page = pdfView.currentPage
+    else { return }
+    let index = document.index(for: page)
+    if index < document.pageCount { onPageChange.callAndForget(Double(index + 1)) }
   }
 
   func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
