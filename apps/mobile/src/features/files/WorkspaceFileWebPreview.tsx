@@ -35,7 +35,14 @@ const localHtmlAtom = Atom.family((uri: string) =>
   ).pipe(Atom.withLabel("local-html-preview")),
 );
 
-export function WorkspaceFileWebPreview(props: LoadHandlers & { readonly uri: string | null }) {
+interface DocumentPreviewProps {
+  readonly page?: number | undefined;
+  readonly onPageChange?: ((page: number) => void) | undefined;
+}
+
+export function WorkspaceFileWebPreview(
+  props: LoadHandlers & DocumentPreviewProps & { readonly uri: string | null },
+) {
   const gt = useGT();
   if (props.uri === null) {
     return <FilePreviewLoading message={gt`Preparing preview...`} background="card" />;
@@ -66,7 +73,8 @@ function isOtherSiteWebLink(url: string, documentUri: string): boolean {
 }
 
 function DocumentWebPreview(
-  props: LoadHandlers & { readonly uri: string; readonly html?: string | null },
+  props: LoadHandlers &
+    DocumentPreviewProps & { readonly uri: string; readonly html?: string | null },
 ) {
   const headerInset = useContentTopInset();
   const gt = useGT();
@@ -92,7 +100,7 @@ function DocumentWebPreview(
   if (isPdfPreviewUri(props.uri)) {
     return (
       <View className="flex-1" style={{ paddingTop: headerInset }}>
-        <PdfPreview uri={props.uri} />
+        <PdfPreview uri={props.uri} page={props.page} onPageChange={props.onPageChange} />
       </View>
     );
   }

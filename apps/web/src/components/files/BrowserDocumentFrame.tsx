@@ -53,7 +53,6 @@ import {
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
-import type { PdfViewState } from "./PdfViewer";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
@@ -98,50 +97,22 @@ export const isPdfPreviewFile = (path: string): boolean => /\.pdf$/i.test(path);
 
 const PdfViewer = lazy(() => import("./PdfViewer"));
 
-// The document stays mounted while each revision gets a fresh PDF.js document.
+// Keep signed URL renewals from reloading the same revision.
 function PdfDocument(props: {
   src: string;
   title: string;
-  documentKey: string;
+  revisionKey: string;
+  documentId: string | undefined;
   isLocalFile: boolean;
-  threadRef: ScopedThreadRef | undefined;
-  reconnects: number;
-  actions?: ReactNode;
-}) {
-  const [view, setView] = useState<PdfViewState>({ page: 0, offset: 0, zoom: null, left: 0 });
-  return (
-    <PdfDocumentRevision
-      key={props.documentKey}
-      src={props.src}
-      title={props.title}
-      isLocalFile={props.isLocalFile}
-      positionKey={props.documentKey}
-      initialView={view}
-      onViewChange={setView}
-      threadRef={props.threadRef}
-      reconnects={props.reconnects}
-      actions={props.actions}
-    />
-  );
-}
-
-// Keep signed URL renewals from reloading the same revision.
-function PdfDocumentRevision(props: {
-  src: string;
-  title: string;
-  isLocalFile: boolean;
-  positionKey: string;
-  initialView: PdfViewState;
-  onViewChange: (view: PdfViewState) => void;
   threadRef: ScopedThreadRef | undefined;
   reconnects: number;
   actions?: ReactNode;
 }) {
   const [src] = useState(props.src);
   const openLink = useOpenLink(props.threadRef);
-  // The Electron shell does not enable PDF plugins. WebKit embeds on iOS
-  // expose only the first page, even when pdfViewerEnabled reports support.
+  // Native viewers do not share their reading position and iOS embeds only expose page one.
   const native =
+    props.documentId === undefined &&
     props.isLocalFile &&
     !isElectron &&
     navigator.pdfViewerEnabled &&
@@ -160,10 +131,9 @@ function PdfDocumentRevision(props: {
         src={props.src}
         title={props.title}
         isLocalFile={props.isLocalFile}
-        positionKey={props.positionKey}
         reconnects={props.reconnects}
-        initialView={props.initialView}
-        onViewChange={props.onViewChange}
+        revisionKey={props.revisionKey}
+        documentId={props.documentId}
         onOpenLink={(url, event) => {
           void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
         }}
@@ -186,7 +156,7 @@ export function BrowserDocumentFrame(props: {
   readonly threadRef?: ScopedThreadRef | undefined;
   /** Stable resource identity and revision; defaults to src for callers that reload on URL changes. */
   readonly documentKey?: string | undefined;
-  /** Resource identity without its revision, so PDF reloads can retain the reading position. */
+  /** Resource identity without its revision, so workspace PDFs can restore their view on reload. */
   readonly documentId?: string | undefined;
   /** Raised when the connection came back: a PDF that had not loaded by then loads from `src`. */
   readonly reconnects?: number;
@@ -198,8 +168,9 @@ export function BrowserDocumentFrame(props: {
   const key = props.documentKey ?? props.src;
   return props.pdf ? (
     <PdfDocument
-      key={props.documentId ?? key}
-      documentKey={key}
+      key={key}
+      revisionKey={key}
+      documentId={props.documentId}
       isLocalFile={props.isLocalFile === true || props.src.startsWith("blob:")}
       src={props.src}
       title={props.title}

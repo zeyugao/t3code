@@ -1,5 +1,5 @@
 import { msg } from "gt-i18n";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
@@ -10,6 +10,7 @@ import { Button } from "../../ui/Button.tsx";
 import { PdfView } from "../../ui/PdfView.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { FilePasswordPrompt } from "./FilePasswordPrompt.tsx";
+import { loadPdfReadingPages, readPdfPage, savePdfPage } from "./pdf-reading-pages.ts";
 
 function pdfInitialPage(url: string): number {
   const hashIndex = url.indexOf("#");
@@ -20,21 +21,61 @@ function pdfInitialPage(url: string): number {
 }
 
 /** Native PDF viewer (PDFKit on iOS, PdfRenderer on Android) with password unlock support. */
-export function PdfFilePreview(props: { readonly url: string | null }) {
-  const file = useUnloadedAssetUrl(props.url);
-  return <PdfDocument key={file.url} url={file.url} onLoaded={file.setLoaded} />;
+export function WorkspacePdfFilePreview(props: {
+  readonly url: string | null;
+  readonly fileKey: string;
+  readonly revision: number;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void loadPdfReadingPages().then(() => {
+      if (active) setLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return loaded ? (
+    <WorkspacePdfDocument key={props.revision} url={props.url} fileKey={props.fileKey} />
+  ) : (
+    <PdfFilePreview url={null} />
+  );
 }
 
-function PdfDocument(props: {
+function WorkspacePdfDocument(props: { readonly url: string | null; readonly fileKey: string }) {
+  const [page] = useState(() => readPdfPage(props.fileKey));
+  return (
+    <PdfFilePreview
+      url={props.url}
+      page={page}
+      onPageChange={(page) => savePdfPage(props.fileKey, page)}
+    />
+  );
+}
+
+interface PdfFilePreviewProps {
   readonly url: string | null;
-  readonly onLoaded: (loaded: boolean) => void;
-}) {
+  readonly page?: number | undefined;
+  readonly onPageChange?: ((page: number) => void) | undefined;
+}
+
+export function PdfFilePreview(props: PdfFilePreviewProps) {
+  const file = useUnloadedAssetUrl(props.url);
+  return <PdfDocument key={file.url} {...props} url={file.url} onLoaded={file.setLoaded} />;
+}
+
+function PdfDocument(
+  props: PdfFilePreviewProps & { readonly onLoaded: (loaded: boolean) => void },
+) {
   const theme = useTheme();
   const m = useMessages();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const latestPage = useRef(props.page);
+  const [retryPage, setRetryPage] = useState<number>();
   const [passwordPrompt, setPasswordPrompt] = useState<{ readonly incorrect: boolean } | null>(
     null,
   );
@@ -76,6 +117,7 @@ function PdfDocument(props: {
           label={m(msg("Try again"))}
           tone="secondary"
           onPress={() => {
+            setRetryPage(latestPage.current);
             setError(null);
             setLoading(true);
             setPasswordPrompt(null);
@@ -92,8 +134,16 @@ function PdfDocument(props: {
         key={`${props.url}:${attempt}`}
         url={props.url}
         password={password}
-        initialPage={pdfInitialPage(props.url)}
+        initialPage={retryPage ?? props.page ?? pdfInitialPage(props.url)}
         layout={{ flex: 1 }}
+        onPageChange={
+          props.onPageChange === undefined
+            ? undefined
+            : (page) => {
+                latestPage.current = page;
+                props.onPageChange?.(page);
+              }
+        }
         onLoadEnd={() => {
           props.onLoaded(true);
           setLoading(false);

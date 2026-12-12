@@ -49,8 +49,8 @@ vi.mock("./ControlPill", () => ({
   ),
 }));
 vi.mock("../../lib/openExternalUrl", () => ({ tryOpenExternalUrl: vi.fn() }));
-vi.mock("react-native-pdf-jsi", () => ({
-  default: () => <p>Project manual</p>,
+vi.mock("../NativePdfDocument", () => ({
+  NativePdfDocument: () => <p>Project manual</p>,
 }));
 vi.mock("expo-file-system", () => ({
   File: class {
