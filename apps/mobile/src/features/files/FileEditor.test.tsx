@@ -111,7 +111,6 @@ it("keeps the same source view and invalidates its document when discarding a dr
           title: target.relativePath,
           path: target.relativePath,
           subtitle: "",
-          activeMode: "source",
           hasFileInspector: false,
           canReadFiles: true,
           tabs: [],
@@ -122,7 +121,6 @@ it("keeps the same source view and invalidates its document when discarding a dr
           onSelectTab: noop,
           onCloseOtherFiles: noop,
         }}
-        onCloseTab={noop}
         onLeave={() => render(null)}
         onSaved={noop}
       />,

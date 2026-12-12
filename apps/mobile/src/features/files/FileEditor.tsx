@@ -11,7 +11,6 @@ import { Keyboard, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { AppText } from "../../components/ui/AppText";
-import type { AppBarConfirm } from "../../components/ui/AppBar.types";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenContent } from "../../components/ui/ScreenContent";
@@ -41,13 +40,6 @@ import { fileViewerStore } from "./file-viewer-store";
 import type { FileScrollCapture } from "./file-reading-position";
 import { SourceFileSurface } from "./SourceFileSurface";
 
-export interface FileEditorControls {
-  readonly confirm: AppBarConfirm;
-  readonly leave: () => void;
-  readonly leaveLabel: string;
-  readonly saveThen?: (next: () => void) => void;
-}
-
 export interface FileEditorHandle {
   readonly finishInput: (next: () => void) => void;
 }
@@ -60,7 +52,6 @@ export function FileEditor({
   canWrite,
   connected,
   header,
-  onCloseTab,
   onLeave,
   onSaved,
 }: {
@@ -79,7 +70,6 @@ export function FileEditor({
   readonly canWrite: boolean;
   readonly connected: boolean;
   readonly header: FileHeaderProps;
-  readonly onCloseTab: (controls: FileEditorControls) => void;
   readonly onLeave: () => void;
   readonly onSaved: (line: number, reconciled: boolean) => void;
 }) {
@@ -198,7 +188,7 @@ export function FileEditor({
       })
       .then((complete) => complete?.());
   };
-  const save = (expectedRevision: string, after?: () => void) => {
+  const save = (expectedRevision: string) => {
     if (
       !session ||
       !lease ||
@@ -213,7 +203,7 @@ export function FileEditor({
       const state = await readInput();
       if (!isActive() || !fileEditDraftStore.owns(lease)) return;
       record(state);
-      if (state.text === session.base.original) return after;
+      if (state.text === session.base.original) return;
       const contents = fileEditContents(session.base, state.text);
       if (!fileEditFits(contents)) {
         setTooLarge(true);
@@ -253,7 +243,6 @@ export function FileEditor({
         if (!isActive() || !fileEditDraftStore.owns(lease)) return;
         Keyboard.dismiss();
         onSaved(fileEditLineForCaret(state.text, state.caret), reconciled);
-        after?.();
       };
     });
   };
@@ -342,19 +331,15 @@ export function FileEditor({
   };
   if (reconciledText && source?.fileContents !== reconciledText.before)
     setReconciledText(undefined);
-  const controls: FileEditorControls = {
+  const controls = {
     confirm,
     leave: latest !== null ? () => setLatest(null) : leave,
     leaveLabel: latest !== null ? gt`Back` : gt`Exit editing`,
-    ...(latest === null && session
-      ? { saveThen: (next: () => void) => void save(session.base.revision, next) }
-      : {}),
   };
   return (
     <View className="flex-1 bg-sheet">
       <FileHeader
         {...header}
-        editAction={session ? undefined : header.editAction}
         editor={session ? controls : undefined}
         actions={
           session
@@ -365,7 +350,6 @@ export function FileEditor({
                         id: "copy-draft",
                         title: gt`Copy draft`,
                         icon: "doc.on.doc",
-                        inline: false,
                         transfer: true,
                         onPress: () =>
                           void readInput().then(
@@ -381,15 +365,11 @@ export function FileEditor({
                         id: "discard-draft",
                         title: gt`Discard draft`,
                         icon: "xmark",
-                        inline: false,
                         destructive: true,
                         onPress: discard,
                       },
                     ]
                   : []),
-                ...header.actions
-                  .filter(({ id }) => id === "close-file")
-                  .map((action) => ({ ...action, onPress: () => onCloseTab(controls) })),
               ]
             : header.actions
         }
