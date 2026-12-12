@@ -527,21 +527,6 @@ export function AttachmentFilePreview(props: {
           <WrapTextIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
-      {renderedMode ? (
-        <FileSurfaceAction
-          label={renderedToggleLabel(renderedMode, rendered, messages)}
-          pressed={rendered}
-          onPress={() => setRendered((value) => !value)}
-        >
-          {rendered ? (
-            <Code2Icon className="size-3.5" />
-          ) : renderedMode === "table" ? (
-            <Table2Icon className="size-3.5" />
-          ) : (
-            <EyeIcon className="size-3.5" />
-          )}
-        </FileSurfaceAction>
-      ) : null}
       {failure === null && (visibleContent || streamsText) ? (
         <FileSurfaceAction
           label={
@@ -573,6 +558,21 @@ export function AttachmentFilePreview(props: {
           }}
         >
           {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+        </FileSurfaceAction>
+      ) : null}
+      {renderedMode ? (
+        <FileSurfaceAction
+          label={renderedToggleLabel(renderedMode, rendered, messages)}
+          pressed={rendered}
+          onPress={() => setRendered((value) => !value)}
+        >
+          {rendered ? (
+            <Code2Icon className="size-3.5" />
+          ) : renderedMode === "table" ? (
+            <Table2Icon className="size-3.5" />
+          ) : (
+            <EyeIcon className="size-3.5" />
+          )}
         </FileSurfaceAction>
       ) : null}
       {revealLabel && !embedded ? (
