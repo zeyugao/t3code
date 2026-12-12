@@ -5,6 +5,7 @@ import {
   NavigationRouteContext,
   StackRouter,
   useNavigationBuilder,
+  usePreventRemoveContext,
   type NavigatorTypeBagBase,
   type ParamListBase,
   type StackActionHelpers,
@@ -74,6 +75,7 @@ import {
   isPresentedRoute,
 } from "../../native/workspace-stack-projection";
 import {
+  NativeDetailRootKeyContext,
   NativePrimaryColumnContext,
   NativeWorkspaceInspectorContext,
   NativeWorkspaceModeContext,
@@ -114,6 +116,7 @@ function ColumnScreen(props: {
   readonly footer?: ReactNode;
 }) {
   const { descriptor } = props;
+  const { preventedRoutes } = usePreventRemoveContext();
   const { layout } = useAdaptiveWorkspaceLayout();
   // A collapsed split shows the primary column as the page itself, not as a sidebar.
   const sidebar = props.primary === true && layout.usesSplitView;
@@ -138,6 +141,10 @@ function ColumnScreen(props: {
       screenKey={props.screenKey ?? key}
       activityMode={props.attached === false ? "detached" : "attached"}
       animatesPush={props.animatesPush}
+      preventNativeDismiss={preventedRoutes[key]?.preventRemove || options.gestureEnabled === false}
+      onNativeDismissPrevented={() => {
+        if (preventedRoutes[key]?.preventRemove) descriptor.navigation.goBack();
+      }}
       onDismiss={() => props.onDismiss(key, false)}
       onNativeDismiss={() => props.onDismiss(key, true)}
       onWillAppear={() => {
@@ -541,12 +548,14 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
                 : descriptors;
             return props.nativeColumns &&
               workspaceUsesColumns(slotWorkspace.state.selectedTab, slotWorkspace.settingsOpen) ? (
-              <WorkspaceColumns
-                {...props}
-                descriptors={slotDescriptors}
-                primary={primaryRoute}
-                detail={detail}
-              />
+              <NativeDetailRootKeyContext value={detail[0]?.key ?? null}>
+                <WorkspaceColumns
+                  {...props}
+                  descriptors={slotDescriptors}
+                  primary={primaryRoute}
+                  detail={detail}
+                />
+              </NativeDetailRootKeyContext>
             ) : (
               <V5CardStackView
                 {...props}
