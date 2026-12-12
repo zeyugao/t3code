@@ -63,6 +63,11 @@ describe("file viewer state", () => {
     const capture = store.startPositionCapture(scope, b)!;
     capture({ line: 150, offset: 4, renderer: "markdown" });
     capture({ line: 150, offset: 4, renderer: "source" });
+    const pdf = "docs/manual.pdf";
+    store.updateTabs(scope, (files) => openFile(files, pdf));
+    const capturePdf = store.startPositionCapture(scope, pdf)!;
+    capturePdf(7);
+    capturePdf(0);
     store.updateTabs(scope, (files) => openFile(files, a));
     store.updateTree(workspace, (tree) => ({ ...tree, anchor: { path: "src", offset: -8 } }));
     store.revealTreeSelection(workspace, scope, a, ["src"], () => true);
@@ -78,6 +83,7 @@ describe("file viewer state", () => {
       tabs: [
         { path: a, position: { line: 300, offset: 7 } },
         { path: b, position: { line: 150, offset: 4, renderer: "source" } },
+        { path: pdf, pdfPage: 7 },
       ],
     });
     reopened.revealTreeSelection(

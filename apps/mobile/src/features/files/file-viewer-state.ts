@@ -20,6 +20,7 @@ const FileTab = Schema.Struct({
   path: Schema.String,
   mode: Schema.optionalKey(Schema.Literals(["preview", "source"])),
   position: Schema.optionalKey(FileReadingPosition),
+  pdfPage: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 export type FileTab = typeof FileTab.Type;
 const OpenFiles = Schema.Struct({
@@ -331,7 +332,16 @@ export function createFileViewerStore(persistence: FileViewerPersistence) {
     if (!tab) return undefined;
     const writer = {};
     positionWriters.set(tab, writer);
-    return (position: FileReadingPosition) => {
+    return (position: FileReadingPosition | number) => {
+      if (typeof position === "number") {
+        if (!Number.isSafeInteger(position) || position < 1) return;
+        updateTab(scope, path, (current) =>
+          positionWriters.get(current) !== writer || current.pdfPage === position
+            ? current
+            : { ...current, pdfPage: position },
+        );
+        return;
+      }
       if (
         !Number.isSafeInteger(position.line) ||
         position.line < 1 ||
