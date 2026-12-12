@@ -54,6 +54,7 @@ export function ThreadHeader(props: {
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
   readonly cwd: string | null;
+  readonly inspectorActions?: ReadonlyArray<AppBarAction>;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
   readonly onOpenDetails?: () => void;
@@ -132,16 +133,17 @@ export function ThreadHeader(props: {
   const filesVisible =
     (props.inspectorMode === "files" || props.inspectorMode === "route") &&
     panes.auxiliaryPaneVisible;
+  const inspectorActions =
+    props.inspectorMode === "route" && filesVisible ? props.inspectorActions : undefined;
   const detailsVisible = props.inspectorMode === "details" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
-          accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
+          accessibilityLabel: gt`Open files`,
           icon: "folder",
-          selected: filesVisible,
           disabled: !props.gitControls.canOpenFiles,
           separateBackground: false,
-          onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+          onPress: props.onOpenFilesInspector,
         },
       ]
     : [];
@@ -236,7 +238,7 @@ export function ThreadHeader(props: {
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}
       backInSplitView={
-        props.onReturnToThread
+        props.onReturnToThread && !filesVisible
           ? {
               accessibilityLabel: gt`Return to chat`,
               icon: "chevron.left",
@@ -244,10 +246,11 @@ export function ThreadHeader(props: {
             }
           : undefined
       }
-      actions={actions}
-      menus={menus}
+      keepTrailingItemsVisible={!!inspectorActions}
+      actions={filesVisible ? inspectorActions : actions}
+      menus={filesVisible ? undefined : menus}
       moreActionsBadge={
-        props.sideChats?.hasBadge
+        !filesVisible && props.sideChats?.hasBadge
           ? gt`Side chats, ${{ counts: props.sideChats.subtitle }}`
           : undefined
       }
