@@ -196,6 +196,8 @@ interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
   readonly inspectorPresentation?: ThreadInspectorPresentation;
   readonly onReturnToThread?: () => void;
   readonly renderInspector?: () => ReactNode;
+  readonly inspectorFileRequest?: readonly string[];
+  readonly inspectorActions?: ComponentProps<typeof ThreadHeader>["inspectorActions"];
 }
 
 /** A centered message column for the thread route, the same width on every screen. */
@@ -804,7 +806,14 @@ function ThreadRouteContent(
     environmentIdRaw !== null && threadId !== null ? `${environmentIdRaw}:${threadId}` : null;
   // The chosen mode survives thread switches; "route" only applies while the route
   // supplies an inspector, which is also the default whenever it does.
-  const [chosenInspectorMode, setChosenInspectorMode] = useState<ThreadInspectorMode | null>(null);
+  const [choice, setChoice] = useState<{
+    mode: ThreadInspectorMode;
+    fileRequest: readonly string[] | undefined;
+  } | null>(null);
+  const setChosenInspectorMode = (mode: ThreadInspectorMode) =>
+    setChoice({ mode, fileRequest: props.inspectorFileRequest });
+  const chosenInspectorMode =
+    choice && choice.fileRequest === props.inspectorFileRequest ? choice.mode : null;
   const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
   const inspectorMode = (() => {
     if (previewTarget) return "preview";
@@ -818,11 +827,11 @@ function ThreadRouteContent(
           : chosenInspectorMode;
     return mode === "files" && selectedThreadCwd === null ? null : mode;
   })();
-  const revealPreview = useEffectEvent(() => showInspector());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the workspace navigator's inspector pane when route params bring a preview target
+  const revealInspector = useEffectEvent(() => showInspector());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link may reuse the same route after the user closed its inspector
   useEffect(() => {
-    if (previewTarget) revealPreview();
-  }, [previewTarget]);
+    if (previewTarget || props.inspectorFileRequest) revealInspector();
+  }, [previewTarget, props.inspectorFileRequest]);
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
@@ -896,7 +905,9 @@ function ThreadRouteContent(
   const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
     navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
+    setChosenInspectorMode(
+      props.renderInspector && !props.inspectorFileRequest ? "route" : "files",
+    );
     showInspector();
   };
   const handleSelectInspectorFile = (path: string) => {
@@ -1310,6 +1321,7 @@ function ThreadRouteContent(
               hasThreadCwd={selectedThreadCwd !== null}
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
+              inspectorActions={props.inspectorActions}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
               onOpenTurns={

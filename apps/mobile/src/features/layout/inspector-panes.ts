@@ -11,6 +11,10 @@ export interface InspectorPane {
 export interface InspectorContent {
   readonly panes: ReadonlyArray<InspectorPane>;
   readonly active: string;
+  /** Temporarily focus the main pane without changing the user's sidebar preferences. */
+  readonly presentation?:
+    | { readonly mode: "expanded"; readonly onHide: () => void }
+    | { readonly mode: "fullscreen"; readonly onOpen: () => void };
   /** A failed pane renders again when one of these changes. */
   readonly resetKeys?: ReadonlyArray<unknown>;
 }

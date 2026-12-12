@@ -351,7 +351,6 @@ function AdaptiveWorkspaceLayoutContent(
     nativeWorkspace,
     usesSplitView: baseLayout.usesSplitView,
   });
-  const showPrimarySidebar = !workspacePage && (primarySidebarPinned || preferredSidebarVisible);
   // Medium windows float the sidebar over a page; beside a list it keeps its room.
   const sidebarFloats =
     baseLayout.variant === "medium" &&
@@ -426,6 +425,16 @@ function AdaptiveWorkspaceLayoutContent(
     workspaceInspector?.active === true &&
     workspaceInspector.routeKey === inspectorSheetRoute;
   const inspectorActive = workspaceInspector?.active ?? false;
+  const presentation =
+    fileInspector.supported && workspaceInspector?.active
+      ? workspaceInspector.content.presentation
+      : undefined;
+  const showPrimarySidebar =
+    !workspacePage && !presentation && (primarySidebarPinned || preferredSidebarVisible);
+  const showInspectorColumn =
+    !workspacePage &&
+    inspectorActive &&
+    (presentation ? presentation.mode === "expanded" : fileInspectorPreferredVisible);
   const panes = useMemo(
     () =>
       deriveWorkspacePaneLayout({
@@ -436,23 +445,20 @@ function AdaptiveWorkspaceLayoutContent(
         primarySidebarFloats: sidebarFloats,
         primarySidebarPreferredVisible: showPrimarySidebar,
         // Only a column a screen fills makes room, so a stale preference can't hide the sidebar.
-        auxiliaryPanePreferredVisible:
-          !workspacePage && inspectorActive && fileInspectorPreferredVisible,
+        auxiliaryPanePreferredVisible: showInspectorColumn,
         auxiliaryPanePreferredWidth: fileInspectorPreferredWidth ?? undefined,
         nativeInspectorWidth,
       }),
     [
       nativeInspectorWidth,
       horizontalSafeArea,
-      fileInspectorPreferredVisible,
+      showInspectorColumn,
       fileInspectorPreferredWidth,
-      inspectorActive,
       layout,
       nativeWorkspace,
       showPrimarySidebar,
       sidebarFloats,
       width,
-      workspacePage,
     ],
   );
   // Routes still on the stack remember their reveal, so going back to one keeps the user's choice.
@@ -520,7 +526,7 @@ function AdaptiveWorkspaceLayoutContent(
     togglePrimarySidebar();
     return true;
   };
-  const sidebarCommands = primarySidebarPinned ? [] : (["toggleSidebar"] as const);
+  const sidebarCommands = primarySidebarPinned || presentation ? [] : (["toggleSidebar"] as const);
   useHardwareKeyboardCommand(sidebarCommands, handleToggleSidebarCommand);
   // Resizing into a column closes the sheet without this, so the inspector moves into the column.
   const dismissInspectorSheet = () => {
@@ -542,6 +548,10 @@ function AdaptiveWorkspaceLayoutContent(
     if (!layout.usesSplitView || !fileInspector.supported || activeThread === null) {
       return false;
     }
+    if (presentation?.mode === "fullscreen") {
+      presentation.onOpen();
+      return true;
+    }
     showInspector();
     if (props.workspaceRouteName === "ThreadFiles" || props.workspaceRouteName === "ThreadFile") {
       return true;
@@ -551,6 +561,8 @@ function AdaptiveWorkspaceLayoutContent(
   };
   useHardwareKeyboardCommand("files", handleOpenFilesCommand);
   const toggleAuxiliaryPane = () => {
+    if (presentation?.mode === "expanded") return presentation.onHide();
+    if (presentation?.mode === "fullscreen") return presentation.onOpen();
     if (fileInspector.supported) {
       setFileInspectorPreferredVisible((current) => !current);
       setInspectorSheetRoute(null);
@@ -954,7 +966,7 @@ function AdaptiveWorkspaceLayoutContent(
 
   // Rotating flips the overlay; until the new size reaches JS, predict the reset above.
   const sidebarOverRotates =
-    nativeWorkspace && nativeMetrics?.hasHinge === true && layout.usesSplitView;
+    !presentation && nativeWorkspace && nativeMetrics?.hasHinge === true && layout.usesSplitView;
   // The current orientation's panes already account for an inspector that needs the sidebar's room.
   const sidebarInLandscape =
     baseLayout.variant === "medium"
@@ -988,7 +1000,8 @@ function AdaptiveWorkspaceLayoutContent(
     () => ({ ...actions, layout, nativeInspectorWidth, workspacePageWidth }),
     [actions, layout, nativeInspectorWidth, workspacePageWidth],
   );
-  const sidebarToggleable = layout.usesSplitView && !primarySidebarPinned && !workspacePage;
+  const sidebarToggleable =
+    layout.usesSplitView && !primarySidebarPinned && !workspacePage && !presentation;
   const paneState = useMemo(
     () => ({
       panes,
@@ -1177,7 +1190,11 @@ function AdaptiveWorkspaceLayoutContent(
           panes={panes}
           content={workspaceInspector?.content}
           setAuxiliaryPaneWidth={setInspectorWidth}
-          onClose={() => setFileInspectorPreferredVisible(false)}
+          onClose={
+            presentation?.mode === "expanded"
+              ? presentation.onHide
+              : () => setFileInspectorPreferredVisible(false)
+          }
           onClosed={handleWorkspaceInspectorClosed}
         />
       </PaneContext>
