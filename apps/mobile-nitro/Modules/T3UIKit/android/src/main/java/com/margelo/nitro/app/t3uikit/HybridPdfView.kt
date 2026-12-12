@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,6 +42,9 @@ private constructor(
   private var cachedFile: File? = null
   private var tempFile: File? = null
   private var onLoadEndListener: Callback<(pageCount: Double) -> Unit>? = null
+  private var onPageChangeListener: Callback<(page: Double) -> Unit>? = null
+  private var scrollGeneration = -1L
+  private var reportedPage = 0
   private var onPasswordRequiredListener: Callback<(incorrect: Boolean) -> Unit>? = null
   private var onErrorListener: Callback<(message: String) -> Unit>? = null
   private var onLinkPressListener: Callback<(url: String) -> Unit>? = null
@@ -51,6 +55,10 @@ private constructor(
 
   override fun setOnLoadEnd(listener: Callback<(pageCount: Double) -> Unit>?) {
     onLoadEndListener = listener
+  }
+
+  override fun setOnPageChange(listener: Callback<(page: Double) -> Unit>?) {
+    onPageChangeListener = listener
   }
 
   override fun setOnPasswordRequired(listener: Callback<(incorrect: Boolean) -> Unit>?) {
@@ -95,6 +103,7 @@ private constructor(
         } else {
           val dest = File.createTempFile("t3pdf_", ".pdf", AndroidHost.context.cacheDir)
           val conn = URL(urlString).openConnection() as HttpURLConnection
+          conn.useCaches = false
           conn.connectTimeout = 15_000
           conn.readTimeout = 30_000
           val status = conn.responseCode
@@ -176,13 +185,34 @@ private constructor(
             }
             container.addView(imageView)
           }
-          if (startPage > 1 && startPage <= container.childCount) {
-            scrollView.post {
-              val target = container.getChildAt(startPage - 1)
-              if (target != null) scrollView.scrollTo(0, target.top)
-            }
+          if (container.childCount == 0) {
+            onLoadEndListener?.callAndForget(count.toDouble())
+            return@post
           }
-          onLoadEndListener?.callAndForget(count.toDouble())
+          val target = container.getChildAt(startPage.coerceIn(1, container.childCount) - 1)
+          target.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+              view: View,
+              left: Int,
+              top: Int,
+              right: Int,
+              bottom: Int,
+              oldLeft: Int,
+              oldTop: Int,
+              oldRight: Int,
+              oldBottom: Int
+            ) {
+              view.removeOnLayoutChangeListener(this)
+              scrollView.post restore@{
+                if (loadGeneration != gen) return@restore
+                scrollView.scrollTo(0, top + (bottom - top - scrollView.height) / 2)
+                reportedPage = 0
+                scrollGeneration = gen
+                reportPage()
+                onLoadEndListener?.callAndForget(count.toDouble())
+              }
+            }
+          })
         }
       } catch (_: SecurityException) {
         mainHandler.post {
@@ -205,6 +235,24 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    scrollView.setOnScrollChangeListener { _, _, _, _, _ -> reportPage() }
+  }
+
+  private fun reportPage() {
+    val listener = onPageChangeListener ?: return
+    if (scrollGeneration != loadGeneration) return
+    val midpoint = scrollView.scrollY + scrollView.height / 2
+    var index = container.childCount - 1
+    if (scrollView.scrollY == 0 || scrollView.canScrollVertically(1)) {
+      index = 0
+      while (index < container.childCount - 1 && container.getChildAt(index).bottom <= midpoint) {
+        index++
+      }
+    }
+    val page = index + 1
+    if (reportedPage == page) return
+    reportedPage = page
+    listener.callAndForget(page.toDouble())
   }
 
   companion object : HybridPdfViewSpec.Companion {
