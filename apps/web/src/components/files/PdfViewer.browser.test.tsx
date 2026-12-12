@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { useState } from "react";
+
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import "~/index.css";
@@ -44,7 +44,7 @@ vi.mock(import("./pdfDocument"), async (importOriginal) => {
   };
 });
 
-import PdfViewer, { type PdfViewState } from "./PdfViewer";
+import PdfViewer from "./PdfViewer";
 
 // Page 1 is a short banner whose title is drawn in two runs with a font change, so pdf.js
 // splits it into two text spans. Page 2 is a letter page rotated a quarter turn.
@@ -296,22 +296,19 @@ it("zooms on a Safari trackpad pinch, which arrives as gesture events", async ()
   }
 });
 
-it("keeps the point under a pinch in place when the parent stores each view change", async () => {
+it("keeps the point under a pinch in place while recording the reading position", async () => {
   const url = URL.createObjectURL(
     testPdf([
       { box: "0 0 612 792", rotate: 0, text: "BT /F1 24 Tf 30 700 Td (One) Tj ET" },
       { box: "0 0 612 792", rotate: 0, text: "BT /F1 24 Tf 30 700 Td (Two) Tj ET" },
     ]),
   );
-  // Like BrowserDocumentFrame: the parent re-renders the viewer on every view change.
-  function Host() {
-    const [view, setView] = useState<PdfViewState>({ page: 0, offset: 0, zoom: null, left: 0 });
-    return <PdfViewer src={url} title="Host PDF" initialView={view} onViewChange={setView} />;
-  }
   try {
     const container = document.createElement("div");
     container.style.cssText = "display:flex;width:500px;height:600px";
-    await using screen = await render(<Host />, { container });
+    await using screen = await render(<PdfViewer src={url} title="Host PDF" documentId="pinch" />, {
+      container,
+    });
     await expect.element(screen.getByText("1 / 2 pages"), { timeout: 10_000 }).toBeVisible();
     const region = screen.container.querySelector<HTMLElement>('[role="region"]')!;
     const canvas = () => region.querySelector<HTMLCanvasElement>('canvas[aria-label="Page 1"]')!;

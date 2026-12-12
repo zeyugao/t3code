@@ -258,6 +258,7 @@ function FileContent(props: {
   readonly initialLine: number | null;
   readonly previewRequest?: () => void;
   readonly position?: FileReadingPosition;
+  readonly pdfPage?: number;
   readonly viewerScope: ViewerScope;
   readonly focused: boolean;
   readonly captureRef: Ref<FileScrollCapture>;
@@ -363,7 +364,14 @@ function FileContent(props: {
   }
 
   if (props.activeMode === "preview" && isBrowserFile) {
-    return <WorkspaceFileWebPreview key={props.previewRevision} uri={props.previewUri} />;
+    return (
+      <WorkspaceFileWebPreview
+        key={props.previewRevision}
+        uri={props.previewUri}
+        page={props.pdfPage}
+        onPageChange={(page) => positionWriter.current?.(page)}
+      />
+    );
   }
 
   if (props.fileError && contents === null) {
@@ -1685,7 +1693,13 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             icon: "arrow.clockwise",
             inline: false,
             onPress: async () => {
-              if (isVideoFile || isAudioFile || isEpubFile) await assetPreview.refresh();
+              if (
+                isVideoFile ||
+                isAudioFile ||
+                isEpubFile ||
+                filePreviewKind({ name: relativePath }) === "pdf"
+              )
+                await assetPreview.refresh();
               setPreviewRevision((current) => current + 1);
             },
           } as const)
@@ -1923,6 +1937,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             focused && previewRequest?.openingKey === openingKey ? previewRequest.finish : undefined
           }
           position={tab?.position}
+          pdfPage={tab?.pdfPage}
           viewerScope={viewerScope}
           focused={focused}
           captureRef={captureRef}
