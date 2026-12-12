@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import * as Schema from "effect/Schema";
 import {
   useEffect,
   useEffectEvent,
@@ -17,6 +18,7 @@ import { m } from "~/i18n/messages";
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
+import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { cn } from "~/lib/utils";
 import { resolveShortcutCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -46,15 +48,48 @@ import {
   stepPdfZoom,
   visiblePdfPages,
 } from "./pdfLayout";
+import { createPositionMemory } from "./previewPosition";
 import "./pdfViewer.css";
 
 const MAX_PAGES = 2000;
 const MAX_FIND_TEXT = 4 * 1024 * 1024;
 
 const MAX_POSITIONS = 50;
-type PdfPosition = PdfViewState & { width: number; ratios: readonly number[] };
-// Thread switches unmount the preview; retain only the most recent documents.
-const positions = new Map<string, PdfPosition>();
+const PDF_POSITION_SAVE_INTERVAL_MS = 250;
+const PDF_POSITIONS_KEY = "t3code:pdf-reading-positions";
+const PdfView = Schema.Struct({
+  page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  offset: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  zoom: Schema.NullOr(Schema.Finite.check(Schema.isGreaterThan(0))),
+  left: Schema.Finite,
+  width: Schema.Finite.check(Schema.isGreaterThan(0)),
+});
+const StoredPdfViews = Schema.Array(Schema.Tuple([Schema.String, PdfView]));
+type PdfPosition = {
+  view: typeof PdfView.Type;
+  revisionKey: string | undefined;
+  ratios: readonly number[];
+};
+const positions = createPositionMemory<PdfPosition>(MAX_POSITIONS);
+
+function readStoredPdfViews(): Map<string, typeof PdfView.Type> {
+  try {
+    return new Map(getLocalStorageItem(PDF_POSITIONS_KEY, StoredPdfViews) ?? []);
+  } catch {
+    return new Map();
+  }
+}
+
+function persistPdfView(documentId: string) {
+  const view = positions.get(documentId)?.view;
+  if (!view) return;
+  try {
+    const views = readStoredPdfViews();
+    views.delete(documentId);
+    views.set(documentId, view);
+    setLocalStorageItem(PDF_POSITIONS_KEY, Array.from(views).slice(-MAX_POSITIONS), StoredPdfViews);
+  } catch {}
+}
 
 type PdfLink = { box: readonly [number, number, number, number] } & (
   | { url: string }
@@ -70,13 +105,6 @@ async function pdfLinkPage(pdf: PDFDocumentProxy, dest: unknown): Promise<number
   if (typeof ref !== "object" || ref === null) return null;
   return pdf.getPageIndex(ref as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
 }
-
-export type PdfViewState = {
-  page: number;
-  offset: number;
-  zoom: number | null;
-  left: number;
-};
 
 function PdfPage(props: {
   document: PDFDocumentProxy;
@@ -261,20 +289,36 @@ export default function PdfViewer(props: {
   src: string;
   title: string;
   isLocalFile?: boolean | undefined;
-  positionKey?: string;
-  initialView?: PdfViewState;
-  onViewChange?: (view: PdfViewState) => void;
+  revisionKey?: string;
+  documentId?: string | undefined;
   onOpenLink?: (url: string, event: MouseEvent) => void;
   actions?: ReactNode;
 }) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const [savedPosition] = useState(() =>
-    props.positionKey === undefined ? undefined : positions.get(props.positionKey),
+  const { documentId, revisionKey } = props;
+  const positionKey = documentId ?? revisionKey ?? null;
+  const [savedPosition] = useState(() => positions.get(positionKey));
+  const [initialView] = useState(
+    () =>
+      savedPosition?.view ??
+      (documentId === undefined ? undefined : readStoredPdfViews().get(documentId)),
   );
-  const [initialView] = useState<PdfViewState>(
-    () => savedPosition ?? props.initialView ?? { page: 0, offset: 0, zoom: null, left: 0 },
-  );
+  const savedRatios =
+    savedPosition?.revisionKey === revisionKey ? savedPosition?.ratios : undefined;
+  const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Flush the current reading position when the app reloads or the preview unmounts.
+  useEffect(() => {
+    if (documentId === undefined) return;
+    const persist = () => persistPdfView(documentId);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      clearTimeout(positionSaveTimer.current);
+      positionSaveTimer.current = undefined;
+      persist();
+    };
+  }, [documentId]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadTooLarge, setDownloadTooLarge] = useState<PreviewFailure | null>(null);
@@ -293,7 +337,7 @@ export default function PdfViewer(props: {
     setPdf(null);
   }
   const [ratios, setRatios] = useState<readonly number[]>([]);
-  const [zoom, setZoom] = useState(initialView.zoom);
+  const [zoom, setZoom] = useState(initialView?.zoom ?? null);
   const [pageWidth, setPageWidth] = useState(612);
   const [viewport, setViewport] = useState({ width: 600, height: 800 });
   const [scrolled, setScrolled] = useState({ top: 0, width: 0, pdf });
@@ -306,7 +350,7 @@ export default function PdfViewer(props: {
   const scroll = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const zoomAnchor = useRef<{ page: number; offset: number; width: number } | null>(null);
-  const initialPage = initialView.page;
+  const initialPage = initialView?.page ?? 0;
   const ready = pdf !== null && error === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Focus the Find input once it mounts.
   useLayoutEffect(() => {
@@ -365,8 +409,8 @@ export default function PdfViewer(props: {
         if (controller.signal.aborted) return;
         setPageWidth(first.width);
         setRatios(
-          savedPosition?.ratios.length === document.numPages
-            ? savedPosition.ratios
+          savedRatios?.length === document.numPages
+            ? savedRatios
             : Array.from(
                 { length: document.numPages },
                 (_, index) => sizes[index] ?? first.height / first.width,
@@ -388,7 +432,7 @@ export default function PdfViewer(props: {
       clearTimeout(timeout);
       void task?.destroy();
     };
-  }, [src, revision, initialPage, savedPosition, allowLargeFile]);
+  }, [src, revision, initialPage, savedRatios, allowLargeFile]);
   const retry = () => {
     closeFind();
     setError(null);
@@ -427,30 +471,38 @@ export default function PdfViewer(props: {
   const jumpToPage = useEffectEvent((index: number) => {
     scroll.current?.scrollTo({ top: pdfPageScrollTop(offsets, index) });
   });
-  const saveView = (node: HTMLDivElement, notify = true) => {
+  const saveView = (node: HTMLDivElement) => {
+    if (!pdf || positionKey === null || node.clientWidth === 0) return;
     const page = currentPdfPage(offsets, ratios.length, node.scrollTop);
-    if (!pdf) return;
-    const view = {
-      page,
-      offset: Math.max(0, node.scrollTop - (offsets[page]! - 16)),
-      zoom,
-      left: node.scrollLeft,
-    };
-    if (notify) props.onViewChange?.(view);
-    if (props.positionKey !== undefined) {
-      positions.delete(props.positionKey);
-      positions.set(props.positionKey, { ...view, width, ratios });
-      const oldest = positions.keys().next();
-      if (positions.size > MAX_POSITIONS && !oldest.done) positions.delete(oldest.value);
+    positions.set(positionKey, {
+      view: {
+        page,
+        offset: Math.max(0, node.scrollTop - (offsets[page]! - 16)),
+        zoom,
+        left: node.scrollLeft,
+        width,
+      },
+      revisionKey,
+      ratios,
+    });
+    if (documentId !== undefined && positionSaveTimer.current === undefined) {
+      positionSaveTimer.current = setTimeout(() => {
+        positionSaveTimer.current = undefined;
+        persistPdfView(documentId);
+      }, PDF_POSITION_SAVE_INTERVAL_MS);
     }
   };
   const restoreView = useEffectEvent(() => {
     const node = scroll.current;
     if (!pdf || !node) return;
-    node.scrollTo({
-      top: pdfRestoredScrollTop(ratios, width, initialView, savedPosition?.width),
-      left: initialView.left,
-    });
+    node.scrollTo(
+      initialView === undefined
+        ? { top: 0, left: 0 }
+        : {
+            top: pdfRestoredScrollTop(ratios, width, initialView, initialView.width),
+            left: initialView.left,
+          },
+    );
     setScrolled({ top: node.scrollTop, width, pdf });
     saveView(node);
   });
@@ -493,7 +545,7 @@ export default function PdfViewer(props: {
         top: offsets[anchor.page]! - 16 + (anchor.offset * width) / anchor.width,
       });
     } else if (resized) node.scrollTo({ top: scrollTop });
-    saveView(node, anchor !== null);
+    saveView(node);
   });
   const firstMatch = matches[0];
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scroll to the first asynchronous search result after its measured page offsets have committed.

@@ -372,7 +372,9 @@ export function WorkspaceBrowserPreview(props: {
       </div>
     );
   }
-  const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
+  const documentId = pdf
+    ? JSON.stringify([props.environmentId, props.absolutePath])
+    : `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
   return (
     <BrowserDocumentFrame
       src={`${url}${revisionSuffix}`}

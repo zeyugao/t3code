@@ -673,9 +673,10 @@ it("finds text in a rendered Markdown attachment while focus is on the panel hea
 
 it("keeps a workspace PDF open across URL renewals and reloads it when the file changes", async () => {
   const { WorkspaceBrowserPreview } = await import("./FilePreviewPanel");
+  pdfOpens.length = 0;
   using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
-  const original = URL.createObjectURL(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
-  const edited = URL.createObjectURL(new Blob(["%PDF-1.4 edited"], { type: "application/pdf" }));
+  const original = URL.createObjectURL(planningPdf());
+  const edited = URL.createObjectURL(planningPdf(["Quarterly outlook", "Delivery milestones"]));
   const preview = (mutation: string) => (
     <WorkspaceBrowserPreview
       environmentId={EnvironmentId.make("test")}
@@ -694,9 +695,12 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
     fileRevision: "one",
   });
   try {
+    const loaded = nextPdfLoad();
     await using screen = await render(preview("first"));
-    const opened = screen.container.querySelector("iframe");
-    expect(opened?.src.startsWith(original)).toBe(true);
+    await loaded;
+    const region = screen.getByRole("region", { name: "Planning PDF" });
+    await expect.element(screen.getByText("1 / 3 pages")).toBeVisible();
+    const opened = region.element();
 
     // An agent command renews the signed URL but leaves the file alone.
     assetUrlState.mockReturnValue({
@@ -707,18 +711,19 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
     });
     await screen.rerender(preview("second"));
     expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second");
-    expect(screen.container.querySelector("iframe")).toBe(opened);
+    expect(region.element()).toBe(opened);
 
     assetUrlState.mockReturnValue({
       _tag: "Success",
-      url: edited,
+      url: `${edited}#changed`,
       expiresAt: 0,
       fileRevision: "two",
     });
+    const reloaded = nextPdfLoad();
     await screen.rerender(preview("third"));
-    const reloaded = screen.container.querySelector("iframe");
-    expect(reloaded).not.toBe(opened);
-    expect(reloaded?.src.startsWith(edited)).toBe(true);
+    await reloaded;
+    await expect.element(screen.getByText("1 / 2 pages")).toBeVisible();
+    expect(region.element()).not.toBe(opened);
 
     // Servers without revisions hold the preview back until a fresh grant arrives.
     assetUrlState.mockReturnValue({
@@ -728,10 +733,12 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
       waiting: true,
     });
     await screen.rerender(preview("fourth"));
-    expect(screen.container.querySelector("iframe")).toBeNull();
-    assetUrlState.mockReturnValue({ _tag: "Success", url: original, expiresAt: 0 });
+    await expect.element(region).not.toBeInTheDocument();
+    assetUrlState.mockReturnValue({ _tag: "Success", url: `${original}#refresh`, expiresAt: 0 });
+    const refreshed = nextPdfLoad();
     await screen.rerender(preview("fourth"));
-    expect(screen.container.querySelector("iframe")?.src.startsWith(original)).toBe(true);
+    await refreshed;
+    await expect.element(screen.getByText("1 / 3 pages")).toBeVisible();
   } finally {
     URL.revokeObjectURL(original);
     URL.revokeObjectURL(edited);
@@ -839,31 +846,39 @@ it("keeps a workspace PDF's page, offset and zoom when a new revision reloads it
   assetUrlState.mockReset();
   pdfOpens.length = 0;
   const { WorkspaceBrowserPreview } = await import("./FilePreviewPanel");
+  const environmentId = EnvironmentId.make("pdf-reading-position");
   using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(false);
   const original = URL.createObjectURL(planningPdf());
   // A taller first page moves page 2, so only a page-relative restore lands on the same spot.
   const updated = URL.createObjectURL(
     planningPdf(["Quarterly outlook", "Delivery milestones", "Updated budget"], 500),
   );
-  const preview = (src: string, mutation: string, path = "/repo/planning.pdf") => {
+  const preview = (
+    src: string,
+    refreshRevision = 0,
+    waiting = false,
+    path = "/repo/planning.pdf",
+  ) => {
     assetUrlState.mockReturnValue({
       _tag: "Success",
       url: `${src}#preview`,
       expiresAt: Date.now() + 3_600_000,
+      waiting,
     });
     return (
       <div className="flex h-[600px] w-[320px]">
         <WorkspaceBrowserPreview
-          environmentId={EnvironmentId.make("test")}
+          environmentId={environmentId}
           threadRef={{
-            environmentId: EnvironmentId.make("test"),
+            environmentId,
             threadId: ThreadId.make(original),
           }}
           draft={false}
           absolutePath={path}
           workspaceRoot="/repo"
           title="Planning PDF"
-          workspaceMutationId={mutation}
+          workspaceMutationId={null}
+          refreshRevision={refreshRevision}
         />
       </div>
     );
@@ -875,7 +890,7 @@ it("keeps a workspace PDF's page, offset and zoom when a new revision reloads it
   };
   try {
     const loaded = nextPdfLoad();
-    await using screen = await render(preview(original, "one"));
+    await using screen = await render(preview(original));
     await loaded;
     await expect.element(screen.getByText("1 / 3 pages", { exact: true })).toBeVisible();
     using workers = vi.spyOn(window, "Worker");
@@ -897,14 +912,19 @@ it("keeps a workspace PDF's page, offset and zoom when a new revision reloads it
     });
     const savedOffset = offset();
 
-    await reload(screen, preview(updated, "two"));
+    // Older servers briefly unmount the viewer while the manual refresh requests a new URL.
+    await screen.rerender(preview(original, 1, true));
+    await expect
+      .element(screen.getByRole("region", { name: "Planning PDF" }))
+      .not.toBeInTheDocument();
+    await reload(screen, preview(updated, 1));
     await expect.element(screen.getByText("2 / 3 pages", { exact: true })).toBeVisible();
     expect(screen.container.textContent).toContain(zoom);
     expect(region().scrollLeft).toBe(80);
     expect(offset()).toBeCloseTo(savedOffset, 0);
     expect(workers).not.toHaveBeenCalled();
 
-    await reload(screen, preview(updated, "two", "/repo/another.pdf"));
+    await reload(screen, preview(updated, 1, false, "/repo/another.pdf"));
     await expect.element(screen.getByText("1 / 3 pages", { exact: true })).toBeVisible();
     expect(screen.container.textContent).toContain("Fit width");
     expect(region().scrollTop).toBe(0);

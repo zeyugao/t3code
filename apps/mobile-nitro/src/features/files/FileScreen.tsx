@@ -24,7 +24,7 @@ import {
 } from "../../navigation/splitView.ts";
 import { copyText } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useAssetUrl } from "../../state/assets.ts";
+import { refreshAssetUrl, useAssetUrl } from "../../state/assets.ts";
 import { useFilesystemReadAccess } from "../../state/filesystem.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -40,7 +40,7 @@ import { DelimitedFilePreview } from "./DelimitedFilePreview.tsx";
 import { EpubFilePreview } from "./EpubFilePreview.tsx";
 import { ExternalFilePreview, FittedImage, urlMenuItems } from "./FilePreviews.tsx";
 import { ThreadFilesInspectorPane } from "./FilesScreen.tsx";
-import { PdfFilePreview } from "./PdfFilePreview.tsx";
+import { WorkspacePdfFilePreview } from "./PdfFilePreview.tsx";
 import { SourceView } from "./SourceView.tsx";
 import { SvgFilePreview } from "./SvgFilePreview.tsx";
 import { useThreadWorkspace } from "./threadWorkspace.ts";
@@ -75,7 +75,9 @@ function workspaceAssetResource(
   threadRef: ScopedThreadRef,
   cwd: string,
   path: string,
+  isDraft: boolean,
 ): AssetResource {
+  if (isDraft) return { _tag: "draft-workspace-file", cwd, path };
   const kind = filePreviewKind({ name: path });
   return {
     _tag:
@@ -98,7 +100,7 @@ export function ThreadFileScreen() {
     environmentId: params.environmentId,
     threadId: params.threadId,
   }));
-  const { cwd, projectName } = useThreadWorkspace(threadRef);
+  const { cwd, isDraft, projectName } = useThreadWorkspace(threadRef);
   const access = useFilesystemReadAccess(params.environmentId);
   const theme = useTheme();
   const m = useMessages();
@@ -185,7 +187,7 @@ export function ThreadFileScreen() {
     <>
       {canUseInspector ? <SplitInspector config={inspectorConfig} /> : null}
       {isAssetView(view) ? (
-        <AssetFile key={params.path} {...fileProps} view={view} />
+        <AssetFile key={params.path} {...fileProps} view={view} isDraft={isDraft} />
       ) : (
         <TextFile
           key={params.path}
@@ -208,13 +210,18 @@ interface FileProps {
 }
 
 /** A binary, media, archive, or document file shown through its signed URL. */
-function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
+function AssetFile(props: FileProps & { readonly view: AssetViewKind; readonly isDraft: boolean }) {
   const theme = useTheme();
   const m = useMessages();
-  const url = useAssetUrl(
-    props.threadRef.environmentId,
-    workspaceAssetResource(props.threadRef, props.cwd, props.path),
-  );
+  const { environmentId } = props.threadRef;
+  const resource = workspaceAssetResource(props.threadRef, props.cwd, props.path, props.isDraft);
+  const url = useAssetUrl(environmentId, resource);
+  const [revision, setRevision] = useState(0);
+  const pdfUrl =
+    url === null || revision === 0
+      ? url
+      : `${url}${url.includes("?") ? "&" : "?"}revision=${revision}`;
+  const fileKey = JSON.stringify([environmentId, resolveWorkspaceFilePath(props.path, props.cwd)]);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -236,6 +243,20 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
               icon: "doc.on.doc",
               onPress: () => copyText(props.path),
             },
+            ...(props.view === "pdf"
+              ? [
+                  {
+                    id: "refresh",
+                    title: m(msg("Refresh")),
+                    icon: "arrow.clockwise",
+                    onPress: () => {
+                      void refreshAssetUrl(environmentId, resource).finally(() =>
+                        setRevision((current) => current + 1),
+                      );
+                    },
+                  },
+                ]
+              : []),
             ...urlMenuItems(
               url,
               m,
@@ -247,7 +268,7 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
       {props.view === "image" ? (
         <FittedImage url={url} />
       ) : props.view === "pdf" ? (
-        <PdfFilePreview url={url} />
+        <WorkspacePdfFilePreview key={fileKey} fileKey={fileKey} url={pdfUrl} />
       ) : props.view === "video" ? (
         <VideoFilePreview url={url} media={{ name: props.title }} />
       ) : props.view === "audio" ? (

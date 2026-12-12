@@ -15,6 +15,7 @@ export declare class PdfView extends View {
   /** 1-based page number to open at (clamped to document bounds). */
   initialPage: number;
   setOnLoadEnd(listener: ((pageCount: number) => void) | undefined): void;
+  setOnPageChange(listener: ((page: number) => void) | undefined): void;
   setOnPasswordRequired(listener: ((incorrect: boolean) => void) | undefined): void;
   setOnError(listener: ((message: string) => void) | undefined): void;
   setOnLinkPress(listener: ((url: string) => void) | undefined): void;

@@ -5,8 +5,17 @@ import { WebView } from "react-native-webview";
 
 import { FilePreviewLoading, FilePreviewNotice } from "../features/files/FilePreviewFeedback";
 import { webViewDecelerationRate } from "../lib/webViewDecelerationRate";
+import { NativePdfPreview, type PdfPreviewProps } from "./NativePdfPreview";
 
-export function PdfPreview(props: { readonly uri: string }) {
+export function PdfPreview(props: PdfPreviewProps) {
+  return props.onPageChange === undefined ? (
+    <BrowserPdfPreview uri={props.uri} />
+  ) : (
+    <NativePdfPreview {...props} />
+  );
+}
+
+function BrowserPdfPreview(props: { readonly uri: string }) {
   const gt = useGT();
   const [error, setError] = useState<string | null>(null);
   return (
