@@ -4,6 +4,8 @@ import type { InspectorContent } from "../features/layout/inspector-panes";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
 
 export const NativeWorkspaceModeContext = createContext(false);
+/** UIKit has no previous controller for the first page in a separate detail stack. */
+export const NativeDetailRootKeyContext = createContext<string | null>(null);
 /**
  * Each workspace tab slot renders the same routes, so header options a screen sets are kept per
  * slot (by route key) instead of on the shared route: a slot's header then never shows options

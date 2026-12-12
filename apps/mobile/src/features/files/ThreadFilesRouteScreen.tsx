@@ -49,7 +49,8 @@ import {
   mediaMimeTypeFromExtension,
 } from "@t3tools/shared/filePreview";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FileEditor, type FileEditorControls, type FileEditorHandle } from "./FileEditor";
+import { FileEditor, type FileEditorHandle } from "./FileEditor";
+import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { FileHeader, type FileHeaderProps } from "./FileHeader";
 import { fileEditDraftStore, useFileEditDraftIndex } from "./file-edit-draft-store";
 import {
@@ -90,6 +91,8 @@ import { projectEnvironment } from "../../state/projects";
 import type { AssetUrlFailureReason } from "../../state/asset-url-state";
 import { Inspector, useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
+import { InspectorCloseContext } from "../layout/inspector-bar-store";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
@@ -172,6 +175,7 @@ function FilesBrowserHeader(props: {
   readonly onRefresh: () => void;
   readonly onBack: () => void;
   readonly action?: AppBarAction;
+  readonly showBack?: boolean;
   readonly drafts?: AppBarMenu;
   readonly showSearch?: boolean;
   readonly trailing?: ReactNode;
@@ -183,6 +187,11 @@ function FilesBrowserHeader(props: {
       title={gt({ context: "screen title, workspace files" })`Files`}
       subtitle={props.projectName}
       onBack={props.onBack}
+      backInSplitView={
+        props.showBack
+          ? { accessibilityLabel: gt`Back`, icon: "chevron.left", onPress: props.onBack }
+          : undefined
+      }
       guardBack={false}
       hideBottomBorder
       matchSearchSurface={showSearch}
@@ -810,7 +819,70 @@ function useViewerScrollCapture(
   return { captureRef, captureBeforeAction, cancelPendingAction, currentActionId };
 }
 
+type FileLayout = NonNullable<FileHeaderProps["layout"]>;
+
+// Moving between the chat inspector and the main pane remounts the viewer. Keep the edit lease on the route.
+function useFileViewerSession(params: FileViewerRouteParams) {
+  const workspace = useThreadFilesWorkspace(params);
+  const { cwd, environmentId, relativePath } = workspace;
+  const targetPath =
+    cwd !== null && relativePath !== null ? resolveWorkspaceFilePath(cwd, relativePath) : null;
+  const editTarget: FileEditTarget | null =
+    environmentId !== null &&
+    cwd !== null &&
+    targetPath !== null &&
+    relativePath !== null &&
+    resolveWorkspaceRelativeFilePath(cwd, targetPath) === relativePath
+      ? { environmentId, cwd, relativePath }
+      : null;
+  const editKey = editTarget === null ? null : fileEditKey(editTarget);
+  const [editSession, setEditSession] = useState<FileEditSession | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A mounted edit session holds the file's draft lease.
+  useLayoutEffect(
+    () => () => {
+      if (editSession !== null) fileEditDraftStore.release(editSession.lease);
+    },
+    [editSession],
+  );
+  if (editSession && fileEditKey(editSession.initial.target) !== editKey) setEditSession(null);
+  return { ...workspace, targetPath, editTarget, editKey, editSession, setEditSession };
+}
+
 export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
+  const { fileInspector } = useWorkspacePaneState();
+  const session = useFileViewerSession(props.route.params);
+  const [view, setView] = useState<FileLayout>("chat");
+  const [railActions, setRailActions] = useState<ReadonlyArray<AppBarAction>>();
+  const verticalBar = (useNativeLayoutMetrics()?.verticalBarEdge ?? "none") !== "none";
+  if (!fileInspector.supported || !props.route.params.threadId)
+    return <FileViewer {...props} session={session} />;
+
+  const registerRail = verticalBar && view === "chat" ? setRailActions : undefined;
+  const viewer = (
+    <FileViewer {...props} session={session} layout={{ view, setView, registerRail }} />
+  );
+  return view === "chat" ? (
+    <ThreadRouteScreen
+      route={props.route}
+      inspectorFileRequest={props.route.params.path}
+      inspectorActions={verticalBar ? railActions : undefined}
+      renderInspector={() => viewer}
+    />
+  ) : (
+    viewer
+  );
+}
+
+function FileViewer(
+  props: ThreadFileRouteScreenProps & {
+    readonly session: ReturnType<typeof useFileViewerSession>;
+    readonly layout?: {
+      view: FileLayout;
+      setView: (view: FileLayout) => void;
+      registerRail?: FileHeaderProps["registerRail"];
+    };
+  },
+) {
   const navigation = useNavigation<NativeStackNavigationProp<ReactNavigation.RootParamList>>();
   const route = useRoute();
   const focused = useIsFocused();
@@ -824,8 +896,19 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const { appearance, setCodeWordBreak } = useAppearancePreferences();
   const params = props.route.params;
   const targetLine = normalizeRouteLine(firstRouteParam(params.line));
-  const { cwd, environmentId, projectName, relativePath, selectedThread, threadId } =
-    useThreadFilesWorkspace(props.route.params);
+  const {
+    cwd,
+    environmentId,
+    projectName,
+    relativePath,
+    selectedThread,
+    threadId,
+    targetPath,
+    editTarget,
+    editKey,
+    editSession,
+    setEditSession,
+  } = props.session;
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -841,8 +924,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     messages,
   );
   const { canReadFiles } = fileAccess;
-  const targetPath =
-    cwd !== null && relativePath !== null ? resolveWorkspaceFilePath(cwd, relativePath) : null;
   const metadata = useEnvironmentQuery(
     canReadFiles && environmentId !== null && targetPath !== null
       ? projectEnvironment.fileMetadata({ environmentId, input: { path: targetPath } })
@@ -902,32 +983,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   if (nextOpening !== opening) setOpening(nextOpening);
   const consumedRequest = useRef<number | null>(null);
   const [textSelection, setTextSelection] = useState<{ path: string; line?: number } | null>(null);
-  const [editSession, setEditSession] = useState<FileEditSession | null>(null);
   const editorRef = useRef<FileEditorHandle>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A mounted edit session holds the file's draft lease.
-  useLayoutEffect(
-    () => () => {
-      if (editSession !== null) fileEditDraftStore.release(editSession.lease);
-    },
-    [editSession],
-  );
   const canWrite = useAtomValue(
     environmentId === null
       ? NO_FILE_WRITE_PERMISSION
       : projectEnvironment.saveFile.permissionAtom(environmentId),
   );
   const connected = fileEnvironment.connection?.phase === "connected";
-  const editTarget: FileEditTarget | null =
-    environmentId !== null &&
-    cwd !== null &&
-    targetPath !== null &&
-    relativePath !== null &&
-    resolveWorkspaceRelativeFilePath(cwd, targetPath) === relativePath
-      ? { environmentId, cwd, relativePath }
-      : null;
-  const editKey = editTarget === null ? null : fileEditKey(editTarget);
-  const editIndex = useFileEditDraftIndex(canReadFiles ? editTarget : null);
-  const editorActive = editSession !== null && fileEditKey(editSession.initial.target) === editKey;
+  const editorActive = editSession !== null;
+  // The editor owns live input. Only the reader needs to subscribe to draft text.
+  const editIndex = useFileEditDraftIndex(canReadFiles && !editorActive ? editTarget : null);
+  if (textSelection && textSelection.path !== relativePath) setTextSelection(null);
   const [previewRevision, setPreviewRevision] = useState(0);
   const openingKey = JSON.stringify([
     viewerScope?.key,
@@ -968,7 +1034,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       ? preferences.value[preferenceKey]
       : undefined;
   const initialMode = preferredMode ?? defaultViewMode(relativePath);
-  const activeMode = opening.forceSource ? "source" : (tab?.mode ?? initialMode);
+  const activeMode =
+    opening.forceSource || (editorActive && supportsSourceEditor)
+      ? "source"
+      : (tab?.mode ?? initialMode);
   const setMode = (mode: FileViewMode) => {
     if (relativePath === null) return;
     const rememberMode = () => {
@@ -1264,7 +1333,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const handleRetryPreview = () => {
     void assetPreview.refresh().finally(() => setPreviewRevision((current) => current + 1));
   };
-  const storedDraft = canReadFiles ? fileEditDraftStore.get(editKey) : undefined;
+  const storedDraft = editIndex.draft;
   const sourceText =
     storedDraft?.text ?? fileContents ?? (editorActive ? editSession.initial.text : null);
   const unifiedSource =
@@ -1365,7 +1434,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     fileContents !== null &&
     !selectingText &&
     !editorActive;
-  const sourceCommentData = useMemo(() => {
+  const sourceCommentData = (() => {
     if (!canQuoteLines || relativePath === null || fileContents === null) {
       return {
         commentTargetsByRowId: new Map(),
@@ -1376,18 +1445,15 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       relativePath,
       prepareSourceFileDocument(fileContents).lines,
     );
-  }, [canQuoteLines, fileContents, relativePath]);
-  const fileSelectionSection = useMemo(
-    () =>
-      canQuoteLines && relativePath !== null && fileContents !== null
-        ? {
-            id: `file:${relativePath}`,
-            title: FILE_COMMENT_SECTION_TITLE,
-            diff: fileContents,
-          }
-        : null,
-    [canQuoteLines, fileContents, relativePath],
-  );
+  })();
+  const fileSelectionSection =
+    canQuoteLines && relativePath !== null && fileContents !== null
+      ? {
+          id: `file:${relativePath}`,
+          title: FILE_COMMENT_SECTION_TITLE,
+          diff: fileContents,
+        }
+      : null;
   const [quotedToastCount, setQuotedToastCount] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- auto-dismisses the quote confirmation toast after a short delay
   useEffect(() => {
@@ -1483,9 +1549,27 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     canReadFiles && directoryPath !== null,
     openDraft,
   );
-  const hasFileInspector = threadId !== null && environmentId !== null && cwd !== null;
-  const renderInspector = () =>
-    environmentId !== null && cwd !== null ? (
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const layout = props.layout;
+  const view = layout?.view;
+  const usesPicker = view === "chat" || view === "fullscreen";
+  const openPicker = () => afterEditorInput(() => setPickerOpen(true));
+  const hasFileInspector =
+    !usesPicker && threadId !== null && environmentId !== null && cwd !== null;
+  const expand = () =>
+    afterEditorInput(() =>
+      captureBeforeAction(() => layout?.setView(view === "chat" ? "expanded" : "fullscreen")),
+    );
+  const collapseOrLeave = () =>
+    afterEditorInput(() =>
+      captureBeforeAction(() => {
+        if (layout) layout.setView(view === "fullscreen" ? "expanded" : "chat");
+        else leaveViewer();
+      }),
+    );
+  const renderInspector = () => {
+    if (environmentId === null || cwd === null) return null;
+    const list = (
       <ThreadFileNavigatorPane
         cwd={directoryPath ?? cwd}
         environmentId={environmentId}
@@ -1502,25 +1586,45 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         onSelectOpenFile={navigateToFile}
         onSelectFile={handleSelectFile}
       />
-    ) : null;
-  const inspector = hasFileInspector ? (
-    <Inspector
-      content={{
-        active: "files",
-        resetKeys: [threadId, cwd],
-        panes: [{ key: "files", render: renderInspector }],
-      }}
-    />
-  ) : null;
+    );
+    return view === "expanded" ? (
+      <InspectorCloseContext value={false}>{list}</InspectorCloseContext>
+    ) : (
+      list
+    );
+  };
+  const filesPane = {
+    active: "files",
+    resetKeys: [threadId, cwd],
+    panes: [{ key: "files", render: renderInspector }],
+  };
   const withInspector = (content: ReactNode) => (
     <>
-      {inspector}
+      {view === "fullscreen" ? (
+        <Inspector
+          content={{ active: "files", panes: [], presentation: { mode: view, onOpen: openPicker } }}
+        />
+      ) : view === "expanded" ? (
+        <Inspector content={{ ...filesPane, presentation: { mode: view, onHide: expand } }} />
+      ) : hasFileInspector ? (
+        <Inspector content={filesPane} />
+      ) : null}
+      {usesPicker ? (
+        <WorkspaceInspectorSheet
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          content={filesPane}
+        />
+      ) : null}
       {content}
     </>
   );
 
-  const handleBack = () =>
-    selectingText ? setTextSelection(null) : captureBeforeAction(leaveViewer);
+  const handleBack = () => {
+    if (selectingText) setTextSelection(null);
+    else if (view === "expanded" || view === "fullscreen") collapseOrLeave();
+    else captureBeforeAction(leaveViewer);
+  };
   const stillViewingFile = () => {
     const state = navigation.getState();
     const active = state.routes[state.index];
@@ -1546,7 +1650,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       navigation.dispatch(action);
     } else leaveViewer();
   }
-  const handleCloseFile = (editor?: FileEditorControls) => {
+  const handleCloseFile = () => {
     const draft = fileEditDraftStore.get(editKey);
     if (!draft) {
       closeActiveTab();
@@ -1555,9 +1659,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     Dialog.alert(gt`Close file with unsaved changes?`, undefined, [
       { text: gt`Cancel`, style: "cancel" },
       { text: gt`Keep draft`, onPress: closeActiveTab },
-      ...(editor?.saveThen && !editor.confirm.disabled
-        ? [{ text: gt`Save`, onPress: () => editor.saveThen?.(closeActiveTab) }]
-        : []),
       {
         text: gt`Discard draft`,
         style: "destructive",
@@ -1581,36 +1682,37 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     setFileRefreshCount((count) => count + 1);
     return fileQuery.refresh();
   };
+  const modeActions = (path: string): AppBarMenu["items"] => {
+    if (!canReadFiles || !canPreview || isImageFile || isVideoFile || isAudioFile || isEpubFile)
+      return [];
+    const table = filePreviewDelimiter({ name: path }) !== null;
+    return [
+      {
+        id: "preview",
+        title: table
+          ? gt({ context: "file view mode" })`Table`
+          : gt({ context: "file view mode" })`Preview`,
+        icon: table ? "tablecells" : "eye",
+        selected: resolvedActiveMode === "preview",
+        onPress: () => setMode("preview"),
+      },
+      {
+        id: "source",
+        title: gt({ context: "file view mode, raw source text" })`Source`,
+        icon: "doc.text",
+        selected: resolvedActiveMode === "source",
+        onPress: () => setMode("source"),
+      },
+    ];
+  };
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
-    const canToggleMode = canPreview && !isImageFile && !isVideoFile && !isAudioFile && !isEpubFile;
     return [
-      canToggleMode
-        ? ({
-            id: "preview",
-            title: filePreviewDelimiter({ name: relativePath })
-              ? gt({ context: "file view mode" })`Table`
-              : gt({ context: "file view mode" })`Preview`,
-            icon: filePreviewDelimiter({ name: relativePath }) ? "tablecells" : "eye",
-            inline: true,
-            onPress: () => setMode("preview"),
-          } as const)
-        : null,
-      canToggleMode
-        ? ({
-            id: "source",
-            title: gt({ context: "file view mode, raw source text" })`Source`,
-            icon: "doc.text",
-            inline: true,
-            onPress: () => setMode("source"),
-          } as const)
-        : null,
       resolvedActiveMode === "source"
         ? ({
             id: "word-wrap",
             title: appearance.codeWordBreak ? gt`Disable word wrap` : gt`Enable word wrap`,
             icon: "text.alignleft",
-            inline: false,
             onPress: () =>
               captureBeforeAction(() => {
                 setOpening((current) => ({ ...current, revealLine: null }));
@@ -1618,12 +1720,20 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
               }),
           } as const)
         : null,
+      canReadFiles && (storedDraft || (base !== null && canWrite))
+        ? {
+            id: "edit-file",
+            title: storedDraft ? gt`Resume editing` : gt`Edit file`,
+            icon: "pencil",
+            onPress: beginEdit,
+            disabled: editIndex.status === "loading",
+          }
+        : null,
       canSelectText
         ? ({
             id: "select-text",
             title: selectingText ? gt`Done selecting` : gt`Select text`,
             icon: "character.cursor.ibeam",
-            inline: false,
             onPress: () => beginSelection(),
           } as const)
         : null,
@@ -1639,7 +1749,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
                   : action.id === "save-to-library"
                     ? ("tray.and.arrow.down" as const)
                     : ("doc.on.doc" as const),
-              inline: false,
               transfer: true,
               onPress: action.run,
             }))
@@ -1648,7 +1757,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
               id: "copy-path",
               title: gt`Copy path`,
               icon: "doc.on.doc",
-              inline: false,
               transfer: true,
               onPress: () =>
                 copyTextWithHaptic(
@@ -1664,7 +1772,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "refresh-source",
             title: gt({ context: "verb, reloads the file" })`Refresh`,
             icon: "arrow.clockwise",
-            inline: false,
             onPress: () => captureBeforeAction(() => void refreshSource()),
           } as const)
         : null,
@@ -1673,7 +1780,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "copy-contents",
             title: fileTruncated ? gt`Copy preview` : gt`Copy contents`,
             icon: "doc.on.doc",
-            inline: false,
             transfer: true,
             onPress: () => {
               const text = unifiedSource ? sourceText : fileContents;
@@ -1687,7 +1793,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "open-pdf",
             title: gt`Open PDF`,
             icon: "arrow.up.left.and.arrow.down.right",
-            inline: false,
             onPress: () =>
               setFullScreenPreview({
                 kind: "pdf",
@@ -1711,7 +1816,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "open-browser",
             title: Platform.OS === "ios" ? gt`Open in Safari` : gt`Open in browser`,
             icon: "safari",
-            inline: false,
             onPress: () => tryOpenExternalUrl(assetPreviewUri, "file-preview"),
           } as const)
         : null,
@@ -1721,7 +1825,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "refresh",
             title: gt({ context: "verb, reloads the file" })`Refresh`,
             icon: "arrow.clockwise",
-            inline: false,
             onPress: async () => {
               if (
                 isVideoFile ||
@@ -1739,9 +1842,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             id: "close-file",
             title: gt`Close file`,
             icon: "xmark",
-            inline: false,
             destructive: true,
-            onPress: () => handleCloseFile(),
+            onPress: handleCloseFile,
           }
         : null,
     ].filter((action) => action !== null);
@@ -1753,10 +1855,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const fileHeader = (path: string): FileHeaderProps => ({
     title: basename(path),
     subtitle:
-      unifiedSource && storedDraft && !editorActive
+      unifiedSource && storedDraft
         ? gt`Unsaved changes`
         : fileHeaderSubtitle(projectName, projectEntryPath(path)),
-    activeMode: resolvedActiveMode,
+    modeActions: modeActions(path),
     hasFileInspector,
     canReadFiles,
     tabs: files.tabs,
@@ -1768,18 +1870,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         ? fileEditDraftStore.paths(environmentId, cwd)
         : [],
     ),
-    editAction:
-      canReadFiles && (editIndex.dirty || (base !== null && canWrite))
-        ? {
-            id: "edit-file",
-            title: editIndex.dirty ? gt`Resume editing` : gt`Edit file`,
-            icon: "pencil",
-            onPress: beginEdit,
-            disabled: editIndex.status === "loading",
-          }
-        : undefined,
     onBack: handleBack,
-    onReturnToThread: () => afterEditorInput(() => captureBeforeAction(leaveViewer)),
+    onReturnToThread: collapseOrLeave,
+    layout: view,
+    registerRail: layout?.registerRail,
+    onOpenPicker: usesPicker && canReadFiles ? openPicker : undefined,
+    onExpand: view === "chat" || view === "expanded" ? expand : undefined,
     actions: fileMenuActions,
   });
 
@@ -1864,7 +1960,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         canWrite={canWrite}
         connected={connected}
         header={fileHeader(relativePath)}
-        onCloseTab={(controls) => afterEditorInput(() => handleCloseFile(controls))}
         onLeave={() => setEditSession(null)}
         onSaved={(line, reconciled) => {
           if (reconciled) fileQuery.refresh();
@@ -1885,13 +1980,14 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       <View className="flex-1 bg-sheet">
         <FilesBrowserHeader
           projectName={directoryPath}
+          showBack={layout !== undefined}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onRefresh={entriesQuery.refresh}
           onBack={handleBack}
           drafts={drafts}
           action={
-            editIndex.dirty
+            storedDraft
               ? { accessibilityLabel: gt`Resume editing`, icon: "pencil", onPress: beginEdit }
               : undefined
           }

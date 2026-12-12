@@ -416,6 +416,7 @@ function ZipArchiveHeader(props: {
     <AppBar
       title={props.name}
       subtitle={props.subtitle}
+      guardBack={false}
       onBack={() => {
         if (navigation.canGoBack()) navigation.goBack();
       }}
@@ -928,6 +929,7 @@ function ZipEntryView(props: {
       <AppBar
         title={entry.name}
         subtitle={subtitle}
+        guardBack
         onBack={props.onBack}
         menus={[
           {

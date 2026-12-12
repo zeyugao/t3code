@@ -44,6 +44,7 @@ export function AndroidScreenHeader(props: {
   readonly subtitle?: string | null;
   readonly subtitleAccent?: boolean;
   readonly actions?: ReadonlyArray<AndroidHeaderAction>;
+  readonly renderOverflow?: (actions: ReadonlyArray<AndroidHeaderAction>) => ReactNode;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
   readonly onBack?: () => void;
@@ -137,7 +138,10 @@ export function AndroidScreenHeader(props: {
           )
         }
         actions={
-          visibleActions.length > 0 || overflowActions.length > 0 || props.trailing ? (
+          visibleActions.length > 0 ||
+          overflowActions.length > 0 ||
+          props.trailing ||
+          props.renderOverflow ? (
             <View collapsable={false} className="flex-row items-center">
               {visibleActions.map((action) =>
                 action.loading ? (
@@ -160,7 +164,10 @@ export function AndroidScreenHeader(props: {
                   />
                 ),
               )}
-              {overflowActions.length > 0 ? (
+              {props.trailing}
+              {props.renderOverflow ? (
+                props.renderOverflow(overflowActions)
+              ) : overflowActions.length > 0 ? (
                 <AndroidAnchoredMenu
                   actions={overflowActions.map((action, index) => ({
                     id: String(index),
@@ -186,7 +193,6 @@ export function AndroidScreenHeader(props: {
                   )}
                 </AndroidAnchoredMenu>
               ) : null}
-              {props.trailing}
             </View>
           ) : undefined
         }

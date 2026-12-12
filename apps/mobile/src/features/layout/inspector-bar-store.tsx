@@ -1,7 +1,7 @@
 import { createContext, useMemo, useState } from "react";
 
-/** Closes the inspector from its bar: hides the column, or dismisses the sheet. */
-export const InspectorCloseContext = createContext<(() => void) | null>(null);
+/** False keeps the inspector bar when the main pane owns the layout controls. */
+export const InspectorCloseContext = createContext<(() => void) | false | null>(null);
 
 const NO_ROUTES: ReadonlyMap<string, object> = new Map();
 

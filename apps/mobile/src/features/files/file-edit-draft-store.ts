@@ -26,10 +26,7 @@ export function useFileEditDraftIndex(target: FileEditTarget | null) {
   const key = target === null ? null : fileEditKey(target);
   return {
     status: useSyncExternalStore(fileEditDraftStore.subscribe, fileEditDraftStore.status),
-    dirty: useSyncExternalStore(
-      fileEditDraftStore.subscribe,
-      () => fileEditDraftStore.get(key) !== undefined,
-    ),
+    draft: useSyncExternalStore(fileEditDraftStore.subscribe, () => fileEditDraftStore.get(key)),
     count: useSyncExternalStore(fileEditDraftStore.subscribe, () => fileEditDraftStore.count()),
   };
 }
