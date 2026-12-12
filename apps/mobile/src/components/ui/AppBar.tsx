@@ -12,6 +12,7 @@ import { NavigationContext, NavigationRouteContext } from "@react-navigation/nat
 import { use, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { createNativeHeaderMenu } from "./nativeHeaderMenu.ios";
+import { splitAppBarMenus } from "./menuActionItems";
 import { ScreenHeaderButton } from "./ScreenHeaderButton";
 import { NativeStackScreenOptions, useScreenOptionsWriter } from "../../native/StackHeader";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
@@ -105,7 +106,7 @@ export function AppBar(props: AppBarProps) {
       ? props.onBack
       : !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
         ? props.onBackToList
-        : props.guardBack && props.onBack
+        : !props.onClose && props.onBack
           ? props.onBack
           : null;
   const { themeVariables } = useAppearancePreferences();
@@ -170,6 +171,15 @@ export function AppBar(props: AppBarProps) {
         },
       ]
     : trailingMenus;
+  const { more, inlineMenus } = splitAppBarMenus(visibleMenus);
+  const moreMenu =
+    more && props.moreActionsBadge
+      ? {
+          ...more,
+          moreActionsBadge: props.moreActionsBadge,
+          tintColor: colors["--color-danger-foreground"],
+        }
+      : more;
   // Where the mail toolbar isn't used, the Duo keeps search at the bottom of the pane like its
   // workspace lists; elsewhere inline search is a button in the bar.
   const duoBottomSearch =
@@ -187,6 +197,38 @@ export function AppBar(props: AppBarProps) {
           actions.length + visibleMenus.length,
         )
       : props;
+  const paired = !!(props.closeBesideConfirm && props.onClose && props.confirm);
+  const closeButton = props.onClose ? (
+    <Toolbar.Button
+      icon="xmark"
+      axisBehavior={paired ? "horizontalOnly" : undefined}
+      accessibilityLabel={props.closeAccessibilityLabel ?? gt`Close`}
+      onPress={props.onClose}
+    />
+  ) : null;
+  const confirmButton = props.confirm?.loading ? (
+    <Toolbar.Custom>
+      <View
+        className="size-11 items-center justify-center"
+        accessible
+        accessibilityLabel={props.confirm.label}
+        accessibilityState={{ busy: true }}
+      >
+        <AppActivityIndicator colorClassName="accent-prominent-action" />
+      </View>
+    </Toolbar.Custom>
+  ) : props.confirm ? (
+    <Toolbar.Button
+      icon="checkmark"
+      axisBehavior={paired ? "horizontalOnly" : undefined}
+      variant="prominent"
+      visibilityPriority="high"
+      tintColor={colors["--color-prominent-action"]}
+      accessibilityLabel={props.confirm.label}
+      disabled={props.confirm.disabled}
+      onPress={props.confirm.onPress}
+    />
+  ) : null;
   return (
     <>
       <NativeStackScreenOptions
@@ -195,6 +237,7 @@ export function AppBar(props: AppBarProps) {
           // The Duo needs its bar to dismiss the keyboard, and iPad may place search there.
           headerShown: !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
           headerBackVisible:
+            !props.hideBack &&
             props.onClose === undefined &&
             splitBack === null &&
             !listBeside &&
@@ -264,14 +307,8 @@ export function AppBar(props: AppBarProps) {
               : undefined),
         }}
       />
-      {props.onClose ? (
-        <Toolbar placement="left">
-          <Toolbar.Button
-            icon="xmark"
-            accessibilityLabel={props.closeAccessibilityLabel ?? gt`Close`}
-            onPress={props.onClose}
-          />
-        </Toolbar>
+      {props.onClose && !paired ? (
+        <Toolbar placement="left">{closeButton}</Toolbar>
       ) : rootBack || splitBack || sidebarToggle ? (
         <Toolbar placement="left">
           {rootBack ? (
@@ -297,9 +334,14 @@ export function AppBar(props: AppBarProps) {
       {actions.length ||
       visibleMenus.length ||
       props.trailing ||
+      props.trailingEdge ||
       props.confirm ||
       closeInspector ? (
         <Toolbar placement="right">
+          {moreMenu ? createNativeHeaderMenu(moreMenu) : null}
+          {props.trailingEdge}
+          {paired ? confirmButton : null}
+          {paired ? closeButton : null}
           {actions.map(({ loading, ...action }) =>
             loading ? (
               <Toolbar.Custom key={action.accessibilityLabel}>
@@ -319,16 +361,8 @@ export function AppBar(props: AppBarProps) {
               />
             ),
           )}
-          {visibleMenus.map((menu) =>
-            menu.icon === "ellipsis" && props.moreActionsBadge
-              ? createNativeHeaderMenu({
-                  ...menu,
-                  moreActionsBadge: props.moreActionsBadge,
-                  tintColor: colors["--color-danger-foreground"],
-                })
-              : createNativeHeaderMenu(menu),
-          )}
-          {closeInspector ? (
+          {inlineMenus.map(createNativeHeaderMenu)}
+          {closeInspector && !props.onClose ? (
             <ScreenHeaderButton
               accessibilityLabel={gt`Close inspector`}
               icon="xmark"
@@ -337,28 +371,7 @@ export function AppBar(props: AppBarProps) {
             />
           ) : null}
           {props.trailing}
-          {props.confirm?.loading ? (
-            <Toolbar.Custom>
-              <View
-                className="size-11 items-center justify-center"
-                accessible
-                accessibilityLabel={props.confirm.label}
-                accessibilityState={{ busy: true }}
-              >
-                <AppActivityIndicator colorClassName="accent-prominent-action" />
-              </View>
-            </Toolbar.Custom>
-          ) : props.confirm ? (
-            <Toolbar.Button
-              icon="checkmark"
-              variant="prominent"
-              visibilityPriority="high"
-              tintColor={colors["--color-prominent-action"]}
-              accessibilityLabel={props.confirm.label}
-              disabled={props.confirm.disabled}
-              onPress={props.confirm.onPress}
-            />
-          ) : null}
+          {paired ? null : confirmButton}
         </Toolbar>
       ) : null}
       {duoBottomSearch ? (

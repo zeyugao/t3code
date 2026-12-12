@@ -17,8 +17,12 @@ import { AppText } from "./AppText";
 import { ScreenHeaderButton } from "./ScreenHeaderButton.android";
 import { Button } from "./Button";
 import { SearchField } from "./SearchField";
-import { findAppBarMenuItem, menuActionsFromAppBarItems } from "./menuActionItems";
-import type { AppBarMenuItem, AppBarProps, AppBarSearch } from "./AppBar.types";
+import {
+  findAppBarMenuItem,
+  menuActionsFromAppBarItems,
+  splitAppBarMenus,
+} from "./menuActionItems";
+import type { AppBarMenu, AppBarMenuItem, AppBarProps, AppBarSearch } from "./AppBar.types";
 import { useHasWorkspaceAppBar, WorkspaceAppBar } from "./WorkspaceAppBar.android";
 
 export const listSearchMode = "collapsible";
@@ -187,7 +191,8 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   ) : (
     props.titleContent
   );
-  const menuView = props.menus?.map((menu) => (
+  const { more, inlineMenus } = splitAppBarMenus(props.menus);
+  const renderMenu = (menu: AppBarMenu) => (
     <AndroidAnchoredMenu
       key={menu.title}
       actions={menuActionsFromAppBarItems(menu.items)}
@@ -212,7 +217,16 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         )
       }
     </AndroidAnchoredMenu>
-  ));
+  );
+  const menuView = inlineMenus.map(renderMenu);
+  const paired = !!(props.closeBesideConfirm && props.onClose && props.confirm);
+  const closeButton = props.onClose ? (
+    <AndroidHeaderIconButton
+      accessibilityLabel={props.closeAccessibilityLabel ?? gt`Close`}
+      icon="xmark"
+      onPress={props.onClose}
+    />
+  ) : undefined;
   const confirmButton = props.confirm ? (
     <View className="self-center">
       <Button
@@ -245,13 +259,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
       subtitleAccent={props.subtitleAccent}
       onBack={props.onClose ? undefined : props.onBack}
       leading={
-        (props.onClose ? (
-          <AndroidHeaderIconButton
-            accessibilityLabel={props.closeAccessibilityLabel ?? gt`Close`}
-            icon="xmark"
-            onPress={props.onClose}
-          />
-        ) : undefined) ??
+        (paired ? undefined : closeButton) ??
         props.leading ??
         // Only a real button: any leading content takes the bar's navigation slot.
         (sidebarToggle && !props.sheet ? (
@@ -276,19 +284,45 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
             ]
           : actions
       }
+      renderOverflow={
+        more
+          ? (overflow) =>
+              renderMenu({
+                ...more,
+                items: [
+                  ...more.items,
+                  ...overflow.map((action, index) => ({
+                    id: `overflow:${index}`,
+                    title: action.accessibilityLabel,
+                    subtitle: action.subtitle,
+                    selected: action.selected,
+                    disabled: action.disabled,
+                    destructive: action.destructive,
+                    onPress: action.onPress,
+                  })),
+                ],
+              })
+          : undefined
+      }
       trailing={
-        menuView?.length || props.trailing || props.confirm || closeInspector ? (
+        menuView.length ||
+        props.trailing ||
+        props.trailingEdge ||
+        props.confirm ||
+        closeInspector ? (
           <>
             {menuView}
             {props.trailing}
+            {paired ? closeButton : null}
             {confirmButton}
-            {closeInspector ? (
+            {closeInspector && !props.onClose ? (
               <AndroidHeaderIconButton
                 accessibilityLabel={gt`Close inspector`}
                 icon="xmark"
                 onPress={closeInspector}
               />
             ) : null}
+            {props.trailingEdge}
           </>
         ) : undefined
       }
@@ -354,6 +388,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
             ) : null}
             {menuView}
             {inline ? confirmButton : null}
+            {inline && more ? renderMenu(more) : null}
           </View>
         </View>
       ) : (

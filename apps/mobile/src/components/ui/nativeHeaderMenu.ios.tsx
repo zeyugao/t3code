@@ -40,6 +40,7 @@ export function createNativeHeaderMenu(
   return (
     <Toolbar.Menu
       key={menu.title}
+      axisBehavior={menu.axisBehavior}
       title={menu.title}
       accessibilityLabel={
         menu.moreActionsBadge ? `${menu.title}, ${menu.moreActionsBadge}` : menu.title

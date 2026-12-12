@@ -1,3 +1,4 @@
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import * as Dialog from "../../components/ui/Dialog";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -10,7 +11,6 @@ import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/re
 import { useWorktreeSetup } from "./use-worktree-setup";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { AppBar, type AppBarMenu, type AppBarMenuItem } from "../../components/ui/AppBar";
-import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import {
   StackActions,
@@ -30,7 +30,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
@@ -71,7 +71,6 @@ import { runtimeConnectionErrorText } from "../connection/environmentStatusText"
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
-import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import {
   isAtomCommandInterrupted,
@@ -104,7 +103,6 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment, unconfirmedEnvironmentAtom } from "../../state/threads";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { useProjects, useSideChats } from "../../state/entities";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
@@ -224,6 +222,8 @@ interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
   readonly inspectorPresentation?: ThreadInspectorPresentation;
   readonly onReturnToThread?: () => void;
   readonly renderInspector?: () => ReactNode;
+  readonly inspectorFileRequest?: readonly string[];
+  readonly inspectorActions?: ComponentProps<typeof ThreadHeader>["inspectorActions"];
 }
 
 /** A centered message column for the thread route, the same width on every screen. */
@@ -842,7 +842,14 @@ function ThreadRouteContent(
     environmentIdRaw !== null && threadId !== null ? `${environmentIdRaw}:${threadId}` : null;
   // The chosen mode survives thread switches; "route" only applies while the route
   // supplies an inspector, which is also the default whenever it does.
-  const [chosenInspectorMode, setChosenInspectorMode] = useState<ThreadInspectorMode | null>(null);
+  const [choice, setChoice] = useState<{
+    mode: ThreadInspectorMode;
+    fileRequest: readonly string[] | undefined;
+  } | null>(null);
+  const setChosenInspectorMode = (mode: ThreadInspectorMode) =>
+    setChoice({ mode, fileRequest: props.inspectorFileRequest });
+  const chosenInspectorMode =
+    choice && choice.fileRequest === props.inspectorFileRequest ? choice.mode : null;
   const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
   const inspectorMode = (() => {
     if (previewTarget) return "preview";
@@ -856,11 +863,11 @@ function ThreadRouteContent(
           : chosenInspectorMode;
     return mode === "files" && selectedThreadCwd === null ? null : mode;
   })();
-  const revealPreview = useEffectEvent(() => showInspector());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the workspace navigator's inspector pane when route params bring a preview target
+  const revealInspector = useEffectEvent(() => showInspector());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link may reuse the same route after the user closed its inspector
   useEffect(() => {
-    if (previewTarget) revealPreview();
-  }, [previewTarget]);
+    if (previewTarget || props.inspectorFileRequest) revealInspector();
+  }, [previewTarget, props.inspectorFileRequest]);
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const routeConnectionState = useRouteConnectionState(
     environmentId,
@@ -936,7 +943,9 @@ function ThreadRouteContent(
   const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
     navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
+    setChosenInspectorMode(
+      props.renderInspector && !props.inspectorFileRequest ? "route" : "files",
+    );
     showInspector();
   };
   const handleOpenAgentsInspector = () => {
@@ -1449,6 +1458,7 @@ function ThreadRouteContent(
               hasThreadCwd={selectedThreadCwd !== null}
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
+              inspectorActions={props.inspectorActions}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
               onOpenTurns={
