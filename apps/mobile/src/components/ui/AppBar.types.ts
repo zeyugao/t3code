@@ -3,6 +3,7 @@ import type { ColorValue, TextInputInstance } from "react-native";
 import type { AppSymbolName } from "./AppSymbol";
 
 export interface AppBarAction {
+  readonly axisBehavior?: "horizontalOnly" | "verticalPreferred";
   readonly accessibilityLabel: string;
   readonly icon: AppSymbolName;
   readonly onPress: () => void;
@@ -43,6 +44,7 @@ export type AppBarMenuItem =
     };
 
 export interface AppBarMenu {
+  readonly axisBehavior?: "horizontalOnly" | "verticalPreferred";
   readonly title: string;
   readonly icon: AppSymbolName;
   readonly status?: string;
@@ -103,6 +105,7 @@ export interface AppBarProps {
   readonly search?: AppBarSearch | null;
   readonly hideBarWithBottomSearch?: boolean;
   readonly onBack?: () => void;
+  readonly hideBack?: boolean;
   /** Back runs `onBack` and swipe-back is off, so a `usePreventRemove` guard sees it first. */
   readonly guardBack?: boolean;
   /**
@@ -117,6 +120,7 @@ export interface AppBarProps {
   readonly onClose?: () => void;
   /** Defaults to "Close". */
   readonly closeAccessibilityLabel?: string;
+  readonly closeBesideConfirm?: boolean;
   /** A sheet's confirm button, last in the bar. */
   readonly confirm?: AppBarConfirm;
   /** Android: replaces the sidebar button at the start of the bar. */
@@ -136,6 +140,8 @@ export interface AppBarProps {
   };
   readonly hideBottomBorder?: boolean;
   readonly trailing?: ReactNode;
+  /** Trailing item just inside the More menu, or outermost when there is no menu. */
+  readonly trailingEdge?: ReactNode;
   readonly matchSearchSurface?: boolean;
   readonly optionsVersion?: unknown;
 }

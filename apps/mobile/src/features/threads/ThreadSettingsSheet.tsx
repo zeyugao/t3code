@@ -44,7 +44,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { READABLE_WIDTH_STYLE, ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, {
@@ -1248,7 +1248,9 @@ function ThreadSettingsModelsScreen() {
     <>
       <AppBar
         title=""
-        onBack={() => navigation.goBack()}
+        {...(Platform.OS === "ios"
+          ? { onClose: navigation.goBack }
+          : { onBack: navigation.goBack })}
         search={search}
         hideBarWithBottomSearch
         hideBottomBorder

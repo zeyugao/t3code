@@ -216,6 +216,7 @@ export function OpenFileList(props: {
     <ScreenScrollView
       className="flex-1"
       contentInset={{ top: topInset, bottom: bottomInset }}
+      contentOffset={{ x: 0, y: -topInset }}
       contentInsetAdjustmentBehavior="never"
       contentContainerClassName="py-2"
     >

@@ -1,5 +1,11 @@
 import type { MenuAction } from "@react-native-menu/menu";
-import type { AppBarMenuItem } from "./AppBar.types";
+import type { AppBarMenu, AppBarMenuItem } from "./AppBar.types";
+
+// iOS lays out trailing items from the edge inwards, Android from the title outwards.
+export function splitAppBarMenus(menus: ReadonlyArray<AppBarMenu> = []) {
+  const more = menus.find((menu) => menu.icon === "ellipsis");
+  return { more, inlineMenus: more ? menus.filter((menu) => menu !== more) : menus };
+}
 
 /** Adapts a `MenuAction` tree and its selection handler to `AppBar` menu items. */
 export function appBarMenuItemsFromActions(
