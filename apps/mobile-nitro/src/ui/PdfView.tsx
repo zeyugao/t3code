@@ -32,6 +32,7 @@ export interface PdfViewProps extends Pick<SharedViewProps, "layout" | "style"> 
   readonly password?: string;
   readonly initialPage?: number;
   readonly onLoadEnd?: (pageCount: number) => void;
+  readonly onPageChange?: ((page: number) => void) | undefined;
   readonly onPasswordRequired?: (incorrect: boolean) => void;
   readonly onError?: (message: string) => void;
   readonly onLinkPress?: (url: string) => void;
@@ -45,11 +46,13 @@ export function PdfView(props: PdfViewProps) {
   const [attach] = useState(() => (view: NativePdfView | null) => {
     if (view === null) return;
     view.setOnLoadEnd((count) => handlers.current.onLoadEnd?.(count));
+    view.setOnPageChange((page) => handlers.current.onPageChange?.(page));
     view.setOnPasswordRequired((incorrect) => handlers.current.onPasswordRequired?.(incorrect));
     view.setOnError((message) => handlers.current.onError?.(message));
     view.setOnLinkPress((url) => handlers.current.onLinkPress?.(url));
     return () => {
       view.setOnLoadEnd(undefined);
+      view.setOnPageChange(undefined);
       view.setOnPasswordRequired(undefined);
       view.setOnError(undefined);
       view.setOnLinkPress(undefined);
