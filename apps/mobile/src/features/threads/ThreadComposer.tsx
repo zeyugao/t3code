@@ -894,11 +894,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         }
         pointerEvents="none"
       />
+      {props.draftControls ? (
+        <View className="w-full self-center" style={{ maxWidth: props.contentMaxWidth }}>
+          {props.draftControls}
+        </View>
+      ) : null}
       <Animated.View
         className="relative w-full self-center"
         style={{ maxWidth: props.contentMaxWidth }}
       >
-        {props.draftControls}
         {showsCommandMenu && composerMenu.trigger ? (
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
