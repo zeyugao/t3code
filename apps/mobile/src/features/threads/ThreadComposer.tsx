@@ -777,11 +777,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         }
         pointerEvents="none"
       />
+      {props.draftControls ? (
+        <View className="w-full self-center" style={{ maxWidth: props.contentMaxWidth }}>
+          {props.draftControls}
+        </View>
+      ) : null}
       <Animated.View
         className="relative w-full self-center"
         style={{ maxWidth: props.contentMaxWidth }}
       >
-        {props.draftControls}
         {!isSubmissionLocked &&
         composerMenu.trigger &&
         (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request") ? (
