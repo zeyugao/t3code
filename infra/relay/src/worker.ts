@@ -429,7 +429,6 @@ export const layer = Api.make(
       },
     );
 
-    // `fetch` rebuilds its layers per request; the source map cache must outlive one.
     const mobileSourceMapLookups = yield* MobileTelemetry.SourceMaps.pipe(
       Effect.provide(MobileTelemetry.layerSourceMaps),
       Effect.provideService(MobileTelemetry.SourceMapObjects, {
@@ -585,6 +584,15 @@ export const layer = Api.make(
       ),
     );
 
+    // Build routes once per isolate, before there is a request context to capture.
+    // Alchemy resolves the Drizzle proxy against each request's own scope.
+    if (globalThis.__ALCHEMY_RUNTIME__) {
+      const handler = yield* fetch.pipe(
+        Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
+        Effect.scoped,
+      );
+      return { fetch: handler };
+    }
     return { fetch };
   }).pipe(
     Effect.provide(
