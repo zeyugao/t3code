@@ -40,6 +40,7 @@ const SOURCE_MAP = encodeJson({ version: 3, sources: ["src/App.tsx"], mappings: 
 const STACK = "Error: x\n    at render (address at index.android.bundle:1:12)";
 
 interface Harness {
+  readonly disabled?: boolean;
   readonly execute?: (
     request: HttpClientRequest.HttpClientRequest,
   ) => Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>;
@@ -94,7 +95,11 @@ const makeHarness = (options: Harness = {}) => {
   const httpEffect = HttpRouter.toHttpEffect(
     Layer.mergeAll(
       HttpApiBuilder.layer(HttpApi.make("RelayApi").add(RelayApi.groups.mobileTelemetry)).pipe(
-        Layer.provide(MobileTelemetry.layerApi.pipe(Layer.provide(layerTelemetry))),
+        Layer.provide(
+          MobileTelemetry.layerApi.pipe(
+            Layer.provide(options.disabled ? MobileTelemetry.layerDisabled : layerTelemetry),
+          ),
+        ),
         Layer.provide([NodeServices.layer, NodeHttpPlatform.layer, Etag.layerWeak]),
       ),
       RelayHttpApi.layerNotFoundRoute,
@@ -163,6 +168,17 @@ const forwardedExceptions = (request: HttpClientRequest.HttpClientRequest) => {
 };
 
 describe("MobileTelemetry", () => {
+  it.effect("acknowledges all Observe signals without forwarding when disabled", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ disabled: true });
+      for (const signal of ["metrics", "traces", "logs"]) {
+        const response = yield* harness.send(ingest(signal, "{}"));
+        expect(response.status).toBe(200);
+      }
+      expect(harness.sent).toHaveLength(0);
+    }),
+  );
+
   it.effect("forwards each signal to its Axiom dataset with the relay's token", () =>
     Effect.gen(function* () {
       const harness = makeHarness();

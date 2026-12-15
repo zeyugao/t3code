@@ -328,6 +328,13 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(MobileTelemetry, make);
 
+// Acknowledge older Observe clients without processing their payload or triggering retries.
+export const layerDisabled = Layer.succeed(MobileTelemetry, {
+  handle: Effect.fn("MobileTelemetry.discard")(() =>
+    Effect.succeed(HttpServerResponse.jsonUnsafe({})),
+  ),
+});
+
 /** Raw so the body is read once, capped. */
 export const layerApi = HttpApiBuilder.group(
   RelayApi,
