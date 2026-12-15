@@ -2,7 +2,8 @@ const { createPrivateKey, sign } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 
 const API = "https://api.appstoreconnect.apple.com";
-const ASSIGNMENT_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000];
+const DISTRIBUTION_TIMEOUT_MS = 60 * 60_000;
+const MAX_BACKOFF_MS = 5 * 60_000;
 
 function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIVATE_KEY: pem }) {
   if (!kid || !iss || !pem) throw new Error("Set the App Store Connect secrets in testflight.");
@@ -11,7 +12,7 @@ function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIV
     "base64url",
   );
 
-  return async (path, { query, body } = {}) => {
+  return async (path, { query, body, timeout }) => {
     const url = new URL(path, API);
     url.search = new URLSearchParams(query);
     const iat = Math.floor(Date.now() / 1000);
@@ -26,7 +27,7 @@ function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIV
       },
       body: body ? JSON.stringify(body) : undefined,
       redirect: "error",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (response.status === 204) return;
     const result = await response.json().catch(() => null);
@@ -42,10 +43,29 @@ function makeRequest({ ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, ASC_API_PRIV
   };
 }
 
-async function distributeBuild({ request, appId, groupName, build, wait = delay }) {
+async function distributeBuild({
+  request: send,
+  appId,
+  groupName,
+  build,
+  wait = delay,
+  now = () => performance.now(),
+}) {
   if (!/^\d+(\.\d+){0,2}\+\d+(\.\d+){0,2}$/.test(build ?? "")) {
     throw new Error("Expected an iOS version and build number such as 2.4.0+24.");
   }
+  const deadline = now() + DISTRIBUTION_TIMEOUT_MS;
+  function remaining() {
+    const ms = Math.ceil(deadline - now());
+    if (ms <= 0) {
+      throw new Error(
+        `iOS ${build} distribution timed out after 60 minutes. Retry with existing_build=${build}.`,
+      );
+    }
+    return ms;
+  }
+  const request = (path, options) =>
+    send(path, { ...options, timeout: Math.min(30_000, remaining()) });
   const [version, buildNumber] = build.split("+");
   const { data: groups } = await request("/v1/betaGroups", {
     query: {
@@ -70,7 +90,7 @@ async function distributeBuild({ request, appId, groupName, build, wait = delay 
     "fields[builds]": "version,processingState,expired",
     limit: "2",
   };
-  for (let attempt = 0; attempt < 80; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     const { data } = await request("/v1/builds", { query: buildQuery });
     if (data.length > 1) throw new Error(`More than one iOS build matched ${build}.`);
     const [item] = data;
@@ -86,7 +106,8 @@ async function distributeBuild({ request, appId, groupName, build, wait = delay 
       }
       const assignmentPath = `/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/builds`;
       const assignmentQuery = { ...buildQuery, "filter[betaGroups]": group.id };
-      for (let retry = 0; ; retry++) {
+      let backoff = 15_000;
+      for (;;) {
         const { data: assigned } = await request("/v1/builds", { query: assignmentQuery });
         if (assigned.some(({ id }) => id === item.id)) {
           return `iOS ${build} is already assigned to ${groupName}.`;
@@ -95,7 +116,6 @@ async function distributeBuild({ request, appId, groupName, build, wait = delay 
           await request(assignmentPath, { body: { data: [{ type: "builds", id: item.id }] } });
           return `Added iOS ${build} to ${groupName}.`;
         } catch (error) {
-          const retryDelay = ASSIGNMENT_RETRY_DELAYS_MS[retry];
           // A newly processed build can be visible in reads before the assignment endpoint sees it.
           const buildNotFound =
             error.status === 404 &&
@@ -103,20 +123,19 @@ async function distributeBuild({ request, appId, groupName, build, wait = delay 
               ({ code, detail }) =>
                 code === "NOT_FOUND" && detail?.includes(`type 'builds' with id '${item.id}'`),
             );
-          if (!buildNotFound || retryDelay === undefined) throw error;
+          if (!buildNotFound) throw error;
+          const retryDelay = Math.min(backoff, remaining());
           console.log(
             `App Store Connect cannot assign iOS ${build} yet. Retrying in ${retryDelay / 1000}s.`,
           );
           await wait(retryDelay);
+          backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
         }
       }
     }
     if (attempt === 0) console.log(`Waiting for App Store Connect to process iOS ${build}.`);
-    await wait(15_000);
+    await wait(Math.min(15_000, remaining()));
   }
-  throw new Error(
-    `iOS ${build} is still processing or not visible. Retry with existing_build=${build}.`,
-  );
 }
 
 if (require.main === module) {
