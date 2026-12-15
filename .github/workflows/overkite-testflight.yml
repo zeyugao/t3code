@@ -16,7 +16,7 @@ on:
         required: false
         type: string
       hosted_runner:
-        description: Build on the GitHub-hosted runner, including for older release tags
+        description: Use GitHub hosting only for legacy tags that require sudo
         type: boolean
         default: false
 
@@ -45,7 +45,7 @@ jobs:
       github.repository == 'zeyugao/t3code' &&
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       inputs.existing_build == ''
-    runs-on: ${{ !inputs.hosted_runner && vars.OVERKITE_IOS_RUNNER || 'xcode-27' }}
+    runs-on: ${{ inputs.hosted_runner && 'xcode-27' || vars.OVERKITE_IOS_RUNNER || 'overkite-lingyi-air' }}
     timeout-minutes: 90
     concurrency:
       group: overkite-testflight
