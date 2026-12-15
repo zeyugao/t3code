@@ -33,6 +33,8 @@ jobs:
       APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
       APNS_BUNDLE_ID: ${{ vars.APNS_BUNDLE_ID }}
       RELAY_DATABASE_CA_PEM: ${{ vars.RELAY_DATABASE_CA_PEM }}
+      # Skip per-request span export on the free Worker's 10 ms CPU budget.
+      RELAY_WORKER_TRACING: "false"
       ALCHEMY_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout

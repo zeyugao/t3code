@@ -40,7 +40,7 @@ export class RelayTransactions extends Context.Service<
   );
 }
 
-export const PlanetscaleDatabase = Effect.gen(function* () {
+const PlanetscaleDatabase = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
   const schema = yield* Drizzle.Schema("RelaySchema", {
     schema: "./src/persistence/schema.ts",
@@ -78,9 +78,15 @@ export const PlanetscaleDatabase = Effect.gen(function* () {
   return { branch, database, runtimeRole };
 });
 
+const externalDatabaseUrl = Config.option(Config.Redacted("RELAY_DATABASE_URL"));
+
+export const ManagedDatabase = Effect.gen(function* () {
+  return Option.isNone(yield* externalDatabaseUrl) ? yield* PlanetscaleDatabase : undefined;
+});
+
 export const RelayHyperdrive = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
-  const external = yield* Config.option(Config.Redacted("RELAY_DATABASE_URL"));
+  const external = yield* externalDatabaseUrl;
   const origin = Option.isSome(external)
     ? yield* postgresOrigin(external.value).pipe(
         Effect.mapError(
