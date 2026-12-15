@@ -14,6 +14,10 @@ on:
         description: Publish a GitHub Release and send newly created tags to TestFlight
         default: false
         type: boolean
+      deploy_workers:
+        description: Deploy the production Relay and Web Workers before publishing (requires publish)
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -39,6 +43,8 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
+          DEPLOY_WORKERS: ${{ inputs.deploy_workers }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
@@ -61,6 +67,10 @@ jobs:
             fi
           fi
           test -n "$source_sha"
+          if [[ "$DEPLOY_WORKERS" == true && ( "$PUBLISH" != true || "$source_sha" != "$GITHUB_SHA" ) ]]; then
+            echo '::error::Worker deployment requires publish and a release from the current main commit.'
+            exit 1
+          fi
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           echo "existing_tag=$existing_tag" >> "$GITHUB_OUTPUT"
 
@@ -364,9 +374,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  relay:
+    needs: notarize
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.deploy_workers
+    uses: ./.github/workflows/overkite-relay.yml
+
+  web:
+    needs: relay
+    uses: ./.github/workflows/overkite-web.yml
+
   publish:
-    needs: [prepare, notarize]
-    if: github.event_name == 'push' || inputs.publish
+    needs: [prepare, notarize, web]
+    if: >-
+      !cancelled() && needs.notarize.result == 'success' &&
+      (github.event_name == 'push' || inputs.publish) &&
+      (!inputs.deploy_workers || needs.web.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
