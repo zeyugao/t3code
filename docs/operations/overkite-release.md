@@ -23,6 +23,10 @@ Pushing the tag starts two independent workflows on the same commit:
 
 A push to `main` alone or a plain upstream `vX.Y.Z` tag starts neither workflow. For a dry run, manually dispatch **Release Overkite Code desktop and CLI** on `main` with `version=0.1.12-build.1` (no `v`) and `publish=false`. Download its Actions artifacts to verify the build without changing the update feed or submitting to TestFlight. A manual run with `publish=true` uses the tagged source if the tag already exists. For a new version it creates the tag when it publishes the GitHub Release and then dispatches TestFlight explicitly.
 
+### Cloudflare Workers
+
+Tag pushes and dry runs leave production Workers unchanged. To deploy both Workers with a release, dispatch **Release Overkite Code desktop and CLI** on `main` with **publish** and **deploy_workers** checked. Use a new version or a tag pointing to the selected `main` commit. After notarization, the workflow deploys Relay, checks the database, then deploys the hosted web app. A failed deployment stops publication. To deploy either Worker independently, use the manual workflows below.
+
 ## Install and update
 
 Install the desktop DMG from the fork's GitHub Release. For the first CLI install on Apple Silicon macOS or Linux, point the installer at the fork:
@@ -40,8 +44,8 @@ A legacy install without a suffix sorts above `-build.N` on the same base (`0.1.
 
 - **Desktop and CLI:** The GitHub `desktop-release` environment allows `main` for manual builds and version tags for releases. Set `CLERK_PUBLISHABLE_KEY` and `CLERK_CLI_OAUTH_CLIENT_ID`. The macOS bundle ID is `me.elsanna.t3code.desktop`. Sign with a Developer ID Application certificate and its matching Associated Domains profile via `CSC_LINK` (base64 PKCS#12), `CSC_KEY_PASSWORD`, and `MACOS_PROVISIONING_PROFILE` (base64).
 - **App Store Connect:** macOS notarization and iOS submission use the same Team API key through `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, and `ASC_API_PRIVATE_KEY` in the GitHub `testflight` environment. Allow `main` for manual releases and iOS builds, and `v*` tags for macOS notarization. See [Overkite Code TestFlight](../../apps/mobile/README.md#overkite-code-testflight) for iOS project and submission settings.
-- **Relay:** [Deploy Overkite Relay](../../.github/workflows/overkite-relay.yml) is a separate manual workflow on `main`. It applies [the fork's Postgres migrations](../../infra/relay/README.md#existing-postgres), deploys the production Worker to `t3-relay.elsanna.me`, and checks `/health`. Client release tags do not deploy the relay or the hosted website.
-- **Hosted web:** [Deploy Overkite Web](../../.github/workflows/overkite-web.yml) is a separate manual workflow on `main`. It builds the web app with the `production` environment's Clerk variables and deploys the `overkite-code-web` Worker to `t3.elsanna.me`. Desktop and mobile sign-in open its `/connect` page, so deploy it before shipping clients that change that flow.
+- **Relay:** [Deploy Overkite Relay](../../.github/workflows/overkite-relay.yml) can also run manually on `main`. It applies [the fork's Postgres migrations](../../infra/relay/README.md#existing-postgres), deploys the production Worker to `t3-relay.elsanna.me`, and checks `/health`. Client release tags do not deploy the relay or the hosted website.
+- **Hosted web:** [Deploy Overkite Web](../../.github/workflows/overkite-web.yml) can also run manually on `main`. It builds the web app with the `production` environment's Clerk variables and deploys the `overkite-code-web` Worker to `t3.elsanna.me`. Desktop and mobile sign-in open its `/connect` page, so deploy it before shipping clients that change that flow.
 
 ### Mac runner
 
