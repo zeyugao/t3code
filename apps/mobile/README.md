@@ -27,8 +27,8 @@ parallel with the desktop/CLI release. For an iOS-only retry, dispatch **Overkit
 on `main` with the release tag as the `tag` input. To assign an already uploaded build to testers,
 also set `existing_build` to its iOS version and build number, such as `2.4.0+24`.
 
-The GitHub-hosted `xcode-27` runner checks out the tag and builds and signs the IPA with Xcode 27.1.
-Runs use `main`'s GitHub cache scope so dependency and compiler caches are reusable across releases.
+The self-hosted Mac checks out the tag and signs the IPA with Xcode 27.
+Dependency and compiler caches stay on the Mac across releases.
 EAS manages signing credentials and build numbers. The runner uploads the signed IPA to App Store
 Connect with `altool`. After Apple processes the build, a separate GitHub job assigns it to
 **Internal Testers**. If only the assignment fails, rerun the failed job to use the same upload.

@@ -665,7 +665,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: ${{ github.repository == 'zeyugao/t3code' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.OVERKITE_MAC_CI_RUNNER || 'macos-26' }}
+    runs-on: ${{ github.repository == 'zeyugao/t3code' && github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.OVERKITE_MAC_CI_RUNNER || 'overkite-lingyi-air') || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
