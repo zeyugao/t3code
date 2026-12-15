@@ -38,6 +38,7 @@ jobs:
       RELAY_DATABASE_CA_PEM: ${{ vars.RELAY_DATABASE_CA_PEM }}
       # Skip per-request span export on the free Worker's 10 ms CPU budget.
       RELAY_WORKER_TRACING: "false"
+      RELAY_MOBILE_TELEMETRY: "false"
       ALCHEMY_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout
