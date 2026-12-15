@@ -61,50 +61,69 @@ test("waits for the exact iOS build and retries assignment while its build ID is
   assert.deepEqual(assignments, [assignment, assignment, assignment]);
 });
 
-for (const { name, error, expectedWaits } of [
-  {
-    name: "stops after four retries when the build ID never becomes visible for assignment",
-    error: missingBuild,
-    expectedWaits: [15_000, 30_000, 60_000, 120_000],
-  },
-  {
-    name: "fails immediately when the beta group is missing from the assignment endpoint",
-    error: Object.assign(new Error("Beta group not found"), {
-      status: 404,
-      errors: [
-        {
-          code: "NOT_FOUND",
-          detail: `There is no resource of type 'betaGroups' with id '${group.id}'`,
-        },
-      ],
+test("shares one hour across processing, requests and assignment with a five minute backoff cap", async () => {
+  let elapsed = 0;
+  const waits = [];
+  let attempts = 0;
+  await assert.rejects(
+    distributeBuild({
+      ...options,
+      now: () => elapsed,
+      wait: async (ms) => {
+        waits.push(ms);
+        elapsed += ms;
+      },
+      request: async (path, { query, body, timeout }) => {
+        assert.ok(elapsed < 3_600_000);
+        if (path === "/v1/betaGroups") return { data: [group] };
+        if (body) {
+          attempts++;
+          if (attempts === 1) elapsed += 1_000;
+          throw missingBuild;
+        }
+        if (query["filter[betaGroups]"]) return { data: [] };
+        // The build is still processing after the old 20-minute limit.
+        assert.equal(timeout, 30_000);
+        return { data: elapsed < 21 * 60_000 ? [] : [validBuild] };
+      },
     }),
-    expectedWaits: [],
-  },
-]) {
-  test(name, async () => {
-    const waits = [];
-    let attempts = 0;
-    await assert.rejects(
-      distributeBuild({
-        ...options,
-        wait: async (milliseconds) => {
-          waits.push(milliseconds);
-        },
-        request: async (path, { query, body } = {}) => {
-          if (body) {
-            attempts++;
-            throw error;
-          }
-          if (path === "/v1/betaGroups") return { data: [group] };
-          return { data: query["filter[betaGroups]"] ? [] : [validBuild] };
-        },
-      }),
-      (cause) => cause === error,
-    );
-    assert.deepEqual(waits, expectedWaits);
-    assert.equal(attempts, expectedWaits.length + 1);
+    /existing_build=2.4.0\+24/,
+  );
+  assert.equal(elapsed, 3_600_000);
+  assert.deepEqual(waits.slice(-attempts), [
+    15_000,
+    30_000,
+    60_000,
+    120_000,
+    240_000,
+    ...Array(6).fill(300_000),
+    74_000,
+  ]);
+});
+
+test("fails immediately when the beta group is missing from the assignment endpoint", async () => {
+  const error = Object.assign(new Error("Beta group not found"), {
+    status: 404,
+    errors: [
+      {
+        code: "NOT_FOUND",
+        detail: `There is no resource of type 'betaGroups' with id '${group.id}'`,
+      },
+    ],
   });
-}
+  await assert.rejects(
+    distributeBuild({
+      ...options,
+      wait: () => assert.fail("unexpected retry"),
+      request: async (path, { query, body }) => {
+        if (body) throw error;
+        if (path === "/v1/betaGroups") return { data: [group] };
+        return { data: query["filter[betaGroups]"] ? [] : [validBuild] };
+      },
+    }),
+    (cause) => cause === error,
+  );
+});
 
 test("a repeated distribution leaves an already assigned build alone", async () => {
   const result = await distributeBuild({
