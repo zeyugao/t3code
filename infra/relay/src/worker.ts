@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as References from "effect/References";
 import * as Unify from "effect/Unify";
 import * as Etag from "effect/http/Etag";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
@@ -117,6 +118,23 @@ const layerRelayApi = Layer.mergeAll(
   RelayHttpApi.layerHostEnrollmentApi,
 );
 
+const PlanetscaleMetrics = Effect.gen(function* () {
+  const managed = yield* RelayDb.ManagedDatabase;
+  if (!managed) return undefined;
+  const tokenId = yield* Config.option(Config.String("PLANETSCALE_METRICS_TOKEN_ID"));
+  const token = yield* Config.option(Config.Redacted("PLANETSCALE_METRICS_TOKEN"));
+  if (Option.isNone(tokenId) || Option.isNone(token)) return undefined;
+
+  const { database, branch } = managed;
+  return Effect.all({
+    organization: yield* database.organization,
+    database: yield* database.name,
+    branch: branch ? yield* branch.name : yield* database.defaultBranch,
+    tokenId: Effect.succeed(tokenId.value),
+    token: Effect.succeed(token.value),
+  });
+});
+
 const CloudMintKeyPair = Alchemy.KeyPair("CloudMintKeyPair");
 const ApnsDeliveryJobSigningSecret = Alchemy.makeRandom("ApnsDeliveryJobSigningSecret", {
   bytes: 32,
@@ -215,20 +233,7 @@ export const layer = Api.make(
     const analyticsAccountId = yield* observability.analyticsToken.accountId;
     const analyticsTokenValue = yield* observability.analyticsToken.value;
     const hyperdriveId = yield* relayHyperdrive.hyperdriveId;
-    const { database: planetscaleDatabase, branch: planetscaleBranch } =
-      yield* RelayDb.PlanetscaleDatabase;
-    const planetscaleOrganization = yield* planetscaleDatabase.organization;
-    const planetscaleDatabaseName = yield* planetscaleDatabase.name;
-    const planetscaleBranchName = planetscaleBranch
-      ? yield* planetscaleBranch.name
-      : yield* planetscaleDatabase.defaultBranch;
-    // A read-only service token; stages without one skip the CPU reading.
-    const planetscaleMetricsTokenId = yield* Config.option(
-      Config.String("PLANETSCALE_METRICS_TOKEN_ID"),
-    );
-    const planetscaleMetricsToken = yield* Config.option(
-      Config.Redacted("PLANETSCALE_METRICS_TOKEN"),
-    );
+    const planetscaleMetrics = yield* PlanetscaleMetrics;
     // Keep Worker custom-domain reconciliation ordered after API zone provisioning.
     yield* yield* relayApiZone.zoneId;
     const managedEndpointDnsBinding = yield* Cloudflare.DNS.ReadWriteDns(managedEndpointZone);
@@ -657,18 +662,8 @@ export const layer = Api.make(
             ),
           ),
           Effect.gen(function* () {
-            const planetscale =
-              Option.isSome(planetscaleMetricsTokenId) && Option.isSome(planetscaleMetricsToken)
-                ? {
-                    organization: yield* planetscaleOrganization,
-                    database: yield* planetscaleDatabaseName,
-                    branch: yield* planetscaleBranchName,
-                    tokenId: planetscaleMetricsTokenId.value,
-                    token: planetscaleMetricsToken.value,
-                  }
-                : undefined;
             yield* DatabaseHealth.sample({
-              planetscale,
+              planetscale: planetscaleMetrics ? yield* planetscaleMetrics : undefined,
               hyperdrive: Effect.all({
                 accountId: analyticsAccountId,
                 apiToken: analyticsTokenValue,
@@ -735,13 +730,21 @@ export const layer = Api.make(
         ),
         Layer.provideMerge(
           Layer.unwrap(
-            Effect.map(RelayObservability, (observability) =>
-              Axiom.Telemetry({
+            Effect.gen(function* () {
+              const tracing = yield* Config.Boolean("RELAY_WORKER_TRACING").pipe(
+                Config.withDefault(true),
+                Effect.orDie,
+              );
+              if (!tracing) {
+                return Alchemy.Telemetry.layer(Layer.succeed(References.TracerEnabled)(false));
+              }
+              const observability = yield* RelayObservability;
+              return Axiom.Telemetry({
                 serviceName: "t3code-relay",
                 token: observability.workerIngestToken,
                 traces: observability.traces,
-              }),
-            ),
+              });
+            }),
           ),
         ),
       ),
