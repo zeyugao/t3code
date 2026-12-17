@@ -41,7 +41,7 @@ export function NativeScrollViewMarker(props: ComponentProps<typeof ScrollViewMa
 }
 
 export function NativeScrollView(props: ComponentProps<typeof ScrollView>) {
-  const scrollView = <ScrollView {...props} />;
+  const scrollView = <ScrollView {...props} scrollsToTop={false} />;
   return Platform.OS === "ios" ? (
     <NativeScrollViewMarker style={{ flex: 1 }}>{scrollView}</NativeScrollViewMarker>
   ) : (

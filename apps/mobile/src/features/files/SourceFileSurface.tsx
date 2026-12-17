@@ -470,6 +470,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
     <LegendList
       ref={attachList}
       {...scrollEvents}
+      scrollsToTop={false}
       initialScrollIndex={initialScrollIndex}
       onReady={targetIndex !== null && props.onPositionChange ? capture : undefined}
       // An embedded viewer sits inside another screen's scroll surface.
@@ -499,6 +500,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
 
   const padded = (
     <ScrollView
+      scrollsToTop={false}
       refreshControl={refreshControl}
       className="flex-1"
       contentOffset={

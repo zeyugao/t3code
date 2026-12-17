@@ -385,6 +385,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     clipsToBounds = true
     backgroundColor = contentView.theme.background
     scrollView.contentInsetAdjustmentBehavior = .never
+    scrollView.scrollsToTop = false
     scrollView.delegate = self
     scrollView.clipsToBounds = true
     scrollView.alwaysBounceVertical = true

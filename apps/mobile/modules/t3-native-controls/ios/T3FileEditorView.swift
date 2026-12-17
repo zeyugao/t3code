@@ -24,6 +24,7 @@ public final class T3FileEditorView: ExpoView, UITextViewDelegate {
     input.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
     input.textContainer.lineFragmentPadding = 0
     input.contentInsetAdjustmentBehavior = .never
+    input.scrollsToTop = false
     input.delegate = self
     addSubview(input)
   }
