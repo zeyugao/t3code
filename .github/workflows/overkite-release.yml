@@ -76,6 +76,8 @@ jobs:
 
   build:
     needs: prepare
+    outputs:
+      mac_checksums: ${{ steps.local_signed.outputs.checksums }}
     strategy:
       fail-fast: false
       matrix:
@@ -252,6 +254,24 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+      - name: Keep signed bundles on the signing Mac
+        id: local_signed
+        if: matrix.platform == 'mac' && runner.environment == 'self-hosted'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          # Releases are serialized. Keep one handoff for retries, including reruns of notarize alone.
+          cache="$HOME/Library/Caches/Overkite/signed-mac-arm64"
+          rm -rf "$cache"
+          mkdir -p "$cache/$GITHUB_RUN_ID"
+          cd artifacts
+          files=("T3-Code-$VERSION-arm64.zip" "t3-$VERSION-darwin-arm64.tar.gz")
+          checksums=$(shasum -a 256 "${files[@]}")
+          mv "${files[@]}" "$cache/$GITHUB_RUN_ID/"
+          printf 'checksums<<EOF\n%s\nEOF\n' "$checksums" >> "$GITHUB_OUTPUT"
+
       - name: Build Linux CLI
         if: matrix.platform == 'linux'
         env:
@@ -280,7 +300,7 @@ jobs:
   notarize:
     needs: [prepare, build]
     runs-on: ${{ vars.OVERKITE_MAC_CI_RUNNER || 'overkite-lingyi-air' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment: testflight
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -300,7 +320,26 @@ jobs:
       - name: Drop checkout credentials
         uses: ./.github/actions/drop-checkout-credentials
 
+      - name: Reuse verified local bundles
+        id: reuse
+        if: runner.environment == 'self-hosted' && needs.build.outputs.mac_checksums != ''
+        shell: bash
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.mac_checksums }}
+        run: |
+          set -euo pipefail
+          cache="$HOME/Library/Caches/Overkite/signed-mac-arm64/$GITHUB_RUN_ID"
+          mkdir signed
+          if cp "$cache/T3-Code-$VERSION-arm64.zip" "$cache/t3-$VERSION-darwin-arm64.tar.gz" signed/ &&
+             (cd signed && shasum -a 256 -c <<< "$CHECKSUMS"); then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -rf signed
+            echo "::notice::Local bundles missing or invalid. Downloading the signed artifact."
+          fi
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.reuse.outputs.hit != 'true'
         with:
           name: signed-mac-arm64
           path: signed

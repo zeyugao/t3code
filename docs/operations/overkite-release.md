@@ -49,6 +49,8 @@ A legacy install without a suffix sorts above `-build.N` on the same base (`0.1.
 
 ### Mac runner
 
+Signing and notarization use separate GitHub environments. The signing Mac uploads `signed-mac-arm64` to Actions and keeps the latest run's signed app and CLI archives under `~/Library/Caches/Overkite/signed-mac-arm64` for retries. Notarization reuses the local copies only when both match the signing job's SHA-256 checksums. Switching runners or clearing this cache falls back to the Actions artifact.
+
 The repository Actions policy allows `push` and `workflow_dispatch` across all workflows. Keep it active while a persistent runner is attached to this public fork. Desktop signing, notarization, native analysis on `main`, and TestFlight default to `overkite-lingyi-air`. To move these jobs to another Mac, set `OVERKITE_MAC_CI_RUNNER` for desktop and analysis and `OVERKITE_IOS_RUNNER` for TestFlight. Restrict release tags to trusted code. Pull requests must never run on the signing Mac. When dispatching TestFlight for an older tag, select **hosted_runner** if the tag predates self-hosted support.
 
 The runner needs Xcode 27 and the iOS SDK via `DEVELOPER_DIR`, the Apple WWDR G3 intermediate certificate, CocoaPods, fastlane, ccache, SwiftLint, ktlint, and detekt. Use a dedicated standard account. The desktop build installs Rust in that account and uses a temporary signing keychain. iOS dependency downloads and the bounded compiler cache stay in that account's home directory. The EAS build directory, IPA, and upload credentials use per-job temporary storage. A FileVault reboot requires an unlock before the runner comes back online.
