@@ -204,6 +204,9 @@ jobs:
           umask 077
           keys=$(mktemp -d "$RUNNER_TEMP/overkite-sign.XXXXXXXX")
           keychain="$keys/signing.keychain-db"
+          read -r previous_default < <(security default-keychain -d user 2>/dev/null) || previous_default=""
+          previous_default=${previous_default#\"}
+          previous_default=${previous_default%\"}
           original=()
           security list-keychains -d user > "$keys/search-list"
           while read -r path; do
@@ -211,6 +214,7 @@ jobs:
             original+=("${path%\"}")
           done < "$keys/search-list"
           cleanup() {
+            security default-keychain -d user -s ${previous_default:+"$previous_default"} || echo "::warning::Could not restore the default keychain"
             security delete-keychain "$keychain" >/dev/null 2>&1 || :
             rm -rf "$keys"
             security list-keychains -d user -s ${original[@]+"${original[@]}"}
@@ -225,6 +229,8 @@ jobs:
           security import "$keys/certificate.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain"
+          # security cms imports profile certificates into the default keychain, which a headless runner may lack.
+          security default-keychain -d user -s "$keychain"
           identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ { print $2; exit }')
           test -n "$identity"
           export T3CODE_CLI_MAC_SIGN_IDENTITY="$identity"
