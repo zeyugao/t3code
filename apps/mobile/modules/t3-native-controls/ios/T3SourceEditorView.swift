@@ -140,6 +140,7 @@ final class T3SourceEditorView: ExpoView, UITextViewDelegate {
     input.textContainer.lineFragmentPadding = 0
     input.layoutManager.allowsNonContiguousLayout = true
     input.isDirectionalLockEnabled = true
+    input.scrollsToTop = false
     input.showsHorizontalScrollIndicator = false
     input.contentInsetAdjustmentBehavior = .never
     input.automaticallyAdjustsScrollIndicatorInsets = false

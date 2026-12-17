@@ -1305,7 +1305,11 @@ const THREAD_MEDIA_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
 function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
   return (
     <NativeScrollViewMarker style={{ flex: 1 }}>
-      <Animated.ScrollView {...props} className={cn(props.className, "bg-screen")} />
+      <Animated.ScrollView
+        {...props}
+        scrollsToTop={false}
+        className={cn(props.className, "bg-screen")}
+      />
     </NativeScrollViewMarker>
   );
 }
@@ -2225,25 +2229,25 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
               sourceTitle={props.threadTitle}
             />
           ) : null}
-            {props.onReplyToResponse && message.projectedItem && renderedText.trim() ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={m(msg("Reply to this response"))}
-                className="items-center justify-center"
-                style={{
-                  width: props.replyActionSize.button,
-                  height: props.replyActionSize.button,
-                }}
-                onPress={() => props.onReplyToResponse?.(message)}
-              >
-                <SymbolView
-                  name="arrowshape.turn.up.left"
-                  size={props.replyActionSize.icon}
-                  tintColor={iconSubtleColor}
-                  type="monochrome"
-                />
-              </Pressable>
-            ) : null}
+          {props.onReplyToResponse && message.projectedItem && renderedText.trim() ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={m(msg("Reply to this response"))}
+              className="items-center justify-center"
+              style={{
+                width: props.replyActionSize.button,
+                height: props.replyActionSize.button,
+              }}
+              onPress={() => props.onReplyToResponse?.(message)}
+            >
+              <SymbolView
+                name="arrowshape.turn.up.left"
+                size={props.replyActionSize.icon}
+                tintColor={iconSubtleColor}
+                type="monochrome"
+              />
+            </Pressable>
+          ) : null}
           <ReadAloudButton
             id={readAloudId}
             text={renderedText}

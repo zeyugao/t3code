@@ -1077,7 +1077,6 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
                     />
                   }
                   alwaysBounceVertical
-                  scrollsToTop={section === tab}
                   onItemSizeChanged={({ itemKey }) => {
                     const held = heldActivityRow.current;
                     if (tab === "activity" && held !== null) {
