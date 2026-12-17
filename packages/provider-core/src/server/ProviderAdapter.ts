@@ -944,7 +944,7 @@ export interface ProviderAdapterSessionRuntime {
    * release waits for them: they are not work, so a thread can still settle or detach.
    */
   readonly holdsSkillHooks?: Effect.Effect<boolean>;
-  /** A command can still report its exit after its wait expires. Do not pin idle sessions for it. */
+  /** A command can still report its exit after its wait expires. */
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   /** Defers automatic idle release only; explicit Stop or session replacement can still close the process. */
   readonly hasIdleReleaseHold?: Effect.Effect<boolean>;

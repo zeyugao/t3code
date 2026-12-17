@@ -3671,8 +3671,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const detachedUnawaitedTools = yield* Ref.make<ReadonlyMap<string, ActiveAcpTurn>>(
           new Map(),
         );
-        // Commands detached when their post-settle hold expired. Their exit may never be reported,
-        // so they keep agy from being recycled but do not count as pending background work.
+        // Commands detached when their post-settle hold expired. Their exit may never be reported, so
+        // they defer an idle release and keep agy from being recycled, but do not count as pending
+        // background work.
         const holdExpiredCommandIds = new Set<string>();
         // Detached outliving commands that were still awaited when the turn settled post-reply,
         // each with the clock millis of its latest progress.
@@ -3684,6 +3685,21 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const isDetachableOpenPromptCommand = (tool: AcpToolCallState) =>
           toolStatus(tool.status) === "running" &&
           flavor.postSettleCommandHold?.isCommand(tool) === true;
+        // A command whose every linked terminal has exited is done, whatever its tool status says.
+        const commandTerminalsExited = (sessionId: string, toolCallId: string) => {
+          const terminalIds = toolCallId.startsWith("acp-agent-terminal:")
+            ? [toolCallId.slice("acp-agent-terminal:".length)]
+            : (embeddedTerminalsByToolCallId.get(sessionScopedId(sessionId, toolCallId))
+                ?.terminalIds ?? []);
+          return (
+            terminalIds.length > 0 &&
+            terminalIds.every(
+              (terminalId) =>
+                agentTerminalsById.get(sessionScopedId(sessionId, terminalId))?.exitStatus !==
+                undefined,
+            )
+          );
+        };
         /** Progress of a command that runs on after the reply; it does not reopen the reply. */
         const isSilentCommandProgress = (
           context: ActiveAcpTurn,
@@ -3713,7 +3729,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const tool = owner.tools.get(toolCallId);
             if (tool === undefined) continue;
             if (options?.commandsOnly) {
-              if (isDetachableOpenPromptCommand(tool)) return true;
+              if (
+                isDetachableOpenPromptCommand(tool) &&
+                !commandTerminalsExited(owner.nativeThreadId, toolCallId)
+              )
+                return true;
               continue;
             }
             const status = toolStatus(tool.status);
@@ -13593,6 +13613,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           return false;
         });
+        const hasRunningDetachedCommand = Effect.gen(function* () {
+          const sessionId = yield* Ref.get(activeSessionId);
+          if (sessionId === null) return false;
+          return yield* hasRunningDetachedOutlivingCommands(sessionId, { commandsOnly: true });
+        });
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: options.instanceId,
           driver,
@@ -13607,13 +13632,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ...(flavor.postSettleCommandHold === undefined
             ? {}
             : {
-                hasRunningDetachedCommand: Effect.gen(function* () {
-                  const sessionId = yield* Ref.get(activeSessionId);
-                  if (sessionId === null) return false;
-                  return yield* hasRunningDetachedOutlivingCommands(sessionId, {
-                    commandsOnly: true,
-                  });
-                }),
+                hasRunningDetachedCommand,
+                // Closing the session would kill the command and lose the wake its exit sends.
+                hasIdleReleaseHold: hasRunningDetachedCommand,
               }),
           ...(flavor.closeSessionOnStop ? { closeSessionOnStop: true as const } : {}),
           ...(flavor.backgroundTasksEndWithProcess === true
