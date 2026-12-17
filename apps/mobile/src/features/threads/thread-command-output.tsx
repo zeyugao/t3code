@@ -60,6 +60,7 @@ export function ThreadCommandOutput(props: {
   const output = (
     <ScrollView
       ref={scrollRef}
+      scrollsToTop={false}
       nestedScrollEnabled
       directionalLockEnabled
       showsVerticalScrollIndicator

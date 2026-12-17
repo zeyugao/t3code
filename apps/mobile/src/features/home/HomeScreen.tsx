@@ -30,7 +30,6 @@ import {
 } from "react";
 import {
   Platform,
-  ScrollView,
   useWindowDimensions,
   View,
   type ScrollViewProps,
@@ -38,7 +37,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
+import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -232,25 +231,19 @@ function HomeTopContentSpacer() {
   return <View style={{ height: ANDROID_LIST_TOP_SPACER_HEIGHT }} />;
 }
 
-function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
+function HomeScrollView(props: ComponentProps<typeof NativeScrollView>) {
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
-  if (Platform.OS !== "ios") return <ScrollView {...props} />;
-
-  // Register the scroll view explicitly; layout and header siblings hide it from UIKit.
   return (
-    <ScrollViewMarker style={{ flex: 1 }}>
-      <ScrollView
-        {...props}
-        // UIKit's scroll-edge material needs the scroll view's own surface color.
-        className={cn(props.className, sidebarSurface ? "bg-drawer" : "bg-screen")}
-      />
-    </ScrollViewMarker>
+    <NativeScrollView
+      {...props}
+      // UIKit's scroll-edge material needs the scroll view's own surface color.
+      className={cn(props.className, sidebarSurface ? "bg-drawer" : "bg-screen")}
+    />
   );
 }
 
 function renderHomeScrollView(props: ScrollViewProps) {
-  // The list passes its content and ref in these props; keep the marker inside the real ScrollView.
   return <HomeScrollView {...props} />;
 }
 
