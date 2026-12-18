@@ -299,6 +299,7 @@ export function resolveSidebarDropTarget(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
+  fixedWorking?: ReadonlySet<string>,
 ): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
@@ -382,6 +383,19 @@ export function resolveSidebarDropTarget(
       ? below?.kind === "group" || (below?.kind === "thread" && !loose(below))
       : loose(before);
   if (section === "active" && crosses) return null;
+  // Running rows have a fixed send order. A drop just below them starts the movable list.
+  const aboveWorking =
+    section === "active" &&
+    group === null &&
+    after?.kind === "thread" &&
+    fixedWorking?.has(after.key);
+  if (aboveWorking || (section === "active" && group === null && fixedWorking?.has(activeKey)))
+    return null;
+  const belowWorking =
+    section === "active" &&
+    group === null &&
+    before?.kind === "thread" &&
+    fixedWorking?.has(before.key);
   // The first member of a row's unit: the row itself, or the first member of its group.
   const lead = (index: number, step: 1 | -1): string | null => {
     const item = moved[index];
@@ -424,11 +438,14 @@ export function resolveSidebarDropTarget(
     activeOrder,
     rows: section === "pinned" ? pinnedRows : section === "active" ? activeRows : [],
     group,
-    ...(listsGroup && section !== "settled"
+    ...((listsGroup || belowWorking) && section !== "settled"
       ? {
           bounds: {
-            before:
-              joins && before?.kind === "thread" ? before.key : lead(at - (joins ? 2 : 1), -1),
+            before: belowWorking
+              ? null
+              : joins && before?.kind === "thread"
+                ? before.key
+                : lead(at - (joins ? 2 : 1), -1),
             after: joins
               ? inGroup(after, group)
                 ? sidebarListItemId(after!)
@@ -585,6 +602,7 @@ export function planSidebarThreadDrop(input: {
   readonly reorderableKeys: ReadonlySet<string>;
   readonly activeOrder: readonly string[];
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
+  readonly fixedWorking?: ReadonlySet<string>;
 }): SidebarThreadDropPlan {
   const {
     activeKey,
@@ -597,6 +615,7 @@ export function planSidebarThreadDrop(input: {
     reorderableKeys: writable,
     activeOrder,
     activeKeysById,
+    fixedWorking,
   } = input;
   // An unpinned member of a pinned group has a section other than its row's. Without this, a
   // drop back on its own place would pin it.
@@ -718,7 +737,8 @@ export function planSidebarThreadDrop(input: {
       ) {
         return { kind: "none" };
       }
-      const assignments = arrange(order, activeKeysById);
+      const movable = fixedWorking?.size ? order.filter((key) => !fixedWorking.has(key)) : order;
+      const assignments = arrange(movable, activeKeysById);
       if (assignments === null) return { kind: "none" };
       return {
         kind: "move-active",
@@ -766,6 +786,7 @@ export function applySidebarThreadDrop<
     | "pinnedAt"
     | "pinOrderKey"
     | "activeOrderKey"
+    | "activeOrderAt"
     | "snoozedAt"
     | "snoozedUntil"
     | "settledAt"
@@ -781,6 +802,7 @@ export function applySidebarThreadDrop<
       pinnedAt: null,
       pinOrderKey: null,
       activeOrderKey: null,
+      activeOrderAt: null,
       settledOverride: "settled",
       settledAt: wasSettled ? (thread.settledAt ?? now) : now,
       unsettledAt: thread.activeOrderKey == null ? thread.unsettledAt : null,
@@ -793,7 +815,9 @@ export function applySidebarThreadDrop<
     ...resumed,
     pinnedAt: section === "pinned" ? (thread.pinnedAt ?? now) : null,
     pinOrderKey: section === "pinned" ? (orderKey ?? thread.pinOrderKey) : null,
-    ...(section === "active" && orderKey !== undefined ? { activeOrderKey: orderKey } : {}),
+    ...(section === "active" && orderKey !== undefined
+      ? { activeOrderKey: orderKey, activeOrderAt: now }
+      : {}),
   };
 }
 

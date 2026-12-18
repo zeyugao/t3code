@@ -197,6 +197,22 @@ export interface ThreadListPartition<T> {
   readonly nextSnoozeWakeAt: string | null;
 }
 
+/** Without a Working shelf, running threads keep their send order above the movable rows. */
+export function sortActiveThreadsByActivity<T extends PartitionableThread>(
+  threads: readonly T[],
+  visible: readonly T[],
+  checkWorking: (thread: T) => boolean = isThreadWorking,
+): T[] {
+  const running: T[] = [];
+  const other: T[] = [];
+  for (const thread of threads) {
+    if (!thread.group && checkWorking(thread)) running.push(thread);
+    else other.push(thread);
+  }
+  const ordered = sortActiveThreadsByOrderKey(other, undefined, visible);
+  return running.length ? sortWorkingThreadsBySend(running).concat(ordered) : ordered;
+}
+
 export function partitionThreadList<T extends PartitionableThread>(
   input: PartitionThreadListInput<T>,
 ): ThreadListPartition<T> {
@@ -256,7 +272,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     : adjacentGroupMembers(
         workingShelfEnabled
           ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-          : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
+          : sortActiveThreadsByActivity(active, visibleThreads, checkWorking),
         true,
       );
   const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
