@@ -32,6 +32,7 @@ import {
   partitionThreadList,
   resolveThreadListSection,
   searchThreadList,
+  sortActiveThreadsByActivity,
   type ThreadListSection,
 } from "./threadList.ts";
 import {
@@ -56,7 +57,6 @@ import {
 import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
-  sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
 } from "./threadSort.ts";
 import {
@@ -475,7 +475,7 @@ export function getThreadListOrderedSection(input: {
   const ordered =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
-      : sortActiveThreadsByOrderKey(threads, undefined, visible);
+      : sortActiveThreadsByActivity(threads, visible);
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)

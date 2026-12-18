@@ -51,6 +51,8 @@ Enabled by default (**Settings → General → Working section**, per device). U
 
 On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
 
+With **Working** turned off, groups stay at the top of **Active**. Next come threads that need input or approval, have a guest request, or have an unread result or failure. Running threads follow, sorted by your most recent prompt, newest first. The remaining threads follow in order of the agent's latest response, most recent first. Finishing a run or asking for input or approval counts as a response. Until the first response, the list uses your last message or the thread's creation time. You can move an idle thread until it starts working or receives another response.
+
 ### Thread groups (beta)
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.

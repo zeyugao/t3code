@@ -7,6 +7,7 @@ import type { EnvironmentThreadShell } from "./models.ts";
 import type { OlderSettledScope } from "./olderSettledThreads.ts";
 import {
   isThreadWorking,
+  needsThreadAttention,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "./threadInbox.ts";
@@ -19,6 +20,7 @@ import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
+  activeThreadFeedbackAt,
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
@@ -197,6 +199,28 @@ export interface ThreadListPartition<T> {
   readonly nextSnoozeWakeAt: string | null;
 }
 
+/** Requests and unread results precede running threads and manually ordered rows. */
+export function sortActiveThreadsByActivity<T extends PartitionableThread>(
+  threads: readonly T[],
+  visible: readonly T[],
+  checkWorking: (thread: T) => boolean = isThreadWorking,
+): T[] {
+  const attention: T[] = [];
+  const running: T[] = [];
+  const other: T[] = [];
+  for (const thread of threads) {
+    if (!thread.group && needsThreadAttention(thread)) attention.push(thread);
+    else if (!thread.group && checkWorking(thread)) running.push(thread);
+    else other.push(thread);
+  }
+  const ordered = sortActiveThreadsByOrderKey(other, undefined, visible);
+  if (!attention.length && !running.length) return ordered;
+  attention.sort(
+    (a, b) => activeThreadFeedbackAt(b) - activeThreadFeedbackAt(a) || a.id.localeCompare(b.id),
+  );
+  return attention.concat(sortWorkingThreadsBySend(running), ordered);
+}
+
 export function partitionThreadList<T extends PartitionableThread>(
   input: PartitionThreadListInput<T>,
 ): ThreadListPartition<T> {
@@ -256,7 +280,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     : adjacentGroupMembers(
         workingShelfEnabled
           ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-          : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
+          : sortActiveThreadsByActivity(active, visibleThreads, checkWorking),
         true,
       );
   const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);

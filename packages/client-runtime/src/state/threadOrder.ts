@@ -2,10 +2,12 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./models.ts";
+import { needsThreadAttention, isThreadWorking, type WorkingThreadInput } from "./threadInbox.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import {
   activeOrderKeyAt,
   activeSortKeys,
+  activeThreadFeedbackAt,
   generateSpreadPinOrderKeys,
   pinOrderKeyBetween,
   planPinnedReorder,
@@ -55,13 +57,20 @@ export type OrderRow = Pick<
   | "environmentId"
   | "pinOrderKey"
   | "activeOrderKey"
+  | "latestUserAuthoredMessageAt"
   | "createdAt"
   | "unsettledAt"
   | "pinnedAt"
 > &
   // A group member's move is dated, so it does not drag members created before it.
-  Partial<Pick<EnvironmentThreadShell, "activeOrderAt">> &
-  Partial<Pick<EnvironmentThreadShell, "group">>;
+  Partial<Pick<EnvironmentThreadShell, "activeOrderAt" | "latestUserMessageAt">> &
+  Partial<WorkingThreadInput> &
+  Partial<
+    Pick<
+      EnvironmentThreadShell,
+      "group" | "pendingUserInputAt" | "source" | "lastVisitedAt" | "pendingGuestMessageCount"
+    >
+  >;
 
 /**
  * The list keeps a group's members together at its first member's place, so
@@ -131,7 +140,16 @@ function storedKey(row: OrderRow, section: PendingThreadOrder["section"]) {
 function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
   return {
     key: storedKey(row, section),
-    anchor: section === "pinned" ? (row.pinnedAt ?? "") : (row.unsettledAt ?? row.createdAt),
+    anchor:
+      section === "pinned"
+        ? (row.pinnedAt ?? "")
+        : row.group
+          ? (row.unsettledAt ?? row.createdAt)
+          : needsThreadAttention(row)
+            ? `attention:${activeThreadFeedbackAt(row)}`
+            : isThreadWorking(row)
+              ? `working:${row.latestUserAuthoredMessageAt ?? row.latestRun?.requestedAt ?? row.createdAt}`
+              : activeThreadFeedbackAt(row),
     group: row.group?.id ?? null,
   };
 }
@@ -147,6 +165,10 @@ function sortKeys(
     : new Map(rows.map((row) => [row, storedKey(row, section)]));
 }
 
+function fixedActivityRow(row: OrderRow, section: PendingThreadOrder["section"]) {
+  return section === "active" && !row.group && (needsThreadAttention(row) || isThreadWorking(row));
+}
+
 export function createThreadMovePlanner(input: {
   readonly ordered: readonly OrderRow[];
   readonly allThreads?: readonly OrderRow[];
@@ -154,14 +176,21 @@ export function createThreadMovePlanner(input: {
   readonly reorderableEnvironmentIds: ReadonlySet<EnvironmentId>;
 }) {
   const orderedIds = input.ordered.map(rowId);
+  const fixed = new Set(
+    input.ordered.filter((row) => fixedActivityRow(row, input.section)).map(rowId),
+  );
   // Hidden rows keep their stored key: only stored keys can collide with a write.
   const keysById = new Map([
     ...(input.allThreads ?? input.ordered).map(
       (row) => [rowId(row), storedKey(row, input.section)] as const,
     ),
-    ...[...sortKeys(input.ordered, input.section, input.allThreads)].map(
-      ([row, key]) => [rowId(row), key] as const,
-    ),
+    ...[
+      ...sortKeys(
+        input.ordered.filter((row) => !fixed.has(rowId(row))),
+        input.section,
+        input.allThreads,
+      ),
+    ].map(([row, key]) => [rowId(row), key] as const),
   ]);
   const writableIds = new Set(
     (input.allThreads ?? input.ordered)
@@ -169,13 +198,16 @@ export function createThreadMovePlanner(input: {
       .map(rowId),
   );
   return (movedId: string, direction: ThreadMoveDestination) => {
-    if (!writableIds.has(movedId)) return null;
+    if (!writableIds.has(movedId) || fixed.has(movedId)) return null;
     const step = resolveStep(input.ordered, movedId, direction);
     if (step === null) return null;
     const nextIds = threadOrderAfterMove(orderedIds, step.movedId, step.destination);
     if (nextIds === null) return null;
+    // A fixed row has no manual position, so it cannot bound a drop or receive a new key.
+    if (fixed.size && nextIds.some((id, index) => fixed.has(id) && orderedIds[index] !== id))
+      return null;
     const assignments = planPinnedReorder({
-      orderedIds: nextIds,
+      orderedIds: fixed.size ? nextIds.filter((id) => !fixed.has(id)) : nextIds,
       keysById,
       movedId: step.movedId,
       // oxlint-disable-next-line effecttsgo/global-date -- Use the wall clock at drop time, as the web sidebar does.
@@ -204,7 +236,11 @@ export function computeThreadMoveAvailability(input: {
 }): Map<string, ThreadMoveAvailability> {
   const result = new Map<string, ThreadMoveAvailability>();
   if (input.pendingOrder != null) return result;
-  const rows = input.ordered;
+  const rows = input.ordered.filter((row) => {
+    if (!fixedActivityRow(row, input.section)) return true;
+    result.set(rowId(row), { canMoveUp: false, canMoveDown: false });
+    return false;
+  });
   if (rows.length < 2) {
     for (const row of rows) result.set(rowId(row), { canMoveUp: false, canMoveDown: false });
     return result;

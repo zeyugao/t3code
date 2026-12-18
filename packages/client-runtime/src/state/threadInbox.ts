@@ -6,9 +6,10 @@ import {
   type ActiveOrder,
   toSortableTimestamp,
 } from "./threadSort.ts";
-import { effectiveSnoozed } from "./threadSettled.ts";
+import { hasUnseenCompletion } from "./threadStatus.ts";
+import { hasUnseenRunFailure, effectiveSnoozed } from "./threadSettled.ts";
 
-type WorkingThreadInput = Pick<
+export type WorkingThreadInput = Pick<
   EnvironmentThreadShell,
   | "hasActionableProposedPlan"
   | "hasPendingApprovals"
@@ -20,14 +21,39 @@ type WorkingThreadInput = Pick<
   | "remoteWorking"
 >;
 
-export function isThreadWorking(thread: WorkingThreadInput): boolean {
+export function needsThreadAttention(
+  thread: Partial<WorkingThreadInput> & {
+    readonly pendingGuestMessageCount?: number | undefined;
+    readonly lastVisitedAt?: string | null | undefined;
+    readonly source?:
+      | Pick<EnvironmentThreadShell["source"], "latestRunQuiet" | "pendingRuntimeRequest">
+      | undefined;
+  },
+): boolean {
+  if (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0
+  )
+    return true;
+  if (!thread.latestRun) return false;
+  const result = {
+    latestRun: thread.latestRun,
+    lastVisitedAt: thread.lastVisitedAt,
+    source: thread.source,
+  };
+  return hasUnseenRunFailure(result) || (hasUnseenCompletion(result) && !isThreadWorking(thread));
+}
+
+export function isThreadWorking(thread: Partial<WorkingThreadInput>): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
   const run = thread.latestRun;
   const runSettled =
-    run !== null &&
+    run != null &&
     run.status !== "preparing" &&
     run.status !== "queued" &&
     run.status !== "starting" &&
