@@ -1217,8 +1217,7 @@ export class GhosttyTerminalSurface {
     if (!this.visible || this.disposed || this.pasteShortcutToken !== token || !isCurrent()) return;
     this.pasteShortcutToken += 1;
     if (text.length === 0) return;
-    const encoded = this.core.encodePaste(text);
-    if (encoded.length > 0) this.options.onData(encoded);
+    this.sendUserInput(this.core.encodePaste(text));
   }
 
   // The terminal selection is the only browser-readable PRIMARY-like buffer.
@@ -1371,6 +1370,17 @@ export class GhosttyTerminalSurface {
 
   isAtBottom(): boolean {
     return this.core.isViewportActive();
+  }
+
+  revealPrompt(): void {
+    if (!this.isAtBottom()) this.scrollToBottom();
+  }
+
+  // Focus, mouse reports and key releases also use onData, but should leave history in view.
+  private sendUserInput(data: string): void {
+    if (data.length === 0) return;
+    this.revealPrompt();
+    this.options.onData(data);
   }
 
   isAlternateScreen(): boolean {
@@ -1533,7 +1543,7 @@ export class GhosttyTerminalSurface {
               this.pasteShortcutToken += 1;
               if (text.length === 0) return;
               if (this.pasteShortcutGesture === gesture) gesture.readText = text;
-              this.options.onData(this.core.encodePaste(text));
+              this.sendUserInput(this.core.encodePaste(text));
             },
             () => {},
           );
@@ -1575,7 +1585,7 @@ export class GhosttyTerminalSurface {
         snapshot.cursorY,
       ).text.trimEnd();
     }
-    this.options.onData(data);
+    this.sendUserInput(data);
   };
 
   private readonly onKeyUp = (event: KeyboardEvent) => {
@@ -1706,7 +1716,7 @@ export class GhosttyTerminalSurface {
     // The native paste won the race with actual text; a pending clipboard read
     // must not double. An empty native paste leaves the read as the only path.
     this.pasteShortcutToken += 1;
-    this.options.onData(this.core.encodePaste(data));
+    this.sendUserInput(this.core.encodePaste(data));
   };
 
   // Text is about to land in the textarea; the input handler reads the whole value as typed.
@@ -1766,6 +1776,7 @@ export class GhosttyTerminalSurface {
     this.clearPrimedCopy();
     this.clearCompositionInputSuppression();
     this.composing = true;
+    this.revealPrompt();
     // The PTY only receives committed text. Let the native textarea draw the
     // preedit and its selection at the cursor until the IME commits or cancels.
     this.sizeComposition();
@@ -1795,7 +1806,7 @@ export class GhosttyTerminalSurface {
     this.input.style.width = "1px";
     this.input.style.transform = "";
     const data = this.input.value || event.data;
-    if (data.length > 0) this.options.onData(data);
+    this.sendUserInput(data);
     this.input.value = "";
     this.compositionInputToSuppress = data;
     this.compositionSuppressionTimer = window.setTimeout(() => {
@@ -1818,7 +1829,7 @@ export class GhosttyTerminalSurface {
       return;
     }
     this.clearCompositionInputSuppression();
-    if (data.length > 0) this.options.onData(data);
+    this.sendUserInput(data);
     this.input.value = "";
   };
 
