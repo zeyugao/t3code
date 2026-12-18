@@ -592,6 +592,17 @@ describe("Working shelf (beta)", () => {
       row("s1", "settled"),
     ];
 
+    it("keeps running rows above manual drops when Working is off", () => {
+      const running = new Set(["a1"]);
+      expect(resolveSidebarDropTarget(items, "a2", "a1", running)).toBeNull();
+      expect(resolveSidebarDropTarget(items, "a1", "a2", running)).toBeNull();
+      expect(resolveSidebarDropTarget(items, "p1", "a1", running)).toMatchObject({
+        activeOrder: ["a1", "p1", "a2"],
+        bounds: { before: null, after: "a2" },
+      });
+      expect(resolveSidebarDropTarget(items, "a1", "p1", running)?.section).toBe("pinned");
+    });
+
     it("never drops into the Working shelf, and keeps it out of the inbox order", () => {
       expect(resolveSidebarDropTarget(items, "a1", "w1")).toBeNull();
       expect(resolveSidebarDropTarget(items, "p1", "a2")).toMatchObject({

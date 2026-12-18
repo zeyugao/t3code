@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mSource, type M } from "gt-i18n";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -36,6 +36,69 @@ it("offers the matching pin action in the title menu only for eligible threads",
   expect(threadTitleActions(thread, NOW)?.pin).toBe("pinThread");
   expect(threadTitleActions({ ...thread, pinnedAt: NOW }, NOW)?.pin).toBe("unpinThread");
   expect(threadTitleActions({ ...thread, archivedAt: NOW }, NOW)).toBeNull();
+});
+
+it("keeps running threads in prompt order and returns them by feedback when Working is off", () => {
+  const at = (minute: number) => `2026-06-01T00:0${minute}:00.000Z`;
+  const thread = (id: string, sent: number, done: number | null) => ({
+    ...pinned!,
+    id: ThreadId.make(id),
+    createdAt: at(0),
+    lastVisitedAt: at(9),
+    latestUserAuthoredMessageAt: at(sent),
+    runtime: done === null ? pinned!.runtime : null,
+    latestRun: {
+      runId: RunId.make(id),
+      requestedAt: at(sent),
+      startedAt: at(sent),
+      completedAt: done === null ? null : at(done),
+      status: done === null ? ("running" as const) : ("completed" as const),
+      assistantMessageId: null,
+    },
+  });
+  const threads = [
+    { ...thread("grouped", 0, 1), group: { id: "group-a", name: "Alpha" } },
+    {
+      ...thread("background", 1, 8),
+      lastVisitedAt: at(2),
+      runtime: { ...pinned!.runtime!, status: "idle" as const },
+    },
+    { ...thread("unread", 1, 6), lastVisitedAt: at(2) },
+    { ...thread("slow", 1, 8), activeOrderKey: "z", activeOrderAt: at(6) },
+    { ...thread("old", 2, null), latestUserMessageAt: at(9) },
+    { ...thread("fast", 5, 7), updatedAt: at(9) },
+    { ...thread("new", 3, null), activeOrderKey: "z", activeOrderAt: at(6) },
+    { ...thread("question", 4, null), hasPendingUserInput: true, pendingUserInputAt: at(9) },
+  ];
+  const list = partitionThreadList({ threads, now: NOW, workingShelfEnabled: false });
+  expect(list.workingThreads).toEqual([]);
+  expect(list.activeThreads.map((row) => row.id)).toEqual([
+    "grouped",
+    "question",
+    "unread",
+    "new",
+    "old",
+    "background",
+    "slow",
+    "fast",
+  ]);
+  expect(getThreadListOrderedSection({ threads, section: "active", now: NOW })).toEqual(
+    list.activeThreads,
+  );
+  const finished = partitionThreadList({
+    threads: threads.map((row) => (row.id === "new" ? thread("new", 3, 9) : row)),
+    now: NOW,
+  });
+  expect(finished.activeThreads.map((row) => row.id)).toEqual([
+    "grouped",
+    "question",
+    "unread",
+    "old",
+    "background",
+    "new",
+    "slow",
+    "fast",
+  ]);
 });
 
 it("keeps flat project-folder rows in send order when threads share a hidden group", () => {
@@ -240,7 +303,9 @@ describe("buildThreadListItems", () => {
     const threads = Array.from({ length: 12 }, (_, index) =>
       Object.defineProperties(
         {
-          ...active!,
+          ...settledOther!,
+          // Unread results sort by time and never read an order key.
+          lastVisitedAt: NOW,
           id: ThreadId.make(`thread-${index}`),
           createdAt: at(index),
           updatedAt: at(index),

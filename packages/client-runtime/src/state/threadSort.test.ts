@@ -152,7 +152,7 @@ describe("generateSpreadPinOrderKeys", () => {
 });
 
 describe("sortActiveThreadsByOrderKey", () => {
-  it("keeps new and reopened threads ahead of the saved order", () => {
+  it("falls back to human sends before feedback, ignoring automatic messages and reopen times", () => {
     const sorted = sortActiveThreadsByOrderKey([
       {
         id: "arranged-first",
@@ -171,17 +171,43 @@ describe("sortActiveThreadsByOrderKey", () => {
         activeOrderKey: "t",
       },
       {
+        id: "recent-send",
+        createdAt: "2026-03-01T08:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-03-09T11:30:00.000Z",
+      },
+      {
         id: "reopened",
         createdAt: "2026-03-01T09:00:00.000Z",
+        latestUserAuthoredMessageAt: null,
+        latestUserMessageAt: "2026-03-09T13:00:00.000Z",
         unsettledAt: "2026-03-09T12:00:00.000Z",
       },
     ]);
     expect(sorted.map((thread) => thread.id)).toEqual([
-      "reopened",
+      "recent-send",
       "new",
+      "reopened",
       "arranged-first",
       "arranged-last",
     ]);
+  });
+
+  it("releases a manual move on the next response or a new prompt without a response", () => {
+    const moved = {
+      id: "moved",
+      createdAt: "2026-03-09T09:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-09T11:00:00.000Z",
+      activeOrderKey: "t",
+      activeOrderAt: "2026-03-09T12:00:00.000Z",
+    };
+    const other = { id: "other", createdAt: "2026-03-09T10:00:00.000Z" };
+    expect(sortActiveThreadsByOrderKey([moved, other])).toEqual([other, moved]);
+    const sent = { ...moved, latestUserAuthoredMessageAt: "2026-03-09T13:00:00.000Z" };
+    expect(sortActiveThreadsByOrderKey([other, sent])).toEqual([sent, other]);
+    const replied = { ...moved, latestRun: { completedAt: "2026-03-09T14:00:00.000Z" } };
+    expect(sortActiveThreadsByOrderKey([other, replied])).toEqual([replied, other]);
+    const legacyMove = { ...sent, activeOrderAt: null };
+    expect(sortActiveThreadsByOrderKey([other, legacyMove])).toEqual([legacyMove, other]);
   });
 
   it("places an arranged thread between unarranged ones without arranging them", () => {

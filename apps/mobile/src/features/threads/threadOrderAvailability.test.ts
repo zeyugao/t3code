@@ -135,6 +135,28 @@ describe("computeThreadMoveAvailability matches the reference planner", () => {
     }
   });
 
+  it("keeps active moves below the running threads and leaves idle rows movable", () => {
+    const input = {
+      section: "active" as const,
+      reorderableEnvironmentIds: WRITABLE,
+      ordered: [
+        { ...makeRow("input", "env-w", "a", false), hasPendingUserInput: true },
+        { ...makeRow("running", "env-w", "z", false), remoteWorking: true },
+        makeRow("first", "env-w", "b", false),
+        makeRow("last", "env-w", "d", false),
+      ],
+    };
+    const moves = computeThreadMoveAvailability(input);
+    expect(moves.get("env-w:input")).toEqual({ canMoveUp: false, canMoveDown: false });
+    expect(moves.get("env-w:running")).toEqual({ canMoveUp: false, canMoveDown: false });
+    expect(moves.get("env-w:first")).toEqual({ canMoveUp: false, canMoveDown: true });
+    const plan = createThreadMovePlanner(input);
+    expect(plan("env-w:input", "down")).toBeNull();
+    expect(plan("env-w:running", "down")).toBeNull();
+    expect(plan("env-w:first", "up")).toBeNull();
+    expect(plan("env-w:last", "up")?.map(({ id }) => id)).toEqual(["env-w:last"]);
+  });
+
   it("locks every row while a pending reorder is in flight", () => {
     const rows = [makeRow("t0", "env-w", "a", true), makeRow("t1", "env-w", "c", true)];
     const pending = {

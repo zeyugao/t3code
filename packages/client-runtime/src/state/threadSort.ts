@@ -5,7 +5,8 @@ import {
   LEADING_ORDER_TIER,
   pinOrderKeyBetween,
 } from "@t3tools/shared/pinOrderKey";
-import type { EnvironmentThreadShell } from "./models.ts";
+import * as DateTime from "effect/DateTime";
+import type { EnvironmentThreadShell, ThreadRunSummary } from "./models.ts";
 
 export { generateSpreadPinOrderKeys, pinOrderKeyBetween } from "@t3tools/shared/pinOrderKey";
 
@@ -453,18 +454,32 @@ function groupMemberKeys<T extends GroupedOrderRow>(
 const IMPLIED_KEY_WIDTH = 10;
 const IMPLIED_KEY_MAX_MS = 26 ** IMPLIED_KEY_WIDTH - 1;
 
-/**
- * Sort key for the Active section. A thread nobody arranged takes an implied key from its
- * anchor time, newest first, in a tier ahead of every arranged key. A move then only writes
- * the moved thread, even beside threads whose server is offline.
- */
-export function activeThreadSortKey(thread: {
-  readonly createdAt: string;
-  readonly unsettledAt?: string | null | undefined;
-  readonly activeOrderKey?: string | null | undefined;
-}): string {
-  if (thread.activeOrderKey != null) return thread.activeOrderKey;
-  return activeOrderKeyAt(activeThreadAnchorTimestampMs(thread));
+/** A rename or a reopen changes updatedAt without any new feedback from the agent. */
+export function activeThreadFeedbackAt(thread: Omit<ActiveOrderRow, "id">): number {
+  const request = thread.source?.pendingRuntimeRequest;
+  const feedbackAt = Math.max(
+    request ? DateTime.toEpochMillis(request.createdAt) : -Infinity,
+    toSortableTimestamp(thread.pendingUserInputAt ?? undefined) ?? -Infinity,
+    toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? -Infinity,
+  );
+  if (Number.isFinite(feedbackAt)) return feedbackAt;
+  // Older servers omit the authored timestamp. An explicit null means no human send yet.
+  const sentAt =
+    thread.latestUserAuthoredMessageAt === undefined
+      ? thread.latestUserMessageAt
+      : thread.latestUserAuthoredMessageAt;
+  return toSortableTimestamp(sentAt ?? thread.createdAt) ?? 0;
+}
+
+export function activeThreadSortKey(thread: Omit<ActiveOrderRow, "id">): string {
+  const feedbackAt = activeThreadFeedbackAt(thread);
+  if (thread.activeOrderKey != null) {
+    // Older servers omit the field even for new moves. Current servers send null for legacy keys.
+    if (thread.activeOrderAt === undefined) return thread.activeOrderKey;
+    const movedAt = toSortableTimestamp(thread.activeOrderAt ?? undefined);
+    if (movedAt !== null && movedAt >= feedbackAt) return thread.activeOrderKey;
+  }
+  return activeOrderKeyAt(feedbackAt);
 }
 
 export function activeOrderKeyAt(timestamp: number): string {
@@ -493,6 +508,11 @@ export function activeOrderKeyAt(timestamp: number): string {
 }
 
 type ActiveOrderRow = GroupedOrderRow & {
+  readonly latestRun?: Pick<ThreadRunSummary, "completedAt"> | null;
+  readonly pendingUserInputAt?: string | null;
+  readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
+  readonly latestUserAuthoredMessageAt?: string | null | undefined;
+  readonly latestUserMessageAt?: string | null | undefined;
   readonly unsettledAt?: string | null | undefined;
   readonly activeOrderKey?: string | null | undefined;
   readonly activeOrderAt?: string | null | undefined;

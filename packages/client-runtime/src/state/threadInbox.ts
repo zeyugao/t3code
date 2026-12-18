@@ -2,13 +2,15 @@
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import {
   activeOrderKeyAt,
+  activeThreadFeedbackAt,
   sortActiveThreadsByOrderKey,
   type ActiveOrder,
   toSortableTimestamp,
 } from "./threadSort.ts";
-import { effectiveSnoozed } from "./threadSettled.ts";
+import { hasUnseenCompletion } from "./threadStatus.ts";
+import { hasUnseenRunFailure, effectiveSnoozed } from "./threadSettled.ts";
 
-type WorkingThreadInput = Pick<
+export type WorkingThreadInput = Pick<
   EnvironmentThreadShell,
   | "hasActionableProposedPlan"
   | "hasPendingApprovals"
@@ -21,20 +23,44 @@ type WorkingThreadInput = Pick<
   | "remoteWorking"
 >;
 
-export function isThreadWorking(thread: WorkingThreadInput): boolean {
+export function needsThreadAttention(
+  thread: Partial<WorkingThreadInput> & {
+    readonly lastVisitedAt?: string | null | undefined;
+    readonly source?:
+      | Pick<EnvironmentThreadShell["source"], "latestRunQuiet" | "pendingRuntimeRequest">
+      | undefined;
+  },
+): boolean {
+  if (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0
+  )
+    return true;
+  if (!thread.latestRun) return false;
+  const result = {
+    latestRun: thread.latestRun,
+    lastVisitedAt: thread.lastVisitedAt,
+    source: thread.source,
+  };
+  return hasUnseenRunFailure(result) || (hasUnseenCompletion(result) && !isThreadWorking(thread));
+}
+
+export function isThreadWorking(thread: Partial<WorkingThreadInput>): boolean {
   if ((thread.pendingGuestMessageCount ?? 0) > 0) return false;
   return isThreadRunWorking(thread);
 }
 
 /** Like `isThreadWorking`, but a pending guest request does not pause the run itself. */
-export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
+export function isThreadRunWorking(thread: Partial<WorkingThreadInput>): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
   const run = thread.latestRun;
   const runSettled =
-    run !== null &&
+    run != null &&
     run.status !== "preparing" &&
     run.status !== "queued" &&
     run.status !== "starting" &&
@@ -165,6 +191,32 @@ export function sortWorkingThreadsBySend<T extends WorkingSortInput>(threads: re
     ]),
   );
   return sortNewestFirst(threads, timestamps);
+}
+
+type ActivitySortInput = WorkingSortInput &
+  Parameters<typeof needsThreadAttention>[0] &
+  Parameters<typeof sortActiveThreadsByOrderKey>[0][number];
+
+/**
+ * Active order with the Working section off: requests and unread results, then running
+ * threads, then the rows a user can arrange.
+ */
+export function sortActiveThreadsByActivity<T extends ActivitySortInput>(
+  threads: readonly T[],
+  context: readonly T[],
+): T[] {
+  const attention: T[] = [];
+  const running: T[] = [];
+  const other: T[] = [];
+  for (const thread of threads) {
+    if (!thread.group && needsThreadAttention(thread)) attention.push(thread);
+    else if (!thread.group && isThreadWorking(thread)) running.push(thread);
+    else other.push(thread);
+  }
+  const ordered = sortActiveThreadsByOrderKey(other, undefined, context);
+  if (!attention.length && !running.length) return ordered;
+  const feedbackAt = new Map(attention.map((thread) => [thread, activeThreadFeedbackAt(thread)]));
+  return sortNewestFirst(attention, feedbackAt).concat(sortWorkingThreadsBySend(running), ordered);
 }
 
 function sortNewestFirst<T extends Pick<EnvironmentThreadShell, "id" | "environmentId">>(
