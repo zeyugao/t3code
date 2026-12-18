@@ -6,6 +6,7 @@ import { effectiveSnoozed } from "./threadSettled.ts";
 import {
   activeOrderKeyAt,
   activeSortKeys,
+  activeThreadSendAt,
   generateSpreadPinOrderKeys,
   pinOrderKeyBetween,
   planPinnedReorder,
@@ -55,12 +56,13 @@ export type OrderRow = Pick<
   | "environmentId"
   | "pinOrderKey"
   | "activeOrderKey"
+  | "latestUserAuthoredMessageAt"
   | "createdAt"
   | "unsettledAt"
   | "pinnedAt"
 > &
   // A group member's move is dated, so it does not drag members created before it.
-  Partial<Pick<EnvironmentThreadShell, "activeOrderAt">> &
+  Partial<Pick<EnvironmentThreadShell, "activeOrderAt" | "latestUserMessageAt">> &
   Partial<Pick<EnvironmentThreadShell, "group">>;
 
 /**
@@ -131,7 +133,12 @@ function storedKey(row: OrderRow, section: PendingThreadOrder["section"]) {
 function savedOrder(row: OrderRow, section: PendingThreadOrder["section"]) {
   return {
     key: storedKey(row, section),
-    anchor: section === "pinned" ? (row.pinnedAt ?? "") : (row.unsettledAt ?? row.createdAt),
+    anchor:
+      section === "pinned"
+        ? (row.pinnedAt ?? "")
+        : row.group
+          ? (row.unsettledAt ?? row.createdAt)
+          : activeThreadSendAt(row),
     group: row.group?.id ?? null,
   };
 }

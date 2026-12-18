@@ -766,6 +766,7 @@ export function applySidebarThreadDrop<
     | "pinnedAt"
     | "pinOrderKey"
     | "activeOrderKey"
+    | "activeOrderAt"
     | "snoozedAt"
     | "snoozedUntil"
     | "settledAt"
@@ -781,6 +782,7 @@ export function applySidebarThreadDrop<
       pinnedAt: null,
       pinOrderKey: null,
       activeOrderKey: null,
+      activeOrderAt: null,
       settledOverride: "settled",
       settledAt: wasSettled ? (thread.settledAt ?? now) : now,
       unsettledAt: thread.activeOrderKey == null ? thread.unsettledAt : null,
@@ -793,7 +795,9 @@ export function applySidebarThreadDrop<
     ...resumed,
     pinnedAt: section === "pinned" ? (thread.pinnedAt ?? now) : null,
     pinOrderKey: section === "pinned" ? (orderKey ?? thread.pinOrderKey) : null,
-    ...(section === "active" && orderKey !== undefined ? { activeOrderKey: orderKey } : {}),
+    ...(section === "active" && orderKey !== undefined
+      ? { activeOrderKey: orderKey, activeOrderAt: now }
+      : {}),
   };
 }
 

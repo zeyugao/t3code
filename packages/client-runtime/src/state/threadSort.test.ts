@@ -152,7 +152,7 @@ describe("generateSpreadPinOrderKeys", () => {
 });
 
 describe("sortActiveThreadsByOrderKey", () => {
-  it("keeps new and reopened threads ahead of the saved order", () => {
+  it("orders by human sends, ignoring later automatic messages and reopen times", () => {
     const sorted = sortActiveThreadsByOrderKey([
       {
         id: "arranged-first",
@@ -171,17 +171,41 @@ describe("sortActiveThreadsByOrderKey", () => {
         activeOrderKey: "t",
       },
       {
+        id: "recent-send",
+        createdAt: "2026-03-01T08:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-03-09T11:30:00.000Z",
+      },
+      {
         id: "reopened",
         createdAt: "2026-03-01T09:00:00.000Z",
+        latestUserAuthoredMessageAt: null,
+        latestUserMessageAt: "2026-03-09T13:00:00.000Z",
         unsettledAt: "2026-03-09T12:00:00.000Z",
       },
     ]);
     expect(sorted.map((thread) => thread.id)).toEqual([
-      "reopened",
+      "recent-send",
       "new",
+      "reopened",
       "arranged-first",
       "arranged-last",
     ]);
+  });
+
+  it("keeps a manual move until the next send in that thread", () => {
+    const moved = {
+      id: "moved",
+      createdAt: "2026-03-09T09:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-09T11:00:00.000Z",
+      activeOrderKey: "t",
+      activeOrderAt: "2026-03-09T12:00:00.000Z",
+    };
+    const other = { id: "other", createdAt: "2026-03-09T10:00:00.000Z" };
+    expect(sortActiveThreadsByOrderKey([moved, other])).toEqual([other, moved]);
+    const sent = { ...moved, latestUserAuthoredMessageAt: "2026-03-09T13:00:00.000Z" };
+    expect(sortActiveThreadsByOrderKey([other, sent])).toEqual([sent, other]);
+    const legacyMove = { ...sent, activeOrderAt: null };
+    expect(sortActiveThreadsByOrderKey([other, legacyMove])).toEqual([legacyMove, other]);
   });
 
   it("places an arranged thread between unarranged ones without arranging them", () => {

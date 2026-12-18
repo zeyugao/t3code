@@ -453,18 +453,26 @@ function groupMemberKeys<T extends GroupedOrderRow>(
 const IMPLIED_KEY_WIDTH = 10;
 const IMPLIED_KEY_MAX_MS = 26 ** IMPLIED_KEY_WIDTH - 1;
 
-/**
- * Sort key for the Active section. A thread nobody arranged takes an implied key from its
- * anchor time, newest first, in a tier ahead of every arranged key. A move then only writes
- * the moved thread, even beside threads whose server is offline.
- */
-export function activeThreadSortKey(thread: {
-  readonly createdAt: string;
-  readonly unsettledAt?: string | null | undefined;
-  readonly activeOrderKey?: string | null | undefined;
-}): string {
-  if (thread.activeOrderKey != null) return thread.activeOrderKey;
-  return activeOrderKeyAt(activeThreadAnchorTimestampMs(thread));
+export function activeThreadSendAt(
+  thread: Pick<ActiveOrderRow, "createdAt" | "latestUserMessageAt" | "latestUserAuthoredMessageAt">,
+): string {
+  // Older servers omit the authored timestamp. An explicit null means no human send yet.
+  const sentAt =
+    thread.latestUserAuthoredMessageAt === undefined
+      ? thread.latestUserMessageAt
+      : thread.latestUserAuthoredMessageAt;
+  return sentAt ?? thread.createdAt;
+}
+
+export function activeThreadSortKey(thread: Omit<ActiveOrderRow, "id">): string {
+  const sentAt = toSortableTimestamp(activeThreadSendAt(thread)) ?? 0;
+  if (thread.activeOrderKey != null) {
+    // Older servers omit the field even for new moves. Current servers send null for legacy keys.
+    if (thread.activeOrderAt === undefined) return thread.activeOrderKey;
+    const movedAt = toSortableTimestamp(thread.activeOrderAt ?? undefined);
+    if (movedAt !== null && movedAt >= sentAt) return thread.activeOrderKey;
+  }
+  return activeOrderKeyAt(sentAt);
 }
 
 export function activeOrderKeyAt(timestamp: number): string {
@@ -493,6 +501,8 @@ export function activeOrderKeyAt(timestamp: number): string {
 }
 
 type ActiveOrderRow = GroupedOrderRow & {
+  readonly latestUserAuthoredMessageAt?: string | null | undefined;
+  readonly latestUserMessageAt?: string | null | undefined;
   readonly unsettledAt?: string | null | undefined;
   readonly activeOrderKey?: string | null | undefined;
   readonly activeOrderAt?: string | null | undefined;
