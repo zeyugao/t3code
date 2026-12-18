@@ -45,6 +45,8 @@ Enabled by default (**Settings → General → Working section**, per device). U
 
 On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
 
+With **Working** turned off, ungrouped threads in **Active** sort by your most recent message, newest first. Threads you haven't written in use their creation time. Dragging a thread sets its position until you send another message in it. Assistant replies and task completion leave the order unchanged.
+
 ### Thread groups (beta)
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
