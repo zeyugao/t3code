@@ -1330,10 +1330,11 @@ function ThreadDetailBody(
     "worklet";
     const overlay = measure(composerOverlayRef);
     if (overlay === null) return;
-    const row = measure(composerRowRef);
-    contentInsetEndAdjustment.set(
-      overlay.height + (row === null ? 0 : composerRowHeight.get() - row.height),
-    );
+    // Before the first animated height arrives, the overlay already includes the entire row.
+    const height = composerRowHeight.get();
+    const row = height > 0 ? measure(composerRowRef) : null;
+    const adjustment = row && row.height > 0 ? height - row.height : 0;
+    contentInsetEndAdjustment.set(overlay.height + adjustment);
   };
   useAnimatedReaction(
     () => composerRowHeight.get(),
