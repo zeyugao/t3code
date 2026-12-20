@@ -8,9 +8,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import type { ComponentProps, ReactNode } from "react";
-import { type Pressable, ScrollView, View } from "react-native";
+import { type Pressable, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AppBar } from "../../components/ui/AppBar";
+import { SheetPane } from "../../components/ui/SheetPane";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ListSection } from "../../components/ui/ListSection";
@@ -56,7 +58,12 @@ function SideChatDeleteMenu(props: {
   );
 }
 
-export function ThreadSideChatsSheet({ route }: StaticScreenProps<ScopedThreadRef>) {
+export function ThreadSideChatsSheet({
+  route,
+  onPreview,
+}: StaticScreenProps<ScopedThreadRef> & {
+  readonly onPreview?: (target: ScopedThreadRef) => void;
+}) {
   const sideChats = sortSideChats(useSideChats(route.params));
   const navigation = useNavigation();
   const openInspector = useOpenThreadInspector();
@@ -67,13 +74,18 @@ export function ThreadSideChatsSheet({ route }: StaticScreenProps<ScopedThreadRe
   const { confirmDeleteThread } = useThreadListActions();
   const openSideChat = (chat: EnvironmentThreadShell) => {
     const target = { environmentId: chat.environmentId, threadId: chat.id };
+    if (onPreview) return onPreview(target);
     if (!openInspector(route.params, { ...target, type: "thread" })) openThread(target);
   };
 
   return (
-    <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt`Side chats`} onClose={() => navigation.goBack()} />
-      <ScreenContent>
+    <SheetPane surface={onPreview ? "screen" : "sheet"}>
+      {onPreview ? (
+        <AppBar title={gt`Side chats`} />
+      ) : (
+        <SheetHeader title={gt`Side chats`} onClose={() => navigation.goBack()} />
+      )}
+      <ScreenContent insetHorizontal={!!onPreview}>
         <ScrollView
           className="flex-1"
           contentInsetAdjustmentBehavior="automatic"
@@ -122,6 +134,6 @@ export function ThreadSideChatsSheet({ route }: StaticScreenProps<ScopedThreadRe
           )}
         </ScrollView>
       </ScreenContent>
-    </View>
+    </SheetPane>
   );
 }

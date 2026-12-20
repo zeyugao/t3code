@@ -5,7 +5,15 @@ import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/sid
 
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 
-export type ThreadInspectorMode = "route" | "git" | "files" | "agents" | "preview" | "details";
+export type ThreadInspectorMode =
+  | "route"
+  | "git"
+  | "files"
+  | "agents"
+  | "preview"
+  | "details"
+  | "sideChats"
+  | "turns";
 
 export type ThreadInspectorTarget = {
   /** "linkedThread" is a thread on a linked environment, read through `linked.viaEnvironmentId`. */
@@ -14,6 +22,7 @@ export type ThreadInspectorTarget = {
   readonly threadId: string;
   /** Opened from the Agents inspector pane, so the preview header offers a Back button to Agents. */
   readonly fromAgents?: boolean;
+  readonly fromSideChats?: boolean;
   readonly linked?: {
     readonly viaEnvironmentId: string;
     readonly label: string;

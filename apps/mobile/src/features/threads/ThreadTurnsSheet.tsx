@@ -13,9 +13,10 @@ import {
 import * as Option from "effect/Option";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useMemo, useRef, useState } from "react";
-import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AppBar } from "../../components/ui/AppBar";
+import { SheetPane } from "../../components/ui/SheetPane";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SelectionRow } from "../../components/ui/SelectionRow";
@@ -33,7 +34,13 @@ import { requestThreadMessageJump } from "./threadMessageJump";
 
 type ThreadTurnsTarget = ScopedThreadRef & { readonly currentPromptId: MessageId | null };
 
-export function ThreadTurnsSheet({ route }: StaticScreenProps<ThreadTurnsTarget>) {
+export function ThreadTurnsSheet({
+  route,
+  presentation,
+}: StaticScreenProps<ThreadTurnsTarget> & {
+  readonly presentation?: "sheet" | "inspector";
+}) {
+  const isInspector = presentation === "inspector";
   const target = route.params;
   const navigation = useNavigation();
   const gt = useGT();
@@ -54,7 +61,8 @@ export function ThreadTurnsSheet({ route }: StaticScreenProps<ThreadTurnsTarget>
           ).filter(({ user }) => !isCompactionCommandMessage(user)),
     [attempts, cache, items, locale, nodes, resolve],
   );
-  const activeIndex = turns.findIndex((turn) => turn.user.id === target.currentPromptId);
+  const [selectedId, setSelectedId] = useState(target.currentPromptId);
+  const activeIndex = turns.findIndex((turn) => turn.user.id === selectedId);
   const currentIndex = activeIndex >= 0 ? activeIndex : turns.length - 1;
   const list = useRef<LegendListRef>(null);
   const [opening] = useState(() => {
@@ -63,13 +71,15 @@ export function ThreadTurnsSheet({ route }: StaticScreenProps<ThreadTurnsTarget>
       ? { key: turn.user.id, scrollIndex: { index: currentIndex, viewPosition: 0.4 } }
       : undefined;
   });
+  const title = gt({ context: "conversation turn navigation" })`Turns`;
   return (
-    <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader
-        title={gt({ context: "conversation turn navigation" })`Turns`}
-        onClose={() => navigation.goBack()}
-      />
-      <ScreenContent>
+    <SheetPane surface={isInspector ? "screen" : "sheet"}>
+      {isInspector ? (
+        <AppBar title={title} />
+      ) : (
+        <SheetHeader title={title} onClose={() => navigation.goBack()} />
+      )}
+      <ScreenContent insetHorizontal={isInspector}>
         <LegendList
           ref={list}
           renderScrollComponent={NativeScrollView}
@@ -123,13 +133,14 @@ export function ThreadTurnsSheet({ route }: StaticScreenProps<ThreadTurnsTarget>
                     scopedThreadKey(target.environmentId, target.threadId),
                     user.id,
                   );
-                  navigation.goBack();
+                  if (isInspector) setSelectedId(user.id);
+                  else navigation.goBack();
                 }}
               />
             );
           }}
         />
       </ScreenContent>
-    </View>
+    </SheetPane>
   );
 }

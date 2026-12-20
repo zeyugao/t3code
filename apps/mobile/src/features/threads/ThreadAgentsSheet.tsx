@@ -215,6 +215,7 @@ type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: 
 
 type ThreadAgentsSheetProps = StaticScreenProps<AgentsTarget> & {
   readonly presentation?: "sheet" | "inspector";
+  readonly onBack?: () => void;
 };
 
 const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
@@ -475,7 +476,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   if (isInspector) {
     return (
       <SheetPane surface="screen">
-        <AppBar title={gt`Agents`} subtitle={subtitle} />
+        <AppBar title={gt`Agents`} subtitle={subtitle} onBack={props.onBack} />
         <ScreenContent insetHorizontal>{content}</ScreenContent>
       </SheetPane>
     );
