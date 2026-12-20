@@ -92,6 +92,8 @@ import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./T
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
+import { ThreadSideChatsSheet } from "./ThreadSideChatsSheet";
+import { ThreadTurnsSheet } from "./ThreadTurnsSheet";
 import { ThreadAgentsSheet, useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -681,7 +683,9 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 }
 
 function ThreadRouteHeader(
-  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle" | "sideChats"> & {
+  props: Omit<ComponentProps<typeof ThreadHeader>, "subtitle" | "sideChats" | "onOpenTurns"> & {
+    readonly onOpenList: (mode: "turns" | "sideChats", inColumn: boolean) => void;
+    readonly hasTurns: boolean;
     readonly threadRef: ScopedThreadRef;
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
@@ -694,6 +698,8 @@ function ThreadRouteHeader(
   const projectGroupingSettings = useMobileProjectGroupingSettings();
   const {
     threadRef,
+    onOpenList,
+    hasTurns,
     statusAccent,
     project,
     statusLabel,
@@ -701,7 +707,7 @@ function ThreadRouteHeader(
     originLabel,
     ...headerProps
   } = props;
-  const navigation = useNavigation();
+  const { fileInspector } = useWorkspacePaneState();
   const summary = sideChatStatusSummary(useSideChats(threadRef), useMessages());
   const projectTitle = project
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
@@ -713,15 +719,13 @@ function ThreadRouteHeader(
       {...headerProps}
       subtitle={subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
+      onOpenTurns={hasTurns ? () => onOpenList("turns", fileInspector.supported) : undefined}
       sideChats={
         summary === null
           ? undefined
           : {
               ...summary,
-              onPress: () => {
-                Keyboard.dismiss();
-                navigation.navigate("ThreadSideChats", threadRef);
-              },
+              onPress: () => onOpenList("sideChats", fileInspector.supported),
             }
       }
     />
@@ -807,12 +811,6 @@ function ThreadRouteContent(
   );
   const readCurrentPrompt = useRef<(() => MessageId | null) | null>(null);
   const navigation = useNavigation();
-  const openTurns = () => {
-    if (!selectedThreadDetailRef) return;
-    const currentPromptId = readCurrentPrompt.current?.() ?? null;
-    Keyboard.dismiss();
-    navigation.navigate("ThreadTurns", { ...selectedThreadDetailRef, currentPromptId });
-  };
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -856,10 +854,21 @@ function ThreadRouteContent(
   // supplies an inspector, which is also the default whenever it does.
   const [choice, setChoice] = useState<{
     mode: ThreadInspectorMode;
+    currentPromptId?: MessageId | null;
+    agentsFromDetails?: boolean;
     fileRequest: readonly string[] | undefined;
   } | null>(null);
-  const setChosenInspectorMode = (mode: ThreadInspectorMode) =>
-    setChoice({ mode, fileRequest: props.inspectorFileRequest });
+  const openPane = (
+    mode: ThreadInspectorMode,
+    options?: {
+      currentPromptId?: MessageId | null;
+      agentsFromDetails?: boolean;
+    },
+  ) => {
+    navigation.setParams({ inspector: undefined });
+    setChoice({ mode, ...options, fileRequest: props.inspectorFileRequest });
+    showInspector();
+  };
   const chosenInspectorMode =
     choice && choice.fileRequest === props.inspectorFileRequest ? choice.mode : null;
   const previewTarget = props.inspectorPresentation ? undefined : params.inspector;
@@ -942,31 +951,26 @@ function ThreadRouteContent(
       : { environmentId: selectedThread.environmentId, threadId: selectedThread.id };
   const gitActionProgress = useGitActionProgress(gitActionProgressTarget, gitActionThreadRef);
 
-  const handleOpenGitInspector = () => {
-    navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode("git");
-    showInspector();
-  };
-  const handleOpenDetails = () => {
-    navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode("details");
-    showInspector();
-  };
+  const handleOpenGitInspector = () => openPane("git");
+  const handleOpenDetails = () => openPane("details");
   const handleOpenFilesInspector = () => {
     if (selectedThread === null || selectedThreadCwd === null) return;
-    navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode(
-      props.renderInspector && !props.inspectorFileRequest ? "route" : "files",
-    );
-    showInspector();
+    openPane(props.renderInspector && !props.inspectorFileRequest ? "route" : "files");
   };
   const handleOpenAgentsInspector = () => {
-    if (selectedThread === null) {
+    if (selectedThread !== null) openPane("agents");
+  };
+  const openList = (mode: "turns" | "sideChats", inColumn: boolean) => {
+    if (!selectedThreadDetailRef) return;
+    Keyboard.dismiss();
+    if (mode === "sideChats") {
+      if (inColumn) openPane(mode);
+      else navigation.navigate("ThreadSideChats", selectedThreadDetailRef);
       return;
     }
-    navigation.setParams({ inspector: undefined });
-    setChosenInspectorMode("agents");
-    showInspector();
+    const currentPromptId = readCurrentPrompt.current?.() ?? null;
+    if (inColumn) openPane(mode, { currentPromptId });
+    else navigation.navigate("ThreadTurns", { ...selectedThreadDetailRef, currentPromptId });
   };
   useHardwareKeyboardCommand(
     props.inspectorPresentation ? EMPTY_THREAD_KEYBOARD_COMMANDS : AGENTS_THREAD_KEYBOARD_COMMANDS,
@@ -998,6 +1002,7 @@ function ThreadRouteContent(
       <ThreadAgentsInspectorWhileVisible
         key={`${environmentId}:${threadId}`}
         active={inspectorMode === "agents"}
+        onBack={choice?.agentsFromDetails ? handleOpenDetails : undefined}
         environmentId={environmentId}
         threadId={ThreadId.make(threadId)}
       />
@@ -1023,13 +1028,32 @@ function ThreadRouteContent(
       <ThreadOverviewPane
         threadRef={selectedThreadDetailRef}
         active={inspectorMode === "details"}
+        onOpenAgents={() => openPane("agents", { agentsFromDetails: true })}
+      />
+    ) : null;
+  const renderListInspector = () =>
+    selectedThreadDetailRef && (inspectorMode === "turns" || inspectorMode === "sideChats") ? (
+      <ThreadListInspectorWhileVisible
+        key={routeThreadIdentity}
+        mode={inspectorMode}
+        threadRef={selectedThreadDetailRef}
+        currentPromptId={choice?.currentPromptId ?? null}
+        onPreview={(target) =>
+          navigation.setParams({ inspector: { ...target, type: "thread", fromSideChats: true } })
+        }
       />
     ) : null;
   const renderPreviewInspector = () =>
     previewTarget ? (
       <ThreadInspectorPreviewWhileVisible
         target={previewTarget}
-        onBack={previewTarget.fromAgents ? handleOpenAgentsInspector : undefined}
+        onBack={
+          previewTarget.fromAgents
+            ? () => openPane("agents", { agentsFromDetails: choice?.agentsFromDetails })
+            : previewTarget.fromSideChats
+              ? () => openPane("sideChats")
+              : undefined
+        }
         renderThread={(screen) => <ThreadRouteScreen {...screen} />}
         onClose={toggleAuxiliaryPane}
         onOpen={(inspector) => {
@@ -1045,7 +1069,9 @@ function ThreadRouteContent(
             inspector:
               previewTarget.fromAgents && inspector.fromAgents === undefined
                 ? { ...inspector, fromAgents: true }
-                : inspector,
+                : previewTarget.fromSideChats && !inspector.fromAgents
+                  ? { ...inspector, fromSideChats: true }
+                  : inspector,
           });
         }}
       />
@@ -1069,6 +1095,9 @@ function ThreadRouteContent(
             { key: "git", render: renderGitInspector, prewarm: true },
             { key: "agents", render: renderAgentsInspector },
             { key: "details", render: renderDetailsInspector },
+            ...(inspectorMode === "turns" || inspectorMode === "sideChats"
+              ? [{ key: inspectorMode, render: renderListInspector }]
+              : []),
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
         };
@@ -1502,15 +1531,14 @@ function ThreadRouteContent(
               inspectorActions={props.inspectorActions}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenDetails={selectedThreadDetailRef === null ? undefined : handleOpenDetails}
-              onOpenTurns={
+              onOpenList={openList}
+              hasTurns={Boolean(
                 selectedThreadDetailRef &&
                 (historyControls?.hasMoreHistory ||
                   selectedThreadDetail?.messages.some(
                     (message) => message.role === "user" && !isCompactionCommandMessage(message),
-                  ))
-                  ? openTurns
-                  : undefined
-              }
+                  )),
+              )}
               onReturnToThread={props.onReturnToThread}
             />
           )
@@ -1639,8 +1667,27 @@ function ThreadInspectorPreviewWhileVisible(props: Parameters<typeof ThreadInspe
   return panes.auxiliaryPaneVisible ? <ThreadInspectorPreview {...props} /> : null;
 }
 
+function ThreadListInspectorWhileVisible(props: {
+  readonly mode: "turns" | "sideChats";
+  readonly threadRef: ScopedThreadRef;
+  readonly currentPromptId: MessageId | null;
+  readonly onPreview: (target: ScopedThreadRef) => void;
+}) {
+  const { panes } = useWorkspacePaneState();
+  if (!panes.auxiliaryPaneVisible) return null;
+  return props.mode === "turns" ? (
+    <ThreadTurnsSheet
+      presentation="inspector"
+      route={{ params: { ...props.threadRef, currentPromptId: props.currentPromptId } }}
+    />
+  ) : (
+    <ThreadSideChatsSheet route={{ params: props.threadRef }} onPreview={props.onPreview} />
+  );
+}
+
 /** Avoids keeping overview derivations and live timers active while the Agents pane is detached or hidden. */
 function ThreadAgentsInspectorWhileVisible(props: {
+  readonly onBack?: () => void;
   readonly active: boolean;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -1651,6 +1698,7 @@ function ThreadAgentsInspectorWhileVisible(props: {
   return (
     <ThreadAgentsSheet
       presentation="inspector"
+      onBack={props.onBack}
       route={{ params: { environmentId: props.environmentId, threadId: props.threadId } }}
     />
   );

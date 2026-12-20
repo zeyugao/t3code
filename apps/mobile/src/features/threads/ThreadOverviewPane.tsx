@@ -1,4 +1,4 @@
-import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
 import {
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
@@ -35,10 +35,10 @@ import { useThreadAgentRelationships } from "./use-thread-agent-relationships";
 export function ThreadOverviewPane(props: {
   readonly threadRef: ScopedThreadRef;
   readonly active: boolean;
+  readonly onOpenAgents: () => void;
 }) {
   const gt = useGT();
   const focused = useIsFocused();
-  const navigation = useNavigation();
   const openPreview = useOpenLocalPreview();
   const closeSheet = use(InspectorSheetContext);
   const { panes } = useWorkspacePaneState();
@@ -75,13 +75,6 @@ export function ThreadOverviewPane(props: {
     else preview();
   };
 
-  const openAgents = () => {
-    const show = () =>
-      navigation.dispatch(StackActions.push("ThreadAgents", { environmentId, threadId }));
-    if (closeSheet) closeSheet(show);
-    else show();
-  };
-
   return (
     <SheetPane>
       <AppBar title={gt`Thread details`} />
@@ -114,7 +107,7 @@ export function ThreadOverviewPane(props: {
                 icon="person.2"
                 label={gt`Agents`}
                 detail={String(agentCount)}
-                onPress={openAgents}
+                onPress={props.onOpenAgents}
               />
             </ListSection>
           ) : null}
