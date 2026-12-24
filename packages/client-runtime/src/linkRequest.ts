@@ -3,10 +3,11 @@ import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import type {
-  PeerLinkRequestAnswerInput,
-  PeerLinkName,
-  PeerLinkSummary,
+import {
+  type PeerLinkRequestAnswerInput,
+  type PeerLinkName,
+  PEER_LINK_REJECTED,
+  type PeerLinkSummary,
 } from "@t3tools/contracts/peerLink";
 import { resolveEnvironmentMachineKind, type ServerConfig } from "@t3tools/contracts/server";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
@@ -135,11 +136,15 @@ export function linkableMachines(input: {
   >;
   /** Null lists every machine, for a view that is not about one environment. */
   readonly threadEnvironmentId: EnvironmentId | null;
-  readonly links: ReadonlyArray<Pick<PeerLinkSummary, "environmentId" | "status">>;
+  readonly links: ReadonlyArray<Pick<PeerLinkSummary, "environmentId" | "status" | "lastError">>;
   readonly connect: ReadonlyMap<string, RelayDiscoveredEnvironment>;
 }): ReadonlyArray<LinkableMachine> {
   const linkedIds = new Set(
-    input.links.flatMap((link) => (link.status === "expired" ? [] : [link.environmentId])),
+    input.links.flatMap((link) =>
+      link.status === "expired" || link.lastError === PEER_LINK_REJECTED
+        ? []
+        : [link.environmentId],
+    ),
   );
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)

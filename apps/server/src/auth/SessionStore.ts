@@ -9,6 +9,7 @@ import {
   type ServerAuthSessionMethod,
 } from "@t3tools/contracts/auth";
 import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { PEER_LINK_NO_EXPIRY } from "@t3tools/contracts/peerLink";
 import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -739,9 +740,11 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError((cause) => new SessionCredentialIssueError({ cause }))),
       );
       const issuedAt = yield* DateTime.now;
-      const expiresAt = DateTime.add(issuedAt, {
-        milliseconds: Duration.toMillis(input?.ttl ?? DEFAULT_SESSION_TTL),
-      });
+      const expiresAt = input?.peerLink
+        ? PEER_LINK_NO_EXPIRY
+        : DateTime.add(issuedAt, {
+            milliseconds: Duration.toMillis(input?.ttl ?? DEFAULT_SESSION_TTL),
+          });
       const sessionExpiresAt = input?.renewalWindow
         ? DateTime.add(issuedAt, { milliseconds: Duration.toMillis(input.renewalWindow) })
         : expiresAt;
@@ -890,8 +893,7 @@ const make = Effect.gen(function* () {
           expirationClaim: claims.exp,
         });
       }
-      // A peer link's session renews while it is used and its token is never
-      // reissued, so the session row holds its deadline, not the token.
+      // A migrated peer link keeps its original signed token and its updated deadline in the row.
       const rowHoldsDeadline = claims.plk === 1;
 
       const row = yield* authSessions

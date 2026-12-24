@@ -3,6 +3,7 @@ import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isPermanentPeerLink } from "@t3tools/contracts/peerLink";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages, plural, part, n } from "gt-react";
@@ -344,7 +345,7 @@ function LinkButton({
           )}
         >
           <HealthGlyph health={edge.health} />
-          {attention
+          {attention || isPermanentPeerLink(edge.link.expiresAt)
             ? healthLabel(edge.health, gt)
             : gt({ context: "the date a link between two machines stops working" })`Expires ${{
                 date: formatAccessTimestamp(
@@ -925,7 +926,9 @@ function LinkDetails({
           {peerLinkStatusText(health, gt)}
         </dd>
         <dt className={term}>{gt({ context: "label before the date a link expires" })`Expires`}</dt>
-        <dd className="text-foreground">{when(link.expiresAt)}</dd>
+        <dd className="text-foreground">
+          {isPermanentPeerLink(link.expiresAt) ? gt`Never` : when(link.expiresAt)}
+        </dd>
         <dt className={term}>{gt`Addresses`}</dt>
         <dd className="min-w-0 font-mono text-2xs break-all text-foreground">
           {link.urls.map((url) => (

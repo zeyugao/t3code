@@ -4,6 +4,7 @@ import {
   EnvironmentHttpUnauthorizedError,
 } from "@t3tools/contracts/environmentConnectHttp";
 import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -11,6 +12,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
 
 // The response is a credential.
@@ -48,6 +50,19 @@ export const layer = HttpApiBuilder.group(
                 message: "The session could not be checked.",
               }),
             ),
+          ),
+          Effect.tap(({ linkExpiresAt }) =>
+            linkExpiresAt === undefined
+              ? Effect.void
+              : HttpEffect.appendPreResponseHandler((_request, response) =>
+                  Effect.succeed(
+                    HttpServerResponse.setHeader(
+                      response,
+                      LINK_EXPIRES_AT_HEADER,
+                      DateTime.formatIso(linkExpiresAt),
+                    ),
+                  ),
+                ),
           ),
           Effect.flatMap((caller) => issuer.issue(caller, args.payload)),
           Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, () =>

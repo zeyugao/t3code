@@ -236,6 +236,22 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("revokes a newly issued session when storing the link fails", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      const a = yield* makeA(laptop);
+      const pairing = yield* b.auth.issuePairingCredential();
+      yield* a.sql`CREATE TRIGGER reject_link BEFORE INSERT ON peer_environment_links
+        BEGIN SELECT RAISE(ABORT, 'cannot store link'); END`;
+      yield* a.links
+        .link({ url: b.url, pairingCode: pairing.credential, access: "auto" })
+        .pipe(Effect.flip);
+      expect(yield* linkedSessions(b)).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("the peer names a linked environment by its current name after it is renamed", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -552,11 +568,13 @@ it.effect("tells the agent to link again once the peer revokes the link or it ex
       expect(revoked.code).toBe("capability_denied");
       expect(revoked.message).toContain("revoked there");
 
-      yield* a.links.link({
+      const replacement = yield* a.links.linkUnlessLinked({
         url: b.url,
         pairingCode: (yield* b.auth.issuePairingCredential()).credential,
         access: "auto",
       });
+      expect(replacement.alreadyLinked).toBe(false);
+      expect(yield* linkedSessions(b)).toHaveLength(1);
       // A link made with a peer that later answers without the fence, as
       // one made before the fence or a peer moved back to such a version.
       yield* Ref.set(b.descriptor, descriptorOf("environment-box", "Box", { linkFence: false }));
@@ -583,7 +601,8 @@ it.effect("tells the agent to link again once the peer revokes the link or it ex
       });
       yield* probe(a);
 
-      yield* TestClock.adjust(Duration.days(31));
+      // Older targets can still issue expiring links.
+      yield* a.sql`UPDATE peer_environment_links SET expires_at = linked_at`;
       expect((yield* a.links.list).map((link) => link.status)).toEqual(["expired"]);
       expect(yield* a.links.names).toEqual([]);
       yield* Ref.set(b.bearers, []);
@@ -752,7 +771,7 @@ it.effect(
         expect((yield* linkedSessions(b)).length).toBe(sessionsBeforeDowngrade);
         expect(Option.getOrUndefined(yield* a.links.get(box.environmentId))?.urls).toEqual([b.url]);
 
-        yield* TestClock.adjust(Duration.days(31));
+        yield* a.sql`UPDATE peer_environment_links SET expires_at = linked_at`;
         const refusedExpiredDowngrade = yield* a.links
           .link({
             url: lan,
@@ -765,7 +784,7 @@ it.effect(
         expect(refusedExpiredDowngrade.message).toContain(
           "already linked over an encrypted address",
         );
-        expect(yield* linkedSessions(b)).toEqual([]);
+        expect((yield* linkedSessions(b)).length).toBe(sessionsBeforeDowngrade);
         expect(Option.getOrUndefined(yield* a.links.get(box.environmentId))?.urls).toEqual([b.url]);
 
         // Typed encrypted primary drops a LAN alternate and keeps a local tunnel.

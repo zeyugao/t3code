@@ -4,6 +4,7 @@ import {
   OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts/orchestrationV2";
 import {
+  PEER_LINK_REJECTED,
   PEER_LINK_THREAD_HISTORY_ROUTE,
   PEER_LINK_THREAD_ITEM_ROUTE,
   PEER_LINK_THREAD_STREAM_ROUTE,
@@ -15,7 +16,6 @@ import {
   type PeerLinkThreadItemInput,
 } from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,7 +29,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { linkedSnapshotHash } from "./linkedSnapshotHash.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -191,6 +190,7 @@ const make = Effect.gen(function* () {
         // Not recorded: listing checks again whether the peer answers.
         Effect.mapError((error) => unreachable(label, error)),
       );
+    yield* PeerLinks.recordLinkExpiry(links, resolved.link, response.headers);
     if (response.status !== 200) {
       // A refusal whose body never arrives is still the refusal its status names.
       const refusal = yield* response.json.pipe(
@@ -201,17 +201,16 @@ const make = Effect.gen(function* () {
       const failure = fromStatus(response.status, Option.getOrUndefined(refusal)?.error, label);
       // A refusal is still an answer: the link reached the peer, except where it was turned away.
       yield* links.recordOutcome(input.environmentId, {
-        error: failure.reason === "thread_not_found" ? null : failure.message,
+        error:
+          response.status === 401
+            ? PEER_LINK_REJECTED
+            : failure.reason === "thread_not_found"
+              ? null
+              : failure.message,
       });
       return yield* failure;
     }
     yield* links.recordOutcome(input.environmentId, { error: null });
-    // A peer renews a link each time it is used, and says when it now ends.
-    const renewed = Option.flatMap(
-      Option.fromNullishOr(response.headers[McpInvocationContext.LINK_EXPIRES_AT_HEADER]),
-      DateTime.make,
-    );
-    if (Option.isSome(renewed)) yield* links.recordExpiry(input.environmentId, renewed.value);
     return { label, response, timeout };
   });
 

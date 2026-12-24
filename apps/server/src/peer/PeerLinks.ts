@@ -9,6 +9,9 @@ import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/enviro
 import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import {
+  PEER_LINK_REJECTED,
+  isPermanentPeerLink,
+  PEER_LINK_NO_EXPIRY,
   type PeerLink,
   type PeerLinkCreateInput,
   type PeerLinkName,
@@ -45,6 +48,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerNameLookup from "./PeerNameLookup.ts";
 
@@ -112,7 +116,7 @@ export class PeerLinks extends Context.Service<
     readonly disabled?: string | undefined;
     readonly link: (input: PeerLinkCreateInput) => Effect.Effect<PeerLink, PeerLinkError>;
     /**
-     * Links like `link`, except that a machine whose link has not expired is
+     * Links like `link`, except that a machine whose link has not expired or been rejected is
      * left as it is, with its pairing code unused.
      */
     readonly linkUnlessLinked: (
@@ -138,13 +142,26 @@ export class PeerLinks extends Context.Service<
       environmentId: EnvironmentId,
       outcome: { readonly error: string | null },
     ) => Effect.Effect<void>;
-    /** Records a later end the peer gives the link's session: using a link renews it there. */
+    /** Records a later expiry or a permanent grant reported by the peer. */
     readonly recordExpiry: (
       environmentId: EnvironmentId,
       expiresAt: DateTime.Utc,
     ) => Effect.Effect<void>;
   }
 >()("t3/peer/PeerLinks") {}
+
+export function recordLinkExpiry(
+  links: PeerLinks["Service"],
+  link: PeerLink,
+  headers: Readonly<Record<string, string>>,
+) {
+  const raw = headers[LINK_EXPIRES_AT_HEADER];
+  if (!raw || isPermanentPeerLink(link.expiresAt)) return Effect.void;
+  const expiry = DateTime.make(raw);
+  if (Option.isNone(expiry) || !DateTime.isGreaterThan(expiry.value, link.expiresAt))
+    return Effect.void;
+  return links.recordExpiry(link.environmentId, expiry.value);
+}
 
 interface PeerLinkRow {
   readonly environment_id: string;
@@ -636,7 +653,8 @@ const make = Effect.gen(function* () {
       stored !== undefined && DateTime.isGreaterThan(stored.expiresAt, yield* DateTime.now)
         ? stored
         : undefined;
-    if (keepLinked && current !== undefined) return { link: current, alreadyLinked: true };
+    if (keepLinked && current !== undefined && current.lastError !== PEER_LINK_REJECTED)
+      return { link: current, alreadyLinked: true };
     // Never downgrade a stored encrypted link (active or expired) to plain http,
     // even when picked by environmentId: the user must forget it first.
     if (
@@ -674,28 +692,28 @@ const make = Effect.gen(function* () {
         message: `${peer.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
       });
     }
+    const secretName = yield* newSecretName;
+    const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
     const issued = yield* signIn(primary, input, `${LINK_CLIENT_NAME_PREFIX}${self.label}`);
     const now = yield* DateTime.now;
+    const expiresAt = DateTime.add(now, { seconds: issued.expires_in });
     const linked: PeerLink = {
       environmentId: peer.environmentId,
       label: peer.label,
       urls: origins,
       access: input.access,
       linkedAt: now,
-      expiresAt: DateTime.add(now, { seconds: issued.expires_in }),
+      expiresAt: isPermanentPeerLink(expiresAt) ? PEER_LINK_NO_EXPIRY : expiresAt,
       lastReachedAt: now,
       lastError: null,
     };
     // The token goes under a name of its own before the row points at it,
     // so the row and its token are replaced together.
-    const secretName = yield* newSecretName;
-    yield* secrets
-      .set(secretName, new TextEncoder().encode(issued.access_token))
-      .pipe(Effect.catch(failStorage));
-    // A token no row names could never be removed.
-    const previous = yield* Effect.gen(function* () {
-      const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
-      const { previous, landed } = yield* sql
+    const { previous, landed } = yield* Effect.gen(function* () {
+      yield* secrets
+        .set(secretName, new TextEncoder().encode(issued.access_token))
+        .pipe(Effect.catch(failStorage));
+      return yield* sql
         .withTransaction(
           Effect.gen(function* () {
             const previous = yield* readRow(peer.environmentId);
@@ -732,16 +750,24 @@ const make = Effect.gen(function* () {
           }),
         )
         .pipe(Effect.catchTags({ SqlError: failStorage }));
-      if (Option.isSome(landed)) {
-        // It may be encrypted, and this link's other addresses never saw the token.
-        yield* revokeAtPeer(peer.environmentId, landed.value.urls_json, issued.access_token);
-        return yield* new PeerLinkError({
-          reason: "pairing_rejected",
-          message: `${peer.label} was linked again while this link was being made, so plain http (${primary}) did not replace it.`,
-        });
-      }
-      return previous;
-    }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
+    }).pipe(
+      Effect.onError(() =>
+        Effect.gen(function* () {
+          yield* secrets.remove(secretName).pipe(Effect.ignore);
+          const target = yield* encodeUrls([primary]).pipe(Effect.orDie);
+          yield* revokeAtPeer(peer.environmentId, target, issued.access_token);
+        }),
+      ),
+    );
+    if (Option.isSome(landed)) {
+      yield* secrets.remove(secretName).pipe(Effect.ignore);
+      // It may be encrypted, and this link's other addresses never saw the token.
+      yield* revokeAtPeer(peer.environmentId, landed.value.urls_json, issued.access_token);
+      return yield* new PeerLinkError({
+        reason: "pairing_rejected",
+        message: `${peer.label} was linked again while this link was being made, so plain http (${primary}) did not replace it.`,
+      });
+    }
     // Linking again replaces the old token and ends its session there, through the address that
     // just signed in: the old ones may be offline or plain http, and new alternates are unproven.
     // A racing link may leave its own behind; it is unused either way.
@@ -828,7 +854,7 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  /** Best effort: a peer that is gone or too old to revoke lets its session expire instead. */
+  /** If the peer cannot be reached, revoke the grant in its Sharing & access settings. */
   const revokeAtPeer = Effect.fn("PeerLinks.revokeAtPeer")(
     function* (environmentId: EnvironmentId, urlsJson: string, token: string) {
       const urls = yield* decodeUrls(urlsJson);
@@ -850,11 +876,15 @@ const make = Effect.gen(function* () {
       );
       return true;
     },
-    Effect.catchCause((cause) =>
-      Effect.logDebug("The unlinked peer did not revoke the link's session", { cause }).pipe(
-        Effect.as(false),
+    (effect, environmentId) =>
+      effect.pipe(
+        Effect.catchCause(() =>
+          Effect.logWarning(
+            "Could not confirm link revocation. Revoke the old session in the peer's Sharing & access settings.",
+            { environmentId },
+          ).pipe(Effect.as(false)),
+        ),
       ),
-    ),
   );
 
   const unlink: PeerLinks["Service"]["unlink"] = Effect.fn("PeerLinks.unlink")(

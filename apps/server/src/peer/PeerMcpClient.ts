@@ -1,13 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { PeerLinkError } from "@t3tools/contracts/peerLink";
+import { PEER_LINK_REJECTED, type PeerLinkError } from "@t3tools/contracts/peerLink";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -207,25 +205,6 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  // A peer that renews a used link says when it now ends; one that does not sends nothing.
-  const recordLinkExpiry = (
-    link: PeerLinks.ResolvedPeerLink["link"],
-    headers: Readonly<Record<string, string>>,
-  ) =>
-    Option.match(
-      Option.filter(
-        Option.flatMap(
-          Option.fromNullishOr(headers[McpInvocationContext.LINK_EXPIRES_AT_HEADER]),
-          DateTime.make,
-        ),
-        (expiresAt) => !DateTime.Equivalence(expiresAt, link.expiresAt),
-      ),
-      {
-        onNone: () => Effect.void,
-        onSome: (expiresAt) => links.recordExpiry(link.environmentId, expiresAt),
-      },
-    );
-
   const openSession = Effect.fn("PeerMcpClient.openSession")(
     function* (
       { link, url, token }: PeerLinks.ResolvedPeerLink,
@@ -256,11 +235,11 @@ const make = Effect.gen(function* () {
           code: initialized.status === 401 ? "capability_denied" : "orchestration_error",
           message:
             initialized.status === 401
-              ? "The linked environment no longer accepts this link. It may have been revoked there; link it again."
+              ? PEER_LINK_REJECTED
               : `The linked environment refused to start an MCP session (HTTP ${initialized.status}).`,
         });
       }
-      yield* recordLinkExpiry(link, initialized.headers);
+      yield* PeerLinks.recordLinkExpiry(links, link, initialized.headers);
       const notified = yield* post(
         url,
         token,
@@ -346,8 +325,7 @@ const make = Effect.gen(function* () {
       if (response.status === 401) {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
-          message:
-            "The linked environment no longer accepts this link. It may have been revoked there; link it again.",
+          message: PEER_LINK_REJECTED,
         });
       }
       if (response.status === 403) return yield* linkedEnvironmentsOffThere;
@@ -360,7 +338,7 @@ const make = Effect.gen(function* () {
           message: `The linked environment answered HTTP ${response.status}.`,
         });
       }
-      yield* recordLinkExpiry(resolved.link, response.headers);
+      yield* PeerLinks.recordLinkExpiry(links, resolved.link, response.headers);
       const body = yield* decodeToolCallResponse(
         responseJson(response.headers["content-type"], yield* response.text),
       ).pipe(
