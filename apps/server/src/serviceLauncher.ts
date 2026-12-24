@@ -40,6 +40,7 @@ import {
   SERVICE_STATE_FILE,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STOP_MARKER_FILE,
+  EXTERNAL_UNIT_ENV,
   SERVICE_UNIT_ENV,
   systemdUnitDirectoryOf,
 } from "./cloud/serviceProtocol.ts";
@@ -205,6 +206,7 @@ async function serviceUnitFromEnvironment(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ServiceUnit | undefined> {
   const unitName = env[SERVICE_UNIT_ENV]?.trim();
+  if (unitName?.endsWith(".service") && env[EXTERNAL_UNIT_ENV] === "1") return undefined;
   if (!unitName) return undefined;
   if (unitName.endsWith(".xml")) {
     const localAppData = env.LOCALAPPDATA?.trim();

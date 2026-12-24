@@ -36,6 +36,27 @@ T3CODE_HOST=127.0.0.1
 - `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `t3 service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
 
+## Share a systemd user unit across Linux hosts
+
+When several machines share a home directory, give each host its own T3 home. Set `T3CODE_HOME` in your shell to the same absolute path that systemd expands below. Use distinct hostnames. Install a pinned T3 CLI in each host's T3 home and make sure the login shell resolves `t3` to that host's CLI.
+
+For an existing `t3code.service`, put these settings in the shared unit or a drop-in:
+
+```ini
+[Service]
+Environment=T3CODE_HOME=%h/.t3/%H
+Environment=T3CODE_SERVICE_MANAGED_EXTERNALLY=1
+Environment=T3_BOOT_SERVICE_UNIT=t3code.service
+ExecStart=
+ExecStart=/usr/bin/zsh -lc 'exec t3 __service-launcher'
+```
+
+Use `Environment=` directly. T3 reads these assignments through `busctl`, so keep them out of `EnvironmentFile=` and avoid changing them in shell startup files. Check any log paths in the shared unit for host-specific values too.
+
+On each host, run `systemctl --user daemon-reload`, enable the unit with `systemctl --user enable t3code.service`, then run `t3 service install` to initialize the runtime and `t3 service restart` to load the new launcher. Verify with `t3 service status`. The launcher enables updates from connected clients. Running `t3 serve` directly skips it.
+
+T3 updates the selected runtime in each host's T3 home. Manage the shared unit, including removal, through your dotfiles. Remove it before uninstalling T3.
+
 ## Platform support
 
 - **Linux**: Requires systemd user services with lingering enabled so T3 Code starts at boot and survives logout.

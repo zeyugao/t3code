@@ -1,7 +1,7 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -98,6 +98,8 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   const control: {
     failCommand: string | undefined;
     interruptCommand?: string;
+    metadata?: string;
+    environment?: string[];
     stateAfterStop?: string;
     /** `undefined` makes `loginctl show-user` fail, as when logind does not know the user. */
     linger: string | undefined;
@@ -122,7 +124,9 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       input: ProcessRunner.ProcessRunInput,
     ) {
       const command = `${input.command} ${input.args.join(" ")}`;
-      commands.push(command);
+      const show = input.command === "systemctl" && input.args[1] === "show";
+      const environment = input.command === "busctl" && input.args.at(-1) === "Environment";
+      if (!show && !environment) commands.push(command);
       const marker = path.join(baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
       if (
         command === "systemctl --user stop t3code.service" ||
@@ -193,39 +197,42 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
         yield* fs.writeFileString(statePath, control.stateAfterStop);
       }
       return {
-        stdout:
-          input.command === "busctl"
-            ? JSON.stringify({
-                type: "as",
-                data: [
-                  "/usr/lib/systemd/user",
-                  `${managerUnitDir}.control`,
-                  "/run/user/501/systemd/transient",
-                  managerUnitDir,
-                  "/etc/systemd/user",
-                ],
-              })
-            : input.args[0] === "__service-preflight"
-              ? JSON.stringify(
-                  runServicePreflight({
-                    version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
-                    databasePath: input.args[2]!,
-                    launcherProtocol: Number(input.args[4]),
-                  }),
-                )
-              : input.command === SCHTASKS && input.args.includes("/XML")
-                ? control.task?.enabled === false
-                  ? disabledServiceTask(control.task.xml)
-                  : (control.task?.xml ?? "")
-                : input.command === "loginctl" && input.args[0] === "show-user"
-                  ? `${control.linger ?? ""}\n`
-                  : input.command === "launchctl" && input.args[0] === "print-disabled"
-                    ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
-                    : input.args[1] === "is-enabled"
-                      ? control.enabled
-                        ? "enabled\n"
-                        : "disabled\n"
-                      : "",
+        stdout: show
+          ? (control.metadata ?? "")
+          : environment
+            ? JSON.stringify({ type: "as", data: control.environment })
+            : input.command === "busctl"
+              ? JSON.stringify({
+                  type: "as",
+                  data: [
+                    "/usr/lib/systemd/user",
+                    `${managerUnitDir}.control`,
+                    "/run/user/501/systemd/transient",
+                    managerUnitDir,
+                    "/etc/systemd/user",
+                  ],
+                })
+              : input.args[0] === "__service-preflight"
+                ? JSON.stringify(
+                    runServicePreflight({
+                      version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
+                      databasePath: input.args[2]!,
+                      launcherProtocol: Number(input.args[4]),
+                    }),
+                  )
+                : input.command === SCHTASKS && input.args.includes("/XML")
+                  ? control.task?.enabled === false
+                    ? disabledServiceTask(control.task.xml)
+                    : (control.task?.xml ?? "")
+                  : input.command === "loginctl" && input.args[0] === "show-user"
+                    ? `${control.linger ?? ""}\n`
+                    : input.command === "launchctl" && input.args[0] === "print-disabled"
+                      ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
+                      : input.args[1] === "is-enabled"
+                        ? control.enabled
+                          ? "enabled\n"
+                          : "disabled\n"
+                        : "",
         stderr: "",
         code: ChildProcessSpawner.ExitCode(
           taskMissing && input.args.includes("/HRESULT")
@@ -328,6 +335,102 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
 });
 
 it.layer(NodeServices.layer)("boot service install", (it) => {
+  it.effect("updates the host runtime without replacing a shared systemd unit", () =>
+    Effect.gen(function* () {
+      const { service, makeService, fs, baseDir, control, commands, statePath } =
+        yield* makeHarness();
+      const { unitPath } = yield* service.install();
+      const unit =
+        "[Service]\nEnvironment=T3CODE_HOME=%h/.t3/%H\nExecStart=/opt/t3 __service-launcher\n";
+      yield* fs.writeFileString(unitPath, unit);
+      control.metadata = `FragmentPath=${unitPath}\nNeedDaemonReload=no\nDropInPaths=/shared/service.conf\nExecStart={ path=/opt/t3 ; argv[]=/opt/t3 __service-launcher ; }`;
+      control.environment = [
+        "OTHER=foo T3CODE_HOME=/wrong",
+        "T3CODE_HOME=" + baseDir,
+        "T3CODE_SERVICE_MANAGED_EXTERNALLY=1",
+        "T3_BOOT_SERVICE_UNIT=t3code.service",
+      ];
+      assert.include(yield* service.status, {
+        current: true,
+        externallyManaged: true,
+        installedBaseDir: baseDir,
+      });
+      commands.length = 0;
+      assert.equal(yield* service.restart, "restarted");
+      const newer = yield* makeService(undefined, "1.2.4");
+      yield* newer.install({ start: false });
+      assert.equal(JSON.parse(yield* fs.readFileString(statePath)).activeVersion, "1.2.4");
+      expect((yield* newer.status).problems).toContain("restart-pending");
+      yield* newer.install();
+      assert.isTrue((yield* newer.status).current);
+      assert.equal((yield* Effect.flip(service.uninstall))._tag, "BootServiceDefinitionError");
+      assert.equal(yield* fs.readFileString(unitPath), unit);
+      assert.isFalse(
+        commands.some((command) => /daemon-reload|disable --now|--user enable /.test(command)),
+      );
+    }),
+  );
+  it.effect("can restart a deferred update when only the pinned executable changed", () =>
+    Effect.gen(function* () {
+      const { service, makeService, control, baseDir } = yield* makeHarness();
+      const { unitPath } = yield* service.install();
+      const newer = yield* makeService(undefined, "1.2.4");
+      yield* newer.install({ start: false });
+      control.metadata = `FragmentPath=${unitPath}\nNeedDaemonReload=yes`;
+      control.environment = ["T3CODE_HOME=" + baseDir];
+      expect((yield* newer.status).problems).toContain("restart-pending");
+      assert.equal(yield* newer.restart, "restarted");
+    }),
+  );
+  it.effect("reports an unknown home without managing the service", () =>
+    Effect.gen(function* () {
+      const { service, control, fs } = yield* makeHarness();
+      const { unitPath } = yield* service.install();
+      yield* fs.writeFileString(unitPath, "[Service]\nExecStart=/opt/t3 serve\n");
+      control.metadata = `FragmentPath=${unitPath}\nNeedDaemonReload=no`;
+      control.environment = [];
+      const status = yield* service.status;
+      assert.isUndefined(status.installedBaseDir);
+      expect(status.problems).toContain("unit-unverified");
+      assert.equal((yield* Effect.flip(service.restart))._tag, "BootServiceDefinitionError");
+      control.environment = ["T3CODE_HOME=/shared/host", "T3CODE_SERVICE_MANAGED_EXTERNALLY=1"];
+      expect((yield* service.status).problems).toContain("launcher-missing");
+    }),
+  );
+  it.effect("respects the loaded drop-in home and refuses stale or shadowed definitions", () =>
+    Effect.gen(function* () {
+      const { service, control, commands } = yield* makeHarness();
+      const { unitPath } = yield* service.install();
+      control.metadata = `FragmentPath=${unitPath}\nNeedDaemonReload=no\nDropInPaths=/shared/service.conf\nExecStart={ path=/opt/t3 ; argv[]=/opt/t3 __service-launcher ; }`;
+      control.environment = ["T3CODE_HOME=/different host/=data"];
+      assert.equal((yield* service.status).otherBaseDir, "/different host/=data");
+      commands.length = 0;
+      assert.equal(yield* service.restart, "skipped");
+      assert.equal((yield* Effect.flip(service.install()))._tag, "BootServiceOtherBaseDirError");
+      for (const metadata of [
+        `FragmentPath=${unitPath}\nNeedDaemonReload=yes`,
+        "FragmentPath=/different/unit\nNeedDaemonReload=no",
+      ]) {
+        control.metadata = metadata;
+        assert.equal((yield* Effect.flip(service.restart))._tag, "BootServiceDefinitionError");
+        assert.equal((yield* Effect.flip(service.uninstall))._tag, "BootServiceDefinitionError");
+      }
+      assert.deepEqual(commands, []);
+    }),
+  );
+  it.effect("keeps shared units intact when the manager cannot resolve host specifiers", () =>
+    Effect.gen(function* () {
+      const { service, fs, commands } = yield* makeHarness();
+      const { unitPath } = yield* service.install();
+      const contents = "[Service]\nEnvironment=T3CODE_HOME=/shared/%H\n";
+      yield* fs.writeFileString(unitPath, contents);
+      commands.length = 0;
+      assert.equal((yield* Effect.flip(service.install()))._tag, "BootServiceDefinitionError");
+      assert.equal((yield* Effect.flip(service.uninstall))._tag, "BootServiceDefinitionError");
+      assert.equal(yield* fs.readFileString(unitPath), contents);
+      assert.deepEqual(commands, []);
+    }),
+  );
   it.effect("refuses an incompatible runtime before stopping or replacing the service", () =>
     Effect.gen(function* () {
       const { service, fs, baseDir, statePath, markersAtStop } = yield* makeHarness();

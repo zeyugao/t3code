@@ -24,6 +24,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
   readonly unitServesOtherHome?: boolean;
+  readonly shared?: boolean;
   readonly restartPending?: boolean;
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
@@ -90,7 +91,9 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
         ]
       : [
           path.join(root, ".config", "systemd", "user", "t3code.service"),
-          renderBootServiceUnit(plan),
+          input.shared
+            ? "[Service]\nEnvironment=T3CODE_HOME=%h/.t3/%H\n"
+            : renderBootServiceUnit({ ...plan, program: ["/opt/t3", "__service-launcher"] }),
         ];
   yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
   yield* fs.writeFileString(unitPath, unit);
@@ -101,7 +104,15 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
       Effect.gen(function* () {
         const probe = `${path.basename(run.command)} ${run.args.find((arg) => !arg.startsWith("--"))}`;
         probes.push(probe);
-        const output = input.outputs[probe];
+        const output =
+          probe === "systemctl show"
+            ? {
+                code: 0,
+                stdout: `FragmentPath=${unitPath}\nNeedDaemonReload=${input.restartPending ? "yes" : "no"}`,
+              }
+            : probe === "busctl get-property"
+              ? { code: 0, stdout: JSON.stringify({ data: ["T3CODE_HOME=" + serviceHome] }) }
+              : input.outputs[probe];
         return yield* output === undefined
           ? Effect.fail(
               new ProcessRunner.ProcessSpawnError({
@@ -139,7 +150,14 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     Effect.result,
   );
   assert.includeMembers(
-    ["launchctl print", "launchctl print-disabled", "systemctl is-active", "systemctl is-enabled"],
+    [
+      "systemctl show",
+      "busctl get-property",
+      "launchctl print",
+      "launchctl print-disabled",
+      "systemctl is-active",
+      "systemctl is-enabled",
+    ],
     probes,
   );
   return { result, t3Home };
@@ -288,6 +306,12 @@ describe("server ownership", () => {
           },
           {
             platform: "linux",
+            restartPending: true,
+            outputs: { "systemctl is-active": { code: 0, stdout: "active\n" } },
+          },
+          {
+            platform: "linux",
+            shared: true,
             outputs: {
               // Restart= keeps an otherwise disabled service alive during its restart delay.
               "systemctl is-active": { code: 3, stdout: "activating\n" },
