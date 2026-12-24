@@ -5,6 +5,7 @@ import type {
   AuthConnectDeviceRequest,
   AuthPairingLink,
 } from "@t3tools/contracts";
+import { isPermanentPeerLink } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import type { IssuedBearerSession, IssuedPairingLink } from "./auth/EnvironmentAuth.ts";
@@ -190,7 +191,7 @@ export function formatSessionList(
           `  last connected: ${
             session.lastConnectedAt ? toIsoString(session.lastConnectedAt) : "never"
           }`,
-          `  expires: ${toIsoString(session.expiresAt)}`,
+          `  expires: ${session.subject === "mcp-client" && isPermanentPeerLink(session.expiresAt) ? "never" : toIsoString(session.expiresAt)}`,
         ].join(newline),
       )
       .join(`${newline}${newline}`) + newline

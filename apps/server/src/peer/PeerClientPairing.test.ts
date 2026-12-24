@@ -15,6 +15,8 @@ import {
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -68,6 +70,7 @@ const makeLaptop = Effect.gen(function* () {
   );
   return {
     links: Context.get(linking, PeerLinks.PeerLinks),
+    linkSql: Context.get(linking, SqlClient.SqlClient),
     settings: Context.get(linking, ServerSettings.ServerSettingsService),
     pairing: Context.get(pairing, PeerClientPairing.PeerClientPairing),
     /** A client paired with the laptop, such as a phone. */
@@ -118,7 +121,13 @@ it.effect(
         ];
         const phone = yield* a.client(held);
 
+        // Pairing through a legacy link must also bring its local deadline up to date.
+        const old = DateTime.add(yield* DateTime.now, { days: 1 });
+        yield* a.linkSql`UPDATE peer_environment_links SET expires_at = ${DateTime.formatIso(old)}`;
         const result = yield* a.pairing.request({ environmentId: box.environmentId }, phone);
+        expect((yield* a.links.list)[0]?.expiresAt.epochMilliseconds).toBe(
+          (yield* b.linkedSessions)[0]?.expiresAt.epochMilliseconds,
+        );
         if (result.type !== "credential") return yield* Effect.die(result);
         expect(result).toMatchObject({
           environmentId: box.environmentId,

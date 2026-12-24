@@ -16,6 +16,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpEffect from "effect/http/HttpEffect";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
@@ -48,11 +49,18 @@ const admitLink = Effect.gen(function* () {
   if (request.headers.origin !== undefined) return refusal(403, "origin_not_allowed");
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const settings = yield* ServerSettings.ServerSettingsService;
-  // Verifying renews the link's session, as each `/mcp` call does.
   const verify = auth.authenticateMcpClient(request).pipe(Effect.option);
   const client = yield* verify;
   if (client._tag === "None") return refusal(401, "unauthorized");
   if (!client.value.peerLink) return refusal(403, "not_a_link_session");
+  if (client.value.linkExpiresAt) {
+    const expiry = DateTime.formatIso(client.value.linkExpiresAt);
+    yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+      Effect.succeed(
+        HttpServerResponse.setHeader(response, McpInvocationContext.LINK_EXPIRES_AT_HEADER, expiry),
+      ),
+    );
+  }
   if (settings.managedPolicy?.limits?.linkedEnvironments === false) {
     return refusal(403, "linked_environments_off");
   }
@@ -68,7 +76,6 @@ const admitLink = Effect.gen(function* () {
   return {
     threadId: shell.value.id,
     params,
-    linkExpiresAt: client.value.linkExpiresAt,
     /** Completes once the link's session no longer admits it. */
     revoked: verify.pipe(
       Effect.repeat({
@@ -78,18 +85,6 @@ const admitLink = Effect.gen(function* () {
     ),
   };
 });
-
-const withLinkExpiry = (
-  response: HttpServerResponse.HttpServerResponse,
-  linkExpiresAt: DateTime.Utc | undefined,
-) =>
-  linkExpiresAt === undefined
-    ? response
-    : HttpServerResponse.setHeader(
-        response,
-        McpInvocationContext.LINK_EXPIRES_AT_HEADER,
-        DateTime.formatIso(linkExpiresAt),
-      );
 
 // The owner's thread subscription with a bounded snapshot: the same items, in the same order.
 const streamRoute = HttpRouter.add(
@@ -111,25 +106,22 @@ const streamRoute = HttpRouter.add(
         : {}),
     }).pipe(Effect.option);
     if (items._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
-      eventStreamResponse(
-        items.value.pipe(
-          // A failed read closes the response; the linking environment reports it and reconnects.
-          Stream.catchCause(() => Stream.empty),
-          Stream.interruptWhen(admitted.revoked),
-        ),
-        (item) => {
-          if (!ifSnapshotMatches || item.kind !== "snapshot") return encodeStreamItem(item);
-          // Compare after the owner's normal projection, compaction and delta seeding.
-          return encodeStreamItem(item).pipe(
-            Effect.filterOrElse(
-              (json) => linkedSnapshotHash(json) !== ifSnapshotMatches,
-              () => encodeStreamItem({ kind: "synchronized" }),
-            ),
-          );
-        },
+    return eventStreamResponse(
+      items.value.pipe(
+        // A failed read closes the response; the linking environment reports it and reconnects.
+        Stream.catchCause(() => Stream.empty),
+        Stream.interruptWhen(admitted.revoked),
       ),
-      admitted.linkExpiresAt,
+      (item) => {
+        if (!ifSnapshotMatches || item.kind !== "snapshot") return encodeStreamItem(item);
+        // Compare after the owner's normal projection, compaction and delta seeding.
+        return encodeStreamItem(item).pipe(
+          Effect.filterOrElse(
+            (json) => linkedSnapshotHash(json) !== ifSnapshotMatches,
+            () => encodeStreamItem({ kind: "synchronized" }),
+          ),
+        );
+      },
     );
   }),
 );
@@ -150,10 +142,7 @@ const historyRoute = HttpRouter.add(
       Effect.option,
     );
     if (body._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
-      HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE }),
-      admitted.linkExpiresAt,
-    );
+    return HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE });
   }),
 );
 
@@ -170,10 +159,7 @@ const itemRoute = HttpRouter.add(
       .getTurnItem({ threadId: admitted.threadId, itemId: TurnItemId.make(itemId) })
       .pipe(Effect.flatMap(encodeItem), Effect.option);
     if (body._tag === "None") return refusal(500, "thread_read_failed");
-    return withLinkExpiry(
-      HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE }),
-      admitted.linkExpiresAt,
-    );
+    return HttpServerResponse.jsonUnsafe(body.value, { headers: NO_STORE });
   }),
 );
 

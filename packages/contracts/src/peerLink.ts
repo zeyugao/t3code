@@ -1,7 +1,14 @@
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+
+// Existing peers require a date and exchange whole seconds relative to their own clocks.
+// Keep the no-expiry date away from year boundaries so clock skew survives the round trip.
+export const PEER_LINK_NO_EXPIRY = DateTime.makeUnsafe("9999-06-01T00:00:00.000Z");
+export const isPermanentPeerLink = (expiresAt: DateTime.DateTime) =>
+  DateTime.getPartUtc(expiresAt, "year") === 9999;
 
 /**
  * A link from this environment to another one (the peer). This environment
@@ -21,6 +28,10 @@ export const PeerLink = Schema.Struct({
   lastError: Schema.NullOr(Schema.String),
 });
 export type PeerLink = typeof PeerLink.Type;
+
+// Keep the existing persisted 401 diagnostic distinct from reachability and per-tool errors.
+export const PEER_LINK_REJECTED =
+  "The linked environment no longer accepts this link. It may have been revoked there; link it again.";
 
 /** Whether a link can be used now, as worked out when it is listed. */
 export const PeerLinkStatus = Schema.Literals(["reachable", "unreachable", "expired"]);

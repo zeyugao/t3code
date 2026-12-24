@@ -18,7 +18,6 @@ import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -31,7 +30,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { TestClock } from "effect/testing";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerHttp from "../http.ts";
@@ -173,6 +172,7 @@ const makeLaptop = Effect.gen(function* () {
   );
   return {
     links: Context.get(linking, PeerLinks.PeerLinks),
+    linkSql: Context.get(linking, SqlClient.SqlClient),
     relay: Context.get(relay, PeerThreadRelay.PeerThreadRelay),
   };
 });
@@ -292,10 +292,15 @@ it.effect("tells a client why a linked environment's thread cannot be read", () 
           Effect.map(({ reason, label }: PeerLinkThreadReadError) => ({ reason, label })),
         );
 
+      const old = DateTime.add(yield* DateTime.now, { days: 1 });
+      yield* a.linkSql`UPDATE peer_environment_links SET expires_at = ${DateTime.formatIso(old)}`;
       expect(yield* reasonOf({ threadId: ThreadId.make("thread:box-gone") })).toEqual({
         reason: "thread_not_found",
         label: "Box",
       });
+      expect((yield* a.links.list)[0]?.expiresAt.epochMilliseconds).toBe(
+        (yield* b.linkedSessions)[0]?.expiresAt.epochMilliseconds,
+      );
 
       yield* Ref.set(b.bearers, []);
       expect(
@@ -311,7 +316,7 @@ it.effect("tells a client why a linked environment's thread cannot be read", () 
       expect(yield* reasonOf()).toEqual({ reason: "rejected", label: "Box" });
 
       yield* Ref.set(b.bearers, []);
-      yield* TestClock.adjust(Duration.days(31));
+      yield* a.linkSql`UPDATE peer_environment_links SET expires_at = linked_at`;
       expect(yield* reasonOf()).toEqual({ reason: "expired", label: "Box" });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
     }),

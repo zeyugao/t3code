@@ -7,6 +7,7 @@ import {
   MessageId,
   NodeId,
   OrchestratorMcpFailure,
+  PEER_LINK_REJECTED,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -17,10 +18,8 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -163,6 +162,7 @@ const makeLaptop = Effect.gen(function* () {
   const server = Context.get(here, McpServer.McpServer);
   return {
     links: Context.get(linking, PeerLinks.PeerLinks),
+    linkSql: Context.get(linking, SqlClient.SqlClient),
     requests: Context.get(here, PeerLinkRequests.PeerLinkRequests),
     threads: Context.get(here, ThreadManagement.ThreadManagementService),
     orchestrator: Context.get(here, Orchestrator.OrchestratorV2),
@@ -402,26 +402,6 @@ const errorOf = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
-
-/** Runs `effect` a year from now without advancing TestClock through Scheduler's 5s tick loop. */
-const afterLinksExpire = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const clock = yield* Clock.Clock;
-    const ahead = Duration.days(365);
-    const later = () => clock.currentTimeMillisUnsafe() + Duration.toMillis(ahead);
-    const laterNanos = () => clock.currentTimeNanosUnsafe() + Duration.toNanosUnsafe(ahead);
-    return yield* effect.pipe(
-      Effect.provideService(Clock.Clock, {
-        currentTimeMillisUnsafe: later,
-        currentTimeMillis: Effect.sync(later),
-        currentTimeNanosUnsafe: laterNanos,
-        currentTimeNanos: Effect.sync(laterNanos),
-        monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
-        monotonicTimeNanos: clock.monotonicTimeNanos,
-        sleep: (duration) => clock.sleep(duration),
-      }),
-    );
-  });
 
 const withBoth = <A, E, R>(body: (a: Laptop, b: ServedPeer) => Effect.Effect<A, E, R>) =>
   Effect.scoped(
@@ -867,6 +847,10 @@ it.effect("naming a machine that is already linked returns the link at once, wit
       // Not both: the address could name another machine than the id.
       const both = yield* a.call({ environmentId: box.environmentId, url: b.url });
       expect(errorOf(both)).toMatchObject({ code: "invalid_request" });
+
+      yield* a.links.recordOutcome(box.environmentId, { error: PEER_LINK_REJECTED });
+      const retry = yield* a.call({ environmentId: box.environmentId });
+      expect(retry.structuredContent).toMatchObject({ status: "pending" });
     }),
   ),
 );
@@ -876,18 +860,17 @@ it.effect("a link that expired goes through the card, so the user can link it ag
     Effect.gen(function* () {
       yield* seedThread(a);
       yield* linkTo(a.links, b, "read-only");
-      const asked = yield* a.call({ environmentId: box.environmentId }).pipe(afterLinksExpire);
+      yield* a.linkSql`UPDATE peer_environment_links SET expires_at = linked_at`;
+      const asked = yield* a.call({ environmentId: box.environmentId });
       expect(asked.structuredContent).toMatchObject({ status: "pending" });
       const card = yield* pendingCard(a);
 
       // Keeping the expired link is no answer: the card fails and says why.
-      yield* a.requests
-        .answer({
-          threadId,
-          turnItemId: card.id,
-          answer: { type: "use-existing", environmentId: box.environmentId },
-        })
-        .pipe(afterLinksExpire);
+      yield* a.requests.answer({
+        threadId,
+        turnItemId: card.id,
+        answer: { type: "use-existing", environmentId: box.environmentId },
+      });
       expect(yield* cardOf(a)).toMatchObject({ linkStatus: "failed" });
       expect((yield* outcomeMessages(a)).messages[0]!.text).toContain("expired");
     }),

@@ -48,7 +48,7 @@ export interface McpClientCaller {
    * session as `linkOrigin`, and it changes only that work (`linkOrigin.ts`).
    */
   readonly linked?: boolean | undefined;
-  /** When a peer link's session ends unless it is used again, answered as `T3-Link-Expires-At`. */
+  /** The peer link's effective expiry, including permanent grants, returned as `T3-Link-Expires-At`. */
   readonly linkExpiresAt?: DateTime.Utc | undefined;
   /**
    * Narrower modes the client asked for on this request (`T3-Mode-Limit`):
@@ -71,7 +71,7 @@ export const MODE_LIMIT_HEADER = "t3-mode-limit";
 
 /**
  * `T3-Link-Expires-At: <ISO time>` answers a peer link's request with when its
- * session now ends. Using a link renews it, so the linking side keeps this.
+ * session ends, including upgrades to permanent access.
  */
 export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
 

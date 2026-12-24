@@ -1,4 +1,5 @@
 import {
+  PEER_LINK_REJECTED,
   type AuthEnvironmentScope,
   type AuthSessionId,
   AuthStandardClientScopes,
@@ -214,7 +215,14 @@ const make = Effect.gen(function* () {
       return unsupported("version", peer.link.label);
     }
     const api = yield* HttpApiClient.make(ClientPairingApi, { baseUrl: peer.url }).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.tap(httpClient, (response) =>
+          response.status === 401
+            ? links.recordOutcome(environmentId, { error: PEER_LINK_REJECTED })
+            : PeerLinks.recordLinkExpiry(links, peer.link, response.headers),
+        ),
+      ),
     );
     return yield* api.peerLink
       .clientPairing({

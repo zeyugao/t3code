@@ -1,4 +1,10 @@
-import { EnvironmentId, type ServerConfig, ThreadId, TurnItemId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  PEER_LINK_REJECTED,
+  type ServerConfig,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
@@ -160,7 +166,7 @@ describe("linkableMachines", () => {
       linkableMachines({
         environments: [here, vps, mini],
         threadEnvironmentId: here.environmentId,
-        links: [{ environmentId: mini.environmentId, status: "unreachable" }],
+        links: [{ environmentId: mini.environmentId, status: "unreachable", lastError: null }],
         connect: new Map(),
       }),
     ).toEqual([
@@ -193,10 +199,13 @@ describe("linkableMachines", () => {
     const [listed] = linkableMachines({
       environments: [here, box],
       threadEnvironmentId: here.environmentId,
-      links: [],
+      links: [
+        { environmentId: box.environmentId, status: "reachable", lastError: PEER_LINK_REJECTED },
+      ],
       connect: new Map([[box.environmentId, discovered(box.environmentId, "Box")]]),
     });
     expect(listed?.urls).toEqual(["https://environment-box.t3.example"]);
+    expect(listed?.linked).toBe(false);
     // Until discovery has found it, there is no address to offer.
     expect(
       linkableMachines({
@@ -214,7 +223,13 @@ describe("linkableMachines", () => {
     const listed = linkableMachines({
       environments: [here, vps],
       threadEnvironmentId: here.environmentId,
-      links: [{ environmentId: EnvironmentId.make("environment-old"), status: "reachable" }],
+      links: [
+        {
+          environmentId: EnvironmentId.make("environment-old"),
+          status: "reachable",
+          lastError: null,
+        },
+      ],
       connect: new Map([
         // This environment and saved machines are listed once, as saved.
         [here.environmentId, discovered(here.environmentId, "Here")],

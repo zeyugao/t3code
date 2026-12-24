@@ -3,6 +3,7 @@ import {
   ENVIRONMENT_NAME_MAX_LENGTH,
   EnvironmentId,
   PeerLinkError,
+  isPermanentPeerLink,
   peerLinkFailureKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
@@ -96,7 +97,7 @@ const formatLinks = (links: ReadonlyArray<PeerLinkSummary>) =>
     : `${links
         .map(
           (link) =>
-            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
+            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, ${isPermanentPeerLink(link.expiresAt) ? "never expires" : `expires ${DateTime.formatIso(link.expiresAt)}`}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
         )
         .join("\n\n")}\n`;
 
@@ -270,7 +271,7 @@ const environmentLinkCommand = Command.make("link", {
             access: flags.access,
           });
           yield* Console.log(
-            `Linked ${linked.label} (${linked.environmentId}) with ${linked.access} access, until ${DateTime.formatIso(linked.expiresAt)}.\n`,
+            `Linked ${linked.label} (${linked.environmentId}) with ${linked.access} access ${isPermanentPeerLink(linked.expiresAt) ? "until revoked" : `until ${DateTime.formatIso(linked.expiresAt)}`}.\n`,
           );
         }),
       );

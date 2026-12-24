@@ -4,12 +4,14 @@ import {
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { LINK_EXPIRES_AT_HEADER } from "../mcp/McpInvocationContext.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
 
 // The response is a credential.
@@ -51,6 +53,12 @@ export const layer = HttpApiBuilder.group(
                 }),
           ),
         );
+        if (caller.linkExpiresAt) {
+          const expiry = DateTime.formatIso(caller.linkExpiresAt);
+          yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+            Effect.succeed(HttpServerResponse.setHeader(response, LINK_EXPIRES_AT_HEADER, expiry)),
+          );
+        }
         return yield* issuer.issue(caller, args.payload).pipe(
           Effect.catchTags({
             PeerClientPairingRefused: (error) =>

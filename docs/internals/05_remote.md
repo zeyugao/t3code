@@ -23,7 +23,10 @@ execution model.
 
 A [peer link](../../apps/server/src/peer/PeerLinks.ts) lets one environment's agents work in another
 by signing in to the target's `/mcp` as an ordinary OAuth client (`t3code-peer-link`). The receiving
-side lists and revokes it in Sharing & access like any other session, and owns its expiry/renewal.
+side lists and revokes it in Sharing & access. Peer links last until revoked. Only the signed peer
+claim distinguishes existing links from ordinary MCP sessions, so the target upgrades a live
+link on authenticated use and returns the new expiry to the source. Older targets retain their
+own expiry policy.
 
 - **Mode ceilings always narrow.** Forwarded calls carry the calling agent's modes in
   `T3-Mode-Limit`, which the receiving `/mcp` can only intersect downward with the link's approved

@@ -12,6 +12,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 
@@ -167,7 +168,7 @@ it.effect("reuses an initialized session before its first call finishes", () =>
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("keeps the expiry the peer answers with, so a used link outlives its first 30 days", () =>
+it.effect("keeps idle links until unlinked and records upgrades from the peer", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const handlers = McpToolAccess.toLayer(toolkit, {
@@ -181,8 +182,7 @@ it.effect("keeps the expiry the peer answers with, so a used link outlives its f
       );
       const links = Context.get(context, PeerLinks.PeerLinks);
       const client = Context.get(context, PeerMcpClient.PeerMcpClient);
-      const linked = yield* linkTo(links, b);
-      const day = 24 * 60 * 60 * 1000;
+      yield* linkTo(links, b);
       const call = client.call({
         environmentId: box.environmentId,
         tool: "probe",
@@ -198,22 +198,19 @@ it.effect("keeps the expiry the peer answers with, so a used link outlives its f
       const expiryThere = b.linkedSessions.pipe(
         Effect.map((sessions) => sessions[0]?.expiresAt.epochMilliseconds),
       );
-      const linkedAt = linked.linkedAt.epochMilliseconds;
-      expect(yield* storedExpiry).toBe(linkedAt + 30 * day);
-
-      yield* TestClock.adjust("20 days");
-      yield* call;
-      expect(yield* expiryThere).toBe(linkedAt + 50 * day);
-      expect(yield* storedExpiry).toBe(linkedAt + 50 * day);
-
-      yield* TestClock.adjust("20 days");
+      expect(yield* storedExpiry).toBe(yield* expiryThere);
+      yield* TestClock.adjust("365 days");
       expect(yield* call).toEqual({ modes: "" });
-      expect(yield* storedExpiry).toBe(linkedAt + 70 * day);
 
-      // Idle for the whole window, the link expires on both sides.
-      yield* TestClock.adjust("30 days");
-      expect((yield* call.pipe(Effect.flip)).code).toBe("capability_denied");
-      expect((yield* links.list)[0]?.status).toBe("expired");
+      // An upgraded target reports its permanent grant to a source with an old deadline.
+      const sql = Context.get(context, SqlClient.SqlClient);
+      const oldDeadline = DateTime.add(yield* DateTime.now, { days: 1 });
+      yield* sql`UPDATE peer_environment_links SET expires_at = ${DateTime.formatIso(oldDeadline)}`;
+      yield* call;
+      expect(yield* storedExpiry).toBe(yield* expiryThere);
+      yield* TestClock.adjust("365 days");
+      expect(yield* call).toEqual({ modes: "" });
+      expect(yield* links.unlink(box.environmentId)).toEqual({ removed: true, endedThere: true });
       expect(yield* b.linkedSessions).toEqual([]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

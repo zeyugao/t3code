@@ -5,6 +5,7 @@
  * (provider CLIs abandon a long tool call): the answer reaches the agent as a notification.
  */
 import {
+  PEER_LINK_REJECTED,
   CommandId,
   type EnvironmentId,
   MessageId,
@@ -103,13 +104,16 @@ const make = Effect.gen(function* () {
       );
 
   /**
-   * The stored link to `environmentId`, or nothing once it has expired: an
-   * expired link needs a new pairing code, which only the card asks for.
+   * Expired and rejected links need a fresh pairing code from the card.
    */
   const usableLink = (environmentId: EnvironmentId) =>
     Effect.all([peerLinks.get(environmentId), DateTime.now]).pipe(
       Effect.map(([linked, now]) =>
-        Option.filter(linked, (link) => DateTime.isGreaterThan(link.expiresAt, now)),
+        Option.filter(
+          linked,
+          (link) =>
+            link.lastError !== PEER_LINK_REJECTED && DateTime.isGreaterThan(link.expiresAt, now),
+        ),
       ),
     );
 
@@ -313,7 +317,7 @@ const make = Effect.gen(function* () {
                   new PeerLinkError({
                     reason: "unknown_link",
                     message:
-                      "That environment is no longer linked here, or its link expired. Link it again.",
+                      "That environment is no longer linked here, or its link expired or was revoked. Link it again.",
                   }),
                 ),
               onSome: (linked) => Effect.succeed(linkedOutcome(linked)),

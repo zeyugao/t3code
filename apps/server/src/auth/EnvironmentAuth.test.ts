@@ -1,11 +1,16 @@
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthAdministrativeClientScopes, connectDeviceVerificationCode } from "@t3tools/contracts";
+import {
+  AuthAdministrativeClientScopes,
+  connectDeviceVerificationCode,
+  PEER_LINK_NO_EXPIRY,
+} from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
@@ -466,10 +471,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
-    it.effect("renews a peer link's session while it is used, and no other MCP client's", () =>
+    it.effect("keeps peer links until revoked and upgrades only live peer sessions on use", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
-        const day = 24 * 60 * 60 * 1000;
         const issue = (peerLink: boolean) =>
           serverAuth.issueMcpClientSession({
             label: peerLink ? "T3 Code · A" : "ChatGPT",
@@ -494,37 +498,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
                     .epochMilliseconds,
               ),
             );
-        const issuedAt = (yield* DateTime.now).epochMilliseconds;
-        const used = yield* issue(true);
-        const idle = yield* issue(true);
-        const revoked = yield* issue(true);
+        const sql = yield* SqlClient.SqlClient;
+        const fresh = yield* issue(true);
+        const legacy = yield* issue(true);
+        const expired = yield* issue(true);
         const outside = yield* issue(false);
-
-        // Within a day of its full lifetime, a call leaves the session row alone.
-        yield* TestClock.adjust("12 hours");
-        expect(yield* use(used)).toBe(issuedAt + 30 * day);
-        expect(yield* listedExpiry(used)).toBe(issuedAt + 30 * day);
-
-        yield* TestClock.adjust("468 hours");
-        expect(yield* use(used)).toBe(issuedAt + 50 * day);
-        expect(yield* listedExpiry(used)).toBe(issuedAt + 50 * day);
-        expect(yield* use(outside)).toBeNull();
-        expect(yield* listedExpiry(outside)).toBe(issuedAt + 30 * day);
-        expect(yield* serverAuth.revokeSession(revoked.sessionId)).toBe(true);
-        expect(yield* use(revoked)).toBe("refused");
-
-        // Day 40: past the token's own 30 days, so only the renewal keeps the used link.
+        // Simulate the finite deadlines saved by the previous version.
+        yield* sql`UPDATE auth_sessions SET expires_at = ${DateTime.formatIso(outside.expiresAt)}
+          WHERE session_id IN (${legacy.sessionId}, ${expired.sessionId})`;
+        const permanent = PEER_LINK_NO_EXPIRY.epochMilliseconds;
+        expect(yield* listedExpiry(fresh)).toBe(permanent);
+        expect(yield* listedExpiry(legacy)).toBe(outside.expiresAt.epochMilliseconds);
         yield* TestClock.adjust("20 days");
-        expect(yield* use(used)).toBe(issuedAt + 70 * day);
-        expect(yield* use(idle)).toBe("refused");
-        expect(yield* use(outside)).toBe("refused");
-        expect(yield* use(revoked)).toBe("refused");
-        expect(yield* listedExpiry(idle)).toBeUndefined();
-        expect(yield* listedExpiry(revoked)).toBeUndefined();
+        expect(yield* use(legacy)).toBe(permanent);
+        expect(yield* listedExpiry(legacy)).toBe(permanent);
+        expect(yield* use(outside)).toBeNull();
 
-        // Renewed links still end 30 days after their last use.
-        yield* TestClock.adjust("30 days");
-        expect(yield* use(used)).toBe("refused");
+        yield* TestClock.adjust("365 days");
+        expect(yield* use(fresh)).toBe(permanent);
+        expect(yield* use(legacy)).toBe(permanent);
+        expect(yield* use(expired)).toBe("refused");
+        expect(yield* use(outside)).toBe("refused");
+        expect(yield* serverAuth.revokeSession(legacy.sessionId)).toBe(true);
+        expect(yield* use(legacy)).toBe("refused");
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
