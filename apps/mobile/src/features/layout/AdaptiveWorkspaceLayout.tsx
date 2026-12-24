@@ -419,6 +419,9 @@ function AdaptiveWorkspaceLayoutContent(
   // Without a column the inspector is a sheet, opened only on request for the route on top, and
   // shown again when that route returns to the top.
   const [inspectorSheetRoute, setInspectorSheetRoute] = useState<string | null>(null);
+  // The column takes over from the sheet. As a split collapses, UIKit briefly presents its inspector
+  // column as a sheet; reopening ours over that one would leave UIKit's behind, empty.
+  if (fileInspector.supported && inspectorSheetRoute !== null) setInspectorSheetRoute(null);
   const inspectorSheetOpen =
     !fileInspector.supported &&
     !workspacePage &&
