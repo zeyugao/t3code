@@ -740,7 +740,8 @@ function ThreadRouteContent(
 ) {
   const gt = useGT();
   const m = useMessages();
-  const { layout, showInspector, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  const { layout, showInspector, isInspectorOpen, toggleAuxiliaryPane } =
+    useAdaptiveWorkspaceLayout();
   const onReconnectEnvironment = useRetryEnvironment();
   const {
     selectedThread,
@@ -958,7 +959,12 @@ function ThreadRouteContent(
     openPane(props.renderInspector && !props.inspectorFileRequest ? "route" : "files");
   };
   const handleOpenAgentsInspector = () => {
-    if (selectedThread !== null) openPane("agents");
+    if (selectedThread === null) return;
+    // Agents already open keeps the pane it was opened from.
+    openPane("agents", {
+      agentsFromDetails:
+        choice?.mode === "agents" && isInspectorOpen() ? choice.agentsFromDetails : undefined,
+    });
   };
   const openList = (mode: "turns" | "sideChats", inColumn: boolean) => {
     if (!selectedThreadDetailRef) return;
@@ -1031,11 +1037,11 @@ function ThreadRouteContent(
         onOpenAgents={() => openPane("agents", { agentsFromDetails: true })}
       />
     ) : null;
-  const renderListInspector = () =>
-    selectedThreadDetailRef && (inspectorMode === "turns" || inspectorMode === "sideChats") ? (
+  const renderListInspector = (mode: "turns" | "sideChats") => () =>
+    selectedThreadDetailRef && inspectorMode === mode ? (
       <ThreadListInspectorWhileVisible
         key={routeThreadIdentity}
-        mode={inspectorMode}
+        mode={mode}
         threadRef={selectedThreadDetailRef}
         currentPromptId={choice?.currentPromptId ?? null}
         onPreview={(target) =>
@@ -1076,28 +1082,34 @@ function ThreadRouteContent(
         }}
       />
     ) : null;
+  const agentsBeneath = choice?.agentsFromDetails ? ["details"] : [];
+  // Device and localhost previews offer no Back, and their own swipes would fight one.
+  const previewHasBack = previewTarget?.type === "thread" || previewTarget?.type === "linkedThread";
+  const inspectorBeneath =
+    inspectorMode === "agents"
+      ? agentsBeneath
+      : !previewHasBack
+        ? []
+        : previewTarget.fromAgents
+          ? [...agentsBeneath, "agents"]
+          : previewTarget.fromSideChats
+            ? ["sideChats"]
+            : [];
   const inspectorContent: InspectorContent | null =
     inspectorMode === null
       ? null
       : {
           active: inspectorMode,
+          beneath: inspectorBeneath,
           resetKeys: [routeThreadIdentity, selectedThreadCwd],
           panes: [
-            ...(inspectorMode === "preview"
-              ? [
-                  {
-                    key: "preview",
-                    render: renderPreviewInspector,
-                  },
-                ]
-              : []),
+            { key: "preview", render: renderPreviewInspector },
             { key: "files", render: renderFilesInspector, prewarm: true },
             { key: "git", render: renderGitInspector, prewarm: true },
             { key: "agents", render: renderAgentsInspector },
             { key: "details", render: renderDetailsInspector },
-            ...(inspectorMode === "turns" || inspectorMode === "sideChats"
-              ? [{ key: inspectorMode, render: renderListInspector }]
-              : []),
+            { key: "turns", render: renderListInspector("turns") },
+            { key: "sideChats", render: renderListInspector("sideChats") },
             ...(props.renderInspector ? [{ key: "route", render: props.renderInspector }] : []),
           ],
         };

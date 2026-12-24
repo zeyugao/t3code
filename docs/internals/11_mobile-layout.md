@@ -52,7 +52,9 @@ Platform splits live in layers 1, 2 and 4, as `.ios` and `.android` files.
   must also accept `usePaneRole() === "sidebar"`.
 - Modals and full-screen pages are presented over the columns and render with no pane role, so
   they get no column chrome.
-- On iOS each inspector pane is a native screen of its own, and only the active one is attached.
+- On iOS each inspector pane is a native screen of its own, and only the active one and the panes
+  it was opened from (`beneath`) are attached. Swapping one attached screen for another always
+  plays a push, so a pane with Back needs the pane it returns to beneath it.
   A pane hidden with opacity still has its native bar, toolbar and scroll view in the window,
   and UIKit shows them over the visible pane.
 - A route opened from the inspector sheet must wait for the sheet to close, through
