@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vite-plus/test";
-import { NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2Subagent,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { createSubagentPillAtom } from "./threadDetail.ts";
+import { recordServerClock } from "../clock.ts";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -12,6 +17,7 @@ import {
   deriveThreadTurnSubagents,
   hasAnyThreadSubagents,
   resolveSubagentPillSegment,
+  remainingDonePillMs,
   resolveSubagentStopTarget,
   countRunningThreadAgents,
   isPreviousThreadAgentStatus,
@@ -209,7 +215,7 @@ describe("deriveThreadTurnSubagents", () => {
     });
 
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["bg-103", "bg-105", "bg-107"]);
-    expect(resolveSubagentPillSegment(turn)?.label).toBe("3/3");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1/4 done");
   });
 
   it("keeps the active turn's roster and adds a live agent from an earlier turn", () => {
@@ -230,7 +236,7 @@ describe("deriveThreadTurnSubagents", () => {
     expect(turn?.runId).toBe("run-1");
     expect(turn?.turnActive).toBe(true);
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["background", "working", "done"]);
-    expect(resolveSubagentPillSegment(turn)?.label).toBe("2/3");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("2/4 done");
   });
 
   it("lists a workflow coordinator's members, which carry no run", () => {
@@ -248,7 +254,56 @@ describe("deriveThreadTurnSubagents", () => {
     });
 
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["member-0", "member-1"]);
-    expect(resolveSubagentPillSegment(turn)?.label).toBe("1/2");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1/2 done");
+  });
+
+  it("hides idle agents but keeps parked workers visible as waiting", () => {
+    const idle = subagent({
+      id: "idle",
+      status: "idle",
+      completedAt: at("2026-06-20T00:00:01.000Z"),
+    });
+    const pill = (...subagents: OrchestrationV2Subagent[]) =>
+      resolveSubagentPillSegment(deriveThreadTurnSubagents({ runs: [finishedRun], subagents }));
+    expect(pill(idle)).toBeNull();
+    expect(pill(idle, subagent({ id: "active" }))?.label).toBe("1 running");
+    expect(pill({ ...idle, parked: true })?.label).toBe("1 waiting");
+  });
+
+  it("expires a cross-turn completion once on the host clock", () => {
+    const environmentId = EnvironmentId.make("pill-time");
+    const finished = Date.parse("2026-06-20T00:00:01.000Z");
+    const client = finished + 6000;
+    vi.useFakeTimers({ now: client });
+    const registry = AtomRegistry.make();
+    try {
+      recordServerClock(environmentId, {
+        serverTimeMs: finished,
+        requestedAtMs: client,
+        receivedAtMs: client,
+      });
+      const source = Atom.make({
+        runs: [finishedRun, run("run-2", "running")],
+        subagents: [subagent({ id: "a", status: "completed", childThreadId: null })],
+      });
+      const pill = createSubagentPillAtom(
+        { subagentsSourceAtom: () => source },
+        {
+          descendantSubagentsAtom: () => Atom.make([]),
+          childThreadInputsAtom: () => Atom.make([]),
+        },
+        { familyAtom: () => Atom.make(AsyncResult.success({ threads: [], snapshotSequence: 0 })) },
+      )({ environmentId, threadId: ThreadId.make("parent") });
+      registry.mount(pill);
+      expect(resolveSubagentPillSegment(registry.get(pill))?.label).toBe("1 done");
+      vi.advanceTimersByTime(5000);
+      expect(registry.get(pill)).toBeNull();
+      registry.refresh(pill);
+      expect(registry.get(pill)).toBeNull();
+    } finally {
+      registry.dispose();
+      vi.useRealTimers();
+    }
   });
 
   const pillWithNextTask = (child: string) => {
@@ -274,14 +329,14 @@ describe("deriveThreadTurnSubagents", () => {
   };
 
   it("counts a second delegated thread as another agent", () => {
-    expect(pillWithNextTask("writer")).toBe("1/2");
+    expect(pillWithNextTask("writer")).toBe("1/2 done");
   });
 
   it("counts a follow-up in the same delegated thread as one agent", () => {
-    expect(pillWithNextTask("reviewer")).toBe("1/1");
+    expect(pillWithNextTask("reviewer")).toBe("1 running");
   });
 
-  it("keeps the finished agents reachable while their turn is the latest", () => {
+  it("briefly shows the completed count without replaying it on reopen", () => {
     const turn = deriveThreadTurnSubagents({
       runs: [finishedRun],
       subagents: [
@@ -290,16 +345,18 @@ describe("deriveThreadTurnSubagents", () => {
       ],
     });
 
+    const finished = Date.parse("2026-06-20T00:00:01.000Z");
     expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
+    expect(remainingDonePillMs(turn!, finished + 5000)).toBe(0);
   });
 
-  it("drops finished agents from the pill once a later turn ran without any", () => {
+  it("keeps the completion window when a delegate wakes a later turn", () => {
     const turn = deriveThreadTurnSubagents({
       runs: [finishedRun, run("run-2", "completed")],
       subagents: [subagent({ id: "a", status: "completed" })],
     });
 
-    expect(resolveSubagentPillSegment(turn)).toBeNull();
+    expect(remainingDonePillMs(turn!, Date.parse("2026-06-20T00:00:02.000Z"))).toBe(4000);
   });
 
   it("keeps the latest turn's agents when an earlier turn's background agent finishes later", () => {

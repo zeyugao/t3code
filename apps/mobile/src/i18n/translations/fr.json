@@ -4267,7 +4267,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " agent sur ", ["total"], " en cours"], "other": [["live"], " agents sur ", ["total"], " en cours"] }]],
   "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agent terminé"], "other": [["count"], " agents terminés"] }]],
   "45fefda8ed839d5d": "Impossible de synchroniser le fil.",
   "da591440b6b0d949": "Impossible de charger l’activité antérieure.",
@@ -8418,5 +8417,7 @@
   "0707c10688987f92": "En attente de votre connexion dans le navigateur…",
   "00815f4b66cb8729": "Ouverture de la connexion…",
   "ffa62702bd034651": "Vérification de la connexion…",
-  "76b6d057500880df": "Utiliser un code de connexion"
+  "76b6d057500880df": "Utiliser un code de connexion",
+  "eea200a1bede92b3": [["count"], " en attente"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " terminés"]
 }

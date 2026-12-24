@@ -2,6 +2,7 @@ import type { EnvironmentId, NodeId, ThreadId, TurnItemId } from "@t3tools/contr
 import {
   canStopNativeSubagent,
   isOrchestrationV2WorkActive,
+  orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
@@ -36,10 +37,16 @@ export interface ThreadTurnSubagents {
   readonly turnActive: boolean;
   /** No later turn has run since these agents' turn. */
   readonly latestTurn: boolean;
+  readonly waitingCount: number;
+  readonly doneUntil: number | null;
   readonly subagents: ReadonlyArray<Subagent>;
   readonly liveCount: number;
   readonly settledCount: number;
 }
+
+export type SubagentPillState =
+  | ThreadTurnSubagents
+  | { readonly attention: "approval" | "user_input" };
 
 export interface SubagentPillSegment {
   readonly label: string;
@@ -76,6 +83,14 @@ function isGoneChildSubagent(subagent: Subagent, shellIds: ReadonlySet<ThreadId>
     !shellIds.has(subagent.childThreadId) &&
     !isOrchestrationV2WorkActive(normalizeSubagentStatus(subagent.status))
   );
+}
+
+const DONE_PILL_MS = 5_000;
+
+export function remainingDonePillMs(turn: ThreadTurnSubagents, now: number) {
+  if (turn.doneUntil === null) return 0;
+  const delay = turn.doneUntil - now;
+  return Math.max(0, Math.min(delay, DONE_PILL_MS));
 }
 
 export function deriveThreadTurnSubagents(
@@ -127,26 +142,46 @@ export function deriveThreadTurnSubagents(
       eligible.filter(
         (subagent) =>
           subagent.runId === runId ||
-          isActiveSubagentStatus(subagent.status) ||
+          isActiveSubagentStatus(orchestrationV2SubagentDisplayStatus(subagent)) ||
           subagent.workflow !== undefined,
       ),
     ),
     (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
   );
-  if (subagents.length === 0) return null;
-
+  // A delegate can finish after its parent has moved on to another turn.
+  const agents = deduplicateSubagentsByThread(eligible);
+  const batches = new Set([runId]);
   let liveCount = 0;
-  let settledCount = 0;
-  for (const subagent of subagents) {
-    if (isActiveSubagentStatus(subagent.status)) liveCount += 1;
-    else if (isTerminalSubagentStatus(subagent.status)) settledCount += 1;
+  let waitingCount = 0;
+  let lastFinished = -Infinity;
+  let latestBatch = runId;
+  for (const agent of agents) {
+    const status = orchestrationV2SubagentDisplayStatus(agent);
+    if (isActiveSubagentStatus(status)) {
+      batches.add(agent.runId);
+      liveCount += 1;
+      if (status === "waiting") waitingCount += 1;
+    } else if (isTerminalSubagentStatus(status)) {
+      const finished = DateTime.toEpochMillis(agent.completedAt ?? agent.updatedAt);
+      if (finished > lastFinished) {
+        lastFinished = finished;
+        latestBatch = agent.runId;
+      }
+    }
   }
+  const settledCount = agents.filter(
+    (agent) =>
+      isTerminalSubagentStatus(agent.status) &&
+      (liveCount ? batches.has(agent.runId) : agent.runId === latestBatch),
+  ).length;
   return {
     runId,
     turnActive: activeRun !== null,
     latestTurn: runId === null || latestStartedRun === null || runId === latestStartedRun.id,
     subagents,
     liveCount,
+    waitingCount,
+    doneUntil: liveCount === 0 && settledCount > 0 ? lastFinished + DONE_PILL_MS : null,
     settledCount,
   };
 }
@@ -204,34 +239,26 @@ export function resolveCurrentSubagentRun(
 }
 
 export function resolveSubagentPillSegment(
-  turn: ThreadTurnSubagents | null,
+  turn: SubagentPillState | null,
   resolve: M = mSource,
 ): SubagentPillSegment | null {
   if (turn === null) return null;
-  // Finished agents stay reachable until a later turn replaces them; workflows always stay reachable.
-  if (
-    !turn.turnActive &&
-    !turn.latestTurn &&
-    turn.liveCount === 0 &&
-    !turn.subagents.some((subagent) => subagent.workflow !== undefined)
-  ) {
-    return null;
+  if ("attention" in turn) {
+    const label =
+      turn.attention === "approval" ? resolve(msg("Needs approval")) : resolve(msg("Needs input"));
+    return { label, accessibilityLabel: label };
   }
-  const total = turn.subagents.length;
   if (turn.liveCount > 0) {
-    return {
-      label: `${turn.liveCount}/${total}`,
-      accessibilityLabel: resolve(
-        msg`${plural(
-          { total },
-          {
-            one: part`${{ live: turn.liveCount }} of ${{ total }} agent working`,
-            other: part`${{ live: turn.liveCount }} of ${{ total }} agents working`,
-          },
-        )}`,
-      ),
-    };
+    const total = turn.liveCount + turn.settledCount;
+    const label =
+      turn.waitingCount === turn.liveCount
+        ? resolve(msg`${{ count: turn.waitingCount }} waiting`)
+        : turn.settledCount > 0
+          ? resolve(msg`${{ done: turn.settledCount }}/${{ total }} done`)
+          : resolve(msg`${{ count: turn.liveCount }} running`);
+    return { label, accessibilityLabel: label };
   }
+  if (turn.doneUntil === null) return null;
   return {
     label: resolve(msg`${{ count: turn.settledCount }} done`),
     accessibilityLabel: resolve(

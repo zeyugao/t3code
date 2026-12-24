@@ -4238,7 +4238,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " of ", ["total"], " agent working"], "other": [["live"], " of ", ["total"], " agents working"] }]],
   "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agent done"], "other": [["count"], " agents done"] }]],
   "45fefda8ed839d5d": "Could not synchronize the thread.",
   "da591440b6b0d949": "Could not load earlier activity.",
@@ -7906,5 +7905,7 @@
   "0707c10688987f92": "Waiting for sign-in in your browser…",
   "00815f4b66cb8729": "Opening sign-in…",
   "ffa62702bd034651": "Checking sign-in…",
-  "76b6d057500880df": "Use a sign-in code"
+  "76b6d057500880df": "Use a sign-in code",
+  "eea200a1bede92b3": [["count"], " waiting"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " done"]
 }
