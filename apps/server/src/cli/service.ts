@@ -214,7 +214,8 @@ function formatServiceStatus(
   }
   const installedVersion = status.installedVersion ?? cliVersion;
   const problems = (status.problems ?? []).map(
-    (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
+    (problem) =>
+      `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands, status.externallyManaged)}`,
   );
   if (
     !status.current &&
@@ -234,11 +235,15 @@ function formatServiceStatus(
   return [
     "T3 Code service",
     `  Status: ${status.current ? `installed · t3@${installedVersion}` : "needs an update or repair"}`,
-    `  Unit: ${status.unitPath}`,
+    `  Unit: ${status.unitPath}${status.externallyManaged ? " (externally managed)" : ""}`,
     `  Logs: ${status.logPath}`,
     ...formatProtection(protection),
     ...problems,
-    ...(status.current ? [] : [`  Next: Run \`${commands.install}\` to repair it.`]),
+    ...(status.current ||
+    status.problems?.includes("unit-unverified") ||
+    (status.externallyManaged && problems.length > 0)
+      ? []
+      : [`  Next: Run \`${commands.install}\` to repair it.`]),
   ].join("\n");
 }
 
