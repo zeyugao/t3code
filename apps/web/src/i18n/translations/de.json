@@ -3859,16 +3859,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " von ", ["total"], " Agenten arbeitet"],
-        "other": [["live"], " von ", ["total"], " Agenten arbeiten"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -22586,6 +22576,7 @@
   ],
   "6e273cbecdaed47a": [["count"], " warten auf dich"],
   "eea200a1bede92b3": [["count"], " wartend"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " erledigt"],
   "417e75621733422e": [["count"], " beantwortet"],
   "63b544ca065ab8d5": "Übersprungene ausblenden",
   "8ee0c7ef7b01eb58": [["count"], " übersprungene anzeigen"],
@@ -23908,7 +23899,6 @@
   "76e4dfd7867e4ab5": "Nicht vertrauenswürdiges Zertifikat",
   "4ef47b5139528c29": "Nicht vertrauenswürdiges Zertifikat",
   "8652d77c0b9798be": "Vertrauen und fortfahren",
-  "ab3eb29c2afd79f9": "Eingabe erforderlich",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "00815f4b66cb8729": "Anmeldung wird geöffnet…",
   "ffa62702bd034651": "Anmeldung wird geprüft…",

@@ -3,8 +3,13 @@ import type {
   OrchestrationV2ThreadProjection,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { toServerClock } from "../clock.ts";
+import { threadFamilyRead, type createThreadFamilyAtoms } from "./threadFamilies.ts";
+import { subagentRequest, type createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 import { runAtomCommand } from "./runtime.ts";
 import type { createThreadEnvironmentAtoms } from "./threadCommands.ts";
 import { sameData, sameDataIgnoring } from "./sameData.ts";
@@ -18,7 +23,13 @@ import {
   runStopRequested,
   type ThreadQueueWorkflowState,
 } from "./threadWorkflows.ts";
-import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./threadSubagents.ts";
+import {
+  deriveThreadTurnSubagents,
+  remainingDonePillMs,
+  reconcileProjectedSubagentWithShell,
+  type SubagentPillState,
+  type ThreadTurnSubagents,
+} from "./threadSubagents.ts";
 import {
   deriveUsageLimitNoticeRows,
   presentRunStop,
@@ -697,6 +708,53 @@ export function makePendingRequestsSelector() {
     }
     return value;
   };
+}
+
+export function createSubagentPillAtom(
+  details: Pick<ReturnType<typeof createEnvironmentThreadDetailAtoms>, "subagentsSourceAtom">,
+  shells: Pick<
+    ReturnType<typeof createEnvironmentThreadShellAtoms>,
+    "descendantSubagentsAtom" | "childThreadInputsAtom"
+  >,
+  families: Pick<ReturnType<typeof createThreadFamilyAtoms>, "familyAtom">,
+) {
+  const family = Atom.family((key: string) => {
+    const ref = parseThreadKey(key);
+    return Atom.make((get): SubagentPillState | null => {
+      const source = get(details.subagentsSourceAtom(ref));
+      if (!source) return null;
+      const children = get(shells.descendantSubagentsAtom(ref));
+      let attention: "approval" | "user_input" | null = null;
+      for (const { source: child } of get(shells.childThreadInputsAtom(ref))) {
+        if (child.archivedAt != null || child.lineage.sideChat) continue;
+        attention = subagentRequest(child) ?? attention;
+        if (attention === "approval") break;
+      }
+      if (attention) return { attention };
+      if (!source.subagents.length) return null;
+      const complete =
+        threadFamilyRead(get(families.familyAtom(ref.environmentId, ref.threadId))) === "settled";
+      const byId = new Map(children.map((child) => [child.id, child]));
+      const subagents = source.subagents.flatMap((agent) => {
+        if (!agent.childThreadId) return [agent];
+        const child = byId.get(agent.childThreadId);
+        if (!child) return !complete || isOrchestrationV2WorkActive(agent.status) ? [agent] : [];
+        return child.archivedAt == null ? [reconcileProjectedSubagentWithShell(agent, child)] : [];
+      });
+      const turn = deriveThreadTurnSubagents({ runs: source.runs, subagents });
+      if (!turn) return null;
+      if (turn.liveCount === 0) {
+        const now = toServerClock(ref.environmentId, DateTime.toEpochMillis(DateTime.nowUnsafe()));
+        const delay = remainingDonePillMs(turn, now);
+        if (!delay) return null;
+        // oxlint-disable-next-line effecttsgo/global-timers -- One native timer scoped to the mounted pill atom.
+        const timer = setTimeout(() => get.setSelf(null), delay);
+        get.addFinalizer(() => clearTimeout(timer));
+      }
+      return turn;
+    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`subagent-pill:${key}`));
+  });
+  return (ref: ScopedThreadRef) => family(threadKey(ref));
 }
 
 export function createEnvironmentThreadDetailAtoms<E>(

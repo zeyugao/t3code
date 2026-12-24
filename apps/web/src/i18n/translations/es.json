@@ -3818,16 +3818,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " de ", ["total"], " agente trabajando"],
-        "other": [["live"], " de ", ["total"], " agentes trabajando"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -22498,6 +22488,7 @@
   ],
   "6e273cbecdaed47a": [["count"], " esperan tu respuesta"],
   "eea200a1bede92b3": [["count"], " en espera"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " completados"],
   "417e75621733422e": [["count"], " respondidas"],
   "63b544ca065ab8d5": "Ocultar omitidos",
   "8ee0c7ef7b01eb58": ["Mostrar ", ["count"], " omitidos"],
@@ -23394,7 +23385,7 @@
   "e7f34f4a3a1ad8ad": "Detener subagente",
   "dff03ea9a1e7f90c": "Cerrar el panel derecho",
   "06dea1c0b1c820eb": "Abrir subagentes en el panel",
-  "ab3eb29c2afd79f9": "Necesita respuesta",
+  "ab3eb29c2afd79f9": "Requiere una respuesta",
   "bb587c71ad619254": "No se pudieron cargar los subagentes",
   "56a3cb02e961194c": "Aún no hay subagentes",
   "1108860eb12b1a2c": "Abrir los paneles de subagentes, pull requests y cambios de forma proactiva",
@@ -23837,7 +23828,6 @@
   "76e4dfd7867e4ab5": "Certificado no confiable",
   "4ef47b5139528c29": "Certificado no confiable",
   "8652d77c0b9798be": "Confiar y continuar",
-  "ab3eb29c2afd79f9": "Requiere una respuesta",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "00815f4b66cb8729": "Abriendo el inicio de sesión…",
   "ffa62702bd034651": "Verificando el inicio de sesión…",

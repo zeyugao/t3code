@@ -8316,16 +8316,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " von ", ["total"], " Agenten arbeitet"],
-        "other": [["live"], " von ", ["total"], " Agenten arbeiten"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -8337,6 +8327,8 @@
     ]
   ],
   "45fefda8ed839d5d": "Der Thread konnte nicht synchronisiert werden.",
+  "eea200a1bede92b3": [["count"], " warten"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " erledigt"],
   "da591440b6b0d949": "Frühere Aktivitäten konnten nicht geladen werden.",
   "716d2957c562c136": "Der Arbeitsverlauf hat sich geändert. Lade ihn erneut.",
   "97041f24cb34b781": "Das Reset-Guthaben konnte nicht verwendet werden.",

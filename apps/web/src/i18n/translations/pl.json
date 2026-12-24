@@ -4508,18 +4508,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "few": [["live"], " z ", ["total"], " agentów pracuje"],
-        "many": [["live"], " z ", ["total"], " agentów pracuje"],
-        "one": [["live"], " z ", ["total"], " agenta pracuje"],
-        "other": [["live"], " z ", ["total"], " agentów pracuje"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -24183,6 +24171,7 @@
   ],
   "6e273cbecdaed47a": [["count"], " czeka na ciebie"],
   "eea200a1bede92b3": [["count"], " oczekuje"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " ukończono"],
   "417e75621733422e": [["count"], " z odpowiedzią"],
   "63b544ca065ab8d5": "Ukryj pominięte",
   "8ee0c7ef7b01eb58": ["Pokaż ", ["count"], " pominiętych"],
@@ -25548,7 +25537,6 @@
   "76e4dfd7867e4ab5": "Niezaufany certyfikat",
   "4ef47b5139528c29": "Niezaufany certyfikat",
   "8652d77c0b9798be": "Zaufaj i kontynuuj",
-  "ab3eb29c2afd79f9": "Wymaga odpowiedzi",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "00815f4b66cb8729": "Otwieranie logowania…",
   "ffa62702bd034651": "Sprawdzanie logowania…",

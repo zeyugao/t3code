@@ -7,7 +7,7 @@ import {
   subagentThreadTarget,
   type SubagentThreadTarget,
   type ThreadSubagentOverviewRow,
-  type ThreadTurnSubagents,
+  type SubagentPillState,
 } from "@t3tools/client-runtime/state/thread-subagents";
 import type { SubagentWorkflowGroup } from "@t3tools/client-runtime/state/subagentRuntime";
 import { threadFamilyRead } from "@t3tools/client-runtime/state/threads";
@@ -43,6 +43,7 @@ import { LIST_SECTION_RADIUS } from "../../components/ui/ListSection";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
 import {
+  subagentPillAtom,
   environmentThreadDetails,
   environmentThreadShells,
   threadFamilies,
@@ -218,7 +219,7 @@ type ThreadAgentsSheetProps = StaticScreenProps<AgentsTarget> & {
   readonly onBack?: () => void;
 };
 
-const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
+const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<SubagentPillState | null>(null).pipe(
   Atom.withLabel("mobile-thread-turn-subagents:empty"),
 );
 const EMPTY_SUBAGENTS_SOURCE_ATOM = Atom.make<Pick<
@@ -243,12 +244,8 @@ function useMountThreadFamily(target: AgentsTarget | null, scope: "badge" | "she
   );
 }
 
-export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnSubagents | null {
-  return useAtomValue(
-    target === null
-      ? EMPTY_TURN_SUBAGENTS_ATOM
-      : environmentThreadDetails.turnSubagentsAtom(target),
-  );
+export function useThreadTurnSubagents(target: AgentsTarget | null): SubagentPillState | null {
+  return useAtomValue(target === null ? EMPTY_TURN_SUBAGENTS_ATOM : subagentPillAtom(target));
 }
 
 export function useThreadHasSubagents(target: AgentsTarget | null): boolean {

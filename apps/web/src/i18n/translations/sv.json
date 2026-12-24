@@ -3793,16 +3793,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " av ", ["total"], " agent arbetar"],
-        "other": [["live"], " av ", ["total"], " agenter arbetar"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -22350,6 +22340,7 @@
   ],
   "6e273cbecdaed47a": [["count"], " väntar på dig"],
   "eea200a1bede92b3": [["count"], " väntar"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " klara"],
   "417e75621733422e": [["count"], " besvarade"],
   "63b544ca065ab8d5": "Dölj överhoppade",
   "8ee0c7ef7b01eb58": ["Visa överhoppade (", ["count"], ")"],
@@ -23670,7 +23661,6 @@
   "76e4dfd7867e4ab5": "Ej betrott certifikat",
   "4ef47b5139528c29": "Ej betrott certifikat",
   "8652d77c0b9798be": "Lita på och fortsätt",
-  "ab3eb29c2afd79f9": "Behöver svar",
   "790fe16312dc8fe0": [["status"], ", ", ["count"]],
   "00815f4b66cb8729": "Öppnar inloggning…",
   "ffa62702bd034651": "Kontrollerar inloggning…",

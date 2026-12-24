@@ -8345,16 +8345,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " agent sur ", ["total"], " en cours"],
-        "other": [["live"], " agents sur ", ["total"], " en cours"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -8366,6 +8356,8 @@
     ]
   ],
   "45fefda8ed839d5d": "Impossible de synchroniser le fil.",
+  "eea200a1bede92b3": [["count"], " en attente"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " terminés"],
   "da591440b6b0d949": "Impossible de charger l’activité antérieure.",
   "716d2957c562c136": "L’historique de travail a changé. Réessayez de le charger.",
   "97041f24cb34b781": "Impossible d’utiliser le crédit de réinitialisation.",

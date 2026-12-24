@@ -8231,16 +8231,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["live"], " av ", ["total"], " agent arbetar"],
-        "other": [["live"], " av ", ["total"], " agenter arbetar"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -8252,6 +8242,8 @@
     ]
   ],
   "45fefda8ed839d5d": "Kunde inte synkronisera tråden.",
+  "eea200a1bede92b3": [["count"], " väntar"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " klara"],
   "da591440b6b0d949": "Kunde inte läsa in tidigare aktivitet.",
   "716d2957c562c136": "Arbetshistoriken ändrades. Försök läsa in den igen.",
   "97041f24cb34b781": "Kunde inte använda återställningskrediten.",

@@ -9064,18 +9064,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [
-    [
-      "total",
-      "plural",
-      {
-        "few": [["live"], " z ", ["total"], " agentów pracuje"],
-        "many": [["live"], " z ", ["total"], " agentów pracuje"],
-        "one": [["live"], " z ", ["total"], " agenta pracuje"],
-        "other": [["live"], " z ", ["total"], " agentów pracuje"]
-      }
-    ]
-  ],
   "fdef871fce25764a": [
     [
       "count",
@@ -9089,6 +9077,8 @@
     ]
   ],
   "45fefda8ed839d5d": "Nie udało się zsynchronizować wątku.",
+  "eea200a1bede92b3": [["count"], " oczekuje"],
+  "62f862ca86904c9f": [["done"], "/", ["total"], " ukończono"],
   "da591440b6b0d949": "Nie udało się wczytać wcześniejszej aktywności.",
   "716d2957c562c136": "Historia pracy uległa zmianie. Spróbuj wczytać ją ponownie.",
   "97041f24cb34b781": "Nie udało się użyć kredytu resetu.",

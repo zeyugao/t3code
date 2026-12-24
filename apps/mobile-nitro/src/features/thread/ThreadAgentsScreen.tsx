@@ -40,6 +40,7 @@ import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import {
   environmentProjects,
+  subagentPillAtom,
   environmentThreadDetails,
   environmentThreadShells,
   threadFamilies,
@@ -603,7 +604,7 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
 }
 
 /**
- * apps/mobile's floating status pills above the composer: this turn's agents ("2/3", opening the
+ * apps/mobile's floating status pills above the composer: subagent activity (opening the
  * agents screen) beside the queue.
  */
 export function ThreadStatusPills(props: {
@@ -614,7 +615,7 @@ export function ThreadStatusPills(props: {
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const turn = useAtomValue(environmentThreadDetails.turnSubagentsAtom(props.threadRef));
+  const turn = useAtomValue(subagentPillAtom(props.threadRef));
   const agents = resolveSubagentPillSegment(turn, m);
   if (agents === null) return <QueuedPill target={props.threadRef} count={props.queuedCount} />;
   return (
