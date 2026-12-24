@@ -42,11 +42,10 @@ export function InspectorPanes(props: {
     <InspectorCloseContext value={props.onClose}>
       <PaneContext value="inspector">
         <View className="flex-1">
-          {panes.map((pane) => {
-            const visible = pane.key === props.content?.active;
+          {panes.map(({ path, pane, active: visible }) => {
             return (
               <View
-                key={pane.key}
+                key={path}
                 accessibilityElementsHidden={!visible}
                 focusable={visible}
                 importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
