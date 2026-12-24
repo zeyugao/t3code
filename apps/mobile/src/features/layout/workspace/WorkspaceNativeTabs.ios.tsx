@@ -245,6 +245,11 @@ export function WorkspaceNativeTabs(props: {
                 key={slot}
                 screenKey={slot}
                 title=""
+                specialEffects={
+                  !settings && tab === "threads"
+                    ? { repeatedTabSelection: { scrollToTop: false } }
+                    : undefined
+                }
                 tabBarItemAccessibilityLabel={
                   settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
                 }
