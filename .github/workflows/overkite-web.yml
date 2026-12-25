@@ -63,6 +63,14 @@ jobs:
 
       - name: Verify web app
         run: |
-          curl --fail-with-body --silent --show-error --max-time 20 --retry 5 \
-            https://t3.elsanna.me/connect --output "$RUNNER_TEMP/connect.html"
-          cmp "$RUNNER_TEMP/connect.html" apps/web/dist/index.html
+          # Cloudflare can serve the previous version for a few seconds after a deploy.
+          for _ in {1..12}; do
+            if curl --fail-with-body --silent --show-error --max-time 20 --retry 5 \
+              https://t3.elsanna.me/connect --output "$RUNNER_TEMP/connect.html" &&
+              cmp "$RUNNER_TEMP/connect.html" apps/web/dist/index.html; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::https://t3.elsanna.me/connect does not serve this build.'
+          exit 1
