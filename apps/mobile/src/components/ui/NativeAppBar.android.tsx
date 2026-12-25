@@ -31,17 +31,17 @@ export function NativeAppBar(props: {
         }}
       >
         <TopAppBar.Title>{props.title}</TopAppBar.Title>
-        {props.navigationIcon ? (
-          <TopAppBar.NavigationIcon>
+        {/* The bar only redraws its last slot when a slot is added, so the slots stay mounted and
+            their contents come and go. */}
+        <TopAppBar.NavigationIcon>
+          {props.navigationIcon ? (
             <RNHostView matchContents>{props.navigationIcon}</RNHostView>
-          </TopAppBar.NavigationIcon>
-        ) : null}
-        {props.actions || props.nativeActions ? (
-          <TopAppBar.Actions>
-            {props.nativeActions}
-            {props.actions ? <RNHostView matchContents>{props.actions}</RNHostView> : null}
-          </TopAppBar.Actions>
-        ) : null}
+          ) : null}
+        </TopAppBar.NavigationIcon>
+        <TopAppBar.Actions>
+          {props.nativeActions}
+          {props.actions ? <RNHostView matchContents>{props.actions}</RNHostView> : null}
+        </TopAppBar.Actions>
       </TopAppBar>
     </NativeThemeHost>
   );
