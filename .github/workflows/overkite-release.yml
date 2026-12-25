@@ -1,4 +1,5 @@
 name: Release Overkite Code desktop and CLI
+run-name: Release Overkite Code · ${{ inputs.version || github.ref_name }}
 
 on:
   push:
@@ -23,16 +24,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: overkite-release
+  # A tag push only dispatches. Waiting behind a running release would let main move past the tag.
+  group: overkite-release${{ github.event_name == 'push' && '-dispatch' || '' }}
   cancel-in-progress: false
   queue: max
 
 jobs:
+  dispatch:
+    if: >-
+      github.repository == 'zeyugao/t3code' &&
+      github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # The production environment, which deploys the Workers, only accepts runs from main.
+      - name: Dispatch the release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run overkite-release.yml --ref main \
+            -f version="${GITHUB_REF_NAME#v}" -f publish=true -f deploy_workers=true
+
   prepare:
     if: >-
       github.repository == 'zeyugao/t3code' &&
-      ((github.event_name == 'push' && github.event.created) ||
-       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -46,9 +65,6 @@ jobs:
           DEPLOY_WORKERS: ${{ inputs.deploy_workers }}
           PUBLISH: ${{ inputs.publish }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          fi
           if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-build\.[1-9][0-9]*$ ]]; then
             echo '::error::Use the upstream version with an Overkite build number, such as 0.1.12-build.1.'
             exit 1
@@ -57,14 +73,10 @@ jobs:
           tag="refs/tags/v$VERSION"
           source_sha="$GITHUB_SHA"
           existing_tag=false
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$tag" "$tag^{}")
+          if [[ -n "$refs" ]]; then
+            source_sha=$(awk -v tag="$tag" '$2 == tag { base = $1 } $2 == tag "^{}" { peeled = $1 } END { print (peeled ? peeled : base) }' <<< "$refs")
             existing_tag=true
-          else
-            refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$tag" "$tag^{}")
-            if [[ -n "$refs" ]]; then
-              source_sha=$(awk -v tag="$tag" '$2 == tag { base = $1 } $2 == tag "^{}" { peeled = $1 } END { print (peeled ? peeled : base) }' <<< "$refs")
-              existing_tag=true
-            fi
           fi
           test -n "$source_sha"
           if [[ "$DEPLOY_WORKERS" == true && ( "$PUBLISH" != true || "$source_sha" != "$GITHUB_SHA" ) ]]; then
@@ -467,18 +479,21 @@ jobs:
 
   relay:
     needs: notarize
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.deploy_workers
+    if: inputs.publish && inputs.deploy_workers
     uses: ./.github/workflows/overkite-relay.yml
+    # Without this, the called workflow sees the production environment's secrets as empty.
+    secrets: inherit
 
   web:
     needs: relay
     uses: ./.github/workflows/overkite-web.yml
+    secrets: inherit
 
   publish:
     needs: [prepare, notarize, web]
     if: >-
       !cancelled() && needs.notarize.result == 'success' &&
-      (github.event_name == 'push' || inputs.publish) &&
+      inputs.publish &&
       (!inputs.deploy_workers || needs.web.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
@@ -520,7 +535,7 @@ jobs:
           gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" --title "Overkite Code $VERSION" --generate-notes --latest
 
       - name: Submit a manually published tag to TestFlight
-        if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.existing_tag != 'true'
+        if: needs.prepare.outputs.existing_tag != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
