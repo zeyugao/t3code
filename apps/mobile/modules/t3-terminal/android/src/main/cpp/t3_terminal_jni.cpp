@@ -283,7 +283,7 @@ Java_expo_modules_t3terminal_GhosttyBridge_nativeScrollToBottom(JNIEnv*, jclass,
           GHOSTTY_SUCCESS && active) {
     return JNI_FALSE;
   }
-  GhosttyTerminalScrollViewport scroll = {.tag = GHOSTTY_SCROLL_VIEWPORT_BOTTOM, .value = {}};
+  GhosttyTerminalScrollViewport scroll = {.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM, .value = {}};
   ghostty_terminal_scroll_viewport(session->terminal, scroll);
   return JNI_TRUE;
 }
