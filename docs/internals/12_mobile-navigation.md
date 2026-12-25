@@ -18,6 +18,11 @@ be on top. Never infer navigation intent from transition events (UIKit emits the
 appearances too). Settings pages beside the list share one native screen whose content swaps so
 navigating between settings does not pop/push the column or unmount its header.
 
+A file opened beside its chat is a route without a native screen of its own: it stays detached, and
+the chat's screen draws the chat once for both routes and acts for the file in front. Giving the
+file a screen there slides a second copy of the chat over the first. Expanding the file, or folding
+away the inspector column, attaches its screen above the chat.
+
 ## UIKit and `react-native-screens` fork constraints
 
 The [react-native-screens fork](../../apps/mobile/deps/README.md#react-native-screens) preserves native header

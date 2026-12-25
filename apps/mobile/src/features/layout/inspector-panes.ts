@@ -29,7 +29,8 @@ export interface MountedInspectorPane {
    * from somewhere else has to be another screen.
    */
   readonly path: string;
-  readonly pane: InspectorPane;
+  /** Undefined once its owner stops listing it; its screen can still be sliding away. */
+  readonly pane: InspectorPane | undefined;
   readonly active: boolean;
   /** On the stack: the active pane, or one beneath it. */
   readonly attached: boolean;
@@ -68,11 +69,14 @@ export function useMountedInspectorPanes(
     return () => clearTimeout(timeout);
   }, [prewarmSignature]);
 
-  return [...opened].flatMap((path) => {
+  return [...opened].map((path) => {
     const key = path.slice(path.lastIndexOf("/") + 1);
     const pane = content?.panes.find((candidate) => candidate.key === key);
-    return pane
-      ? [{ path, pane, active: path === paths.at(-1), attached: paths.includes(path) }]
-      : [];
+    return {
+      path,
+      pane,
+      active: pane !== undefined && path === paths.at(-1),
+      attached: pane !== undefined && paths.includes(path),
+    };
   });
 }

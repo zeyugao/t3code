@@ -32,6 +32,37 @@ export function projectWorkspaceStack(
   return { primary, detail, overlays };
 }
 
+/**
+ * Files shown beside the chat they were opened from, each with the key of that chat's route. They
+ * need no native screen, so the chat's own screen stays in place while files open and close.
+ */
+export function filesBesideChat(
+  detail: readonly Route[],
+  showsChat: (fileKey: string) => boolean,
+): ReadonlyMap<string, string> {
+  const files = new Map<string, string>();
+  let chat: Route | undefined;
+  for (const route of detail) {
+    if (route.name === "Thread") chat = route;
+    // An expanded file covers the chat, so files opened from it are screens above it.
+    else if (chat && route.name === "ThreadFile" && sameThread(chat, route) && showsChat(route.key))
+      files.set(route.key, chat.key);
+    else chat = undefined;
+  }
+  return files;
+}
+
+function sameThread(chat: Route, file: Route) {
+  const thread = (chat.params ?? {}) as Record<string, unknown>;
+  const opened = (file.params ?? {}) as Record<string, unknown>;
+  return (
+    thread.draft === undefined &&
+    typeof thread.threadId === "string" &&
+    thread.threadId === opened.threadId &&
+    thread.environmentId === opened.environmentId
+  );
+}
+
 /** Native callbacks can arrive after a JS pop or replace; those must not pop the next screen. */
 export function nativeWorkspacePopCount(
   state: Pick<NavigationState, "index" | "routes">,

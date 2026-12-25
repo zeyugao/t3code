@@ -2,10 +2,12 @@ import { useGT } from "gt-react-native";
 import {
   createNavigatorFactory,
   NavigationContext,
+  NavigationProvider,
   NavigationRouteContext,
   StackRouter,
   useNavigationBuilder,
   usePreventRemoveContext,
+  useTheme,
   type NavigatorTypeBagBase,
   type ParamListBase,
   type StackActionHelpers,
@@ -21,7 +23,15 @@ import {
   type NativeStackNavigatorProps,
   type NativeStackTypeBag,
 } from "@react-navigation/native-stack";
-import { Fragment, use, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  Fragment,
+  use,
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { withKnownPullRequestSummary } from "../../state/use-thread-pr";
 import {
   currentWorkspaceSelections,
@@ -41,12 +51,19 @@ import { WorkspaceTabDock } from "./workspace/WorkspaceTabDock";
 import { NAVIGATION_TAB_ORDER } from "./workspace/navigation-tab-order";
 import { workspaceUsesColumns } from "./workspace/workspace-tabs-state";
 import { useWorkspaceCompose } from "./workspace/useWorkspaceCompose";
+import { ThreadFileViewContext, type FileLayout } from "../files/thread-file-view";
 import { selectedIssueKeyOf } from "../issues/issueParams";
 import { isSettingsRoute, settingsOpenIn } from "../settings/settings-navigation";
 import { workspaceRoutesOf } from "./workspace-overlay-routes";
 import { WorkspaceVisibleRouteContext } from "./workspace-presentation-context";
 import { setNativelyPoppingWorkspaceRoute } from "./workspace/workspace-detail-selection";
 import { threadSelectionDeferral } from "./deferred-navigation";
+import {
+  createThreadScreenStore,
+  SharedThreadScreenContext,
+  ThreadScreenOutlet,
+  type ThreadScreenStore,
+} from "../threads/ThreadScreenHost";
 import { useCollapsedSplitColumn } from "./useCollapsedSplitColumn";
 import { useDeviceType, useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 
@@ -63,6 +80,7 @@ import {
   useNativeWorkspaceColumnsReady,
   useNativeWorkspaceColumnsSupported,
 } from "../../native/NativeWorkspaceColumns";
+import { useGoneOnUnmount, useNativeStackScreens } from "../../native/useNativeStackScreens";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
 import { InspectorColumnScreens } from "./inspector-host";
 import { PaneContext } from "../../components/ui/Pane";
@@ -76,6 +94,7 @@ import {
   partitionStackPresentations,
   reconcileStackScreens,
   isPresentedRoute,
+  filesBesideChat,
 } from "../../native/workspace-stack-projection";
 import {
   NativeDetailRootKeyContext,
@@ -91,6 +110,8 @@ type ViewProps = ComponentProps<typeof NativeStackView>;
 type Descriptor = ViewProps["descriptors"][string];
 type Route = ViewProps["state"]["routes"][number];
 
+type ScreenLayout = NativeStackNavigatorProps["screenLayout"];
+
 const isPullRequestRoute = (route: Route) =>
   route.name === "PullRequest" ||
   route.name === "PullRequestFile" ||
@@ -98,12 +119,72 @@ const isPullRequestRoute = (route: Route) =>
 
 const isIssueRoute = (route: Route) => route.name.startsWith("Issue");
 
+const EMPTY_DETAIL_SCREEN = "workspace-empty";
+
+/** One store per chat, kept for as long as its native screen. */
+function chatStores(
+  routes: readonly Route[],
+  previous?: ReadonlyMap<string, ThreadScreenStore>,
+): ReadonlyMap<string, ThreadScreenStore> {
+  return new Map(
+    routes
+      .filter((route) => route.name === "Thread")
+      .map((route) => [route.key, previous?.get(route.key) ?? createThreadScreenStore()]),
+  );
+}
+
+/** A chat, drawn once for its own route and for the files shown beside it. */
+function ChatScreen(props: {
+  readonly chatKey: string;
+  /** The route the chat acts for: the file in front, or its own. */
+  readonly front: Descriptor;
+  readonly store: ThreadScreenStore;
+  readonly screenLayout: ScreenLayout;
+}) {
+  const { chatKey, front } = props;
+  const theme = useTheme();
+  const slot = use(WorkspaceSlotOptionsContext);
+  const setSlotOptions = slot?.set;
+  // The header belongs to the chat's native screen, whichever route is in front.
+  const setChatOptions = useCallback(
+    (_routeKey: string, options: object) => setSlotOptions?.(chatKey, options),
+    [chatKey, setSlotOptions],
+  );
+  const outlet = <ThreadScreenOutlet store={props.store} />;
+  return (
+    <WorkspaceSlotOptionsContext value={slot && { ...slot, set: setChatOptions }}>
+      <NavigationProvider route={front.route} navigation={front.navigation}>
+        {props.screenLayout?.({
+          route: front.route,
+          navigation: front.navigation,
+          options: front.options,
+          theme,
+          children: outlet,
+        }) ?? outlet}
+      </NavigationProvider>
+    </WorkspaceSlotOptionsContext>
+  );
+}
+
 function ColumnScreen(props: {
   readonly descriptor: Descriptor;
+  /** The file in front beside this chat, which then acts for it. */
+  readonly front?: Descriptor;
+  /** The thread screen this route publishes to: its own, or that of the chat beside it. */
+  readonly chat?: { readonly key: string; readonly store: ThreadScreenStore };
+  readonly publishesChat?: boolean;
+  readonly fileView?: FileLayout;
+  readonly onFileViewChange?: (key: string, view: FileLayout) => void;
+  /** This file is back beside its chat, but its own screen is still sliding away. */
+  readonly fileLeaving?: boolean;
+  readonly screenLayout?: ScreenLayout;
   readonly screenKey?: string;
   readonly primary?: boolean;
   readonly attached?: boolean;
   readonly animatesPush?: boolean;
+  readonly onWillAppear?: () => void;
+  /** The screen disappeared, left the native stack or unmounted. */
+  readonly onGone?: () => void;
   readonly selectedThreadKey?: string | null;
   readonly selectedPullRequestKey?: string | null;
   readonly selectedIssueKey?: string | null;
@@ -136,34 +217,69 @@ function ColumnScreen(props: {
       }
     : null;
   const key = descriptor.route.key;
+  const { chat, onFileViewChange } = props;
+  useGoneOnUnmount(props.onGone);
+  const front = props.front ?? descriptor;
+  const frontKey = front.route.key;
+  const removalPrevented = (preventedRoutes[key] ?? preventedRoutes[frontKey])?.preventRemove;
+  const emitTransition = (type: "transitionStart" | "transitionEnd", closing: boolean) =>
+    props.navigation.emit({ type, target: frontKey, data: { closing } });
+  const content = (
+    <SharedThreadScreenContext
+      value={chat ? { store: chat.store, publishes: props.publishesChat === true } : null}
+    >
+      <ThreadFileViewContext
+        value={
+          props.fileView && onFileViewChange
+            ? {
+                view: props.fileView,
+                setView: (view) => onFileViewChange(key, view),
+                leaving: props.fileLeaving === true,
+              }
+            : null
+        }
+      >
+        {/* The Settings slot swaps pages here; its column keeps its measured insets. */}
+        <Fragment key={key}>{descriptor.render()}</Fragment>
+      </ThreadFileViewContext>
+    </SharedThreadScreenContext>
+  );
   return (
     <Stack.Screen
       screenKey={props.screenKey ?? key}
       activityMode={props.attached === false ? "detached" : "attached"}
       animatesPush={props.animatesPush}
-      preventNativeDismiss={preventedRoutes[key]?.preventRemove || options.gestureEnabled === false}
+      preventNativeDismiss={removalPrevented || options.gestureEnabled === false}
       onNativeDismissPrevented={() => {
-        if (preventedRoutes[key]?.preventRemove) descriptor.navigation.goBack();
+        if (removalPrevented) front.navigation.goBack();
       }}
-      onDismiss={() => props.onDismiss(key, false)}
-      onNativeDismiss={() => props.onDismiss(key, true)}
+      onDismiss={() => {
+        props.onGone?.();
+        props.onDismiss(key, false);
+      }}
+      onNativeDismiss={() => {
+        props.onGone?.();
+        props.onDismiss(key, true);
+      }}
       onWillAppear={() => {
+        props.onWillAppear?.();
         props.onAppearance("willAppear", key);
-        props.navigation.emit({ type: "transitionStart", target: key, data: { closing: false } });
+        emitTransition("transitionStart", false);
       }}
       onDidAppear={() => {
         setPresented(true);
         props.onAppearance("didAppear", key);
-        props.navigation.emit({ type: "transitionEnd", target: key, data: { closing: false } });
+        emitTransition("transitionEnd", false);
       }}
       onWillDisappear={() => {
         setPresented(false);
         props.onAppearance("willDisappear", key);
-        props.navigation.emit({ type: "transitionStart", target: key, data: { closing: true } });
+        emitTransition("transitionStart", true);
       }}
       onDidDisappear={() => {
+        props.onGone?.();
         props.onAppearance("didDisappear", key);
-        props.navigation.emit({ type: "transitionEnd", target: key, data: { closing: true } });
+        emitTransition("transitionEnd", true);
       }}
     >
       <PaneContext value={sidebar ? "sidebar" : "content"}>
@@ -182,8 +298,22 @@ function ColumnScreen(props: {
               }
             >
               <NativePrimaryColumnContext value={primaryColumn}>
-                {/* The Settings slot swaps pages here; its column keeps its measured insets. */}
-                <Fragment key={key}>{descriptor.render()}</Fragment>
+                {chat?.key === key ? (
+                  <>
+                    <ChatScreen
+                      chatKey={key}
+                      front={front}
+                      store={chat.store}
+                      screenLayout={props.screenLayout}
+                    />
+                    {/* The route itself draws only what goes over the chat. */}
+                    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+                      {content}
+                    </View>
+                  </>
+                ) : (
+                  content
+                )}
               </NativePrimaryColumnContext>
             </ColumnContent>
             {props.footer}
@@ -210,7 +340,11 @@ function EmptyDetailHeader() {
 }
 
 function WorkspaceColumns(
-  props: ViewProps & { readonly primary: Route; readonly detail: Route[] },
+  props: ViewProps & {
+    readonly primary: Route;
+    readonly detail: Route[];
+    readonly screenLayout: ScreenLayout;
+  },
 ) {
   const gt = useGT();
   const {
@@ -222,16 +356,42 @@ function WorkspaceColumns(
     nativeInspectorWidth,
     setNativeInspectorWidth,
   } = useAdaptiveWorkspaceLayout();
-  const { panes, sidebarByOrientation } = useWorkspacePaneState();
+  const { panes, sidebarByOrientation, fileInspector } = useWorkspacePaneState();
   const deviceType = useDeviceType();
   // UIKit can reserve a blank column if a rotation hides the inspector but still gives it a width.
   const inspectorWidth = panes.supportsAuxiliaryPane ? nativeInspectorWidth : 0;
   const resizeStartWidth = useRef(inspectorWidth);
   const settingsDetailIn = (detail: readonly Route[]) =>
     layout.usesSplitView && detail[0] && isSettingsRoute(detail[0].name) ? detail[0] : undefined;
+  const [fileViews, setFileViews] = useState<ReadonlyMap<string, FileLayout>>(new Map());
+  const fileViewOf = (key: string) => fileViews.get(key) ?? "chat";
+  const changeFileView = (key: string, view: FileLayout) =>
+    setFileViews((current) => {
+      const live = new Set(props.detail.map((route) => route.key));
+      return new Map([...current].filter(([file]) => live.has(file))).set(key, view);
+    });
+  // Without an inspector column a file is a page of its own.
+  const besideChat = filesBesideChat(
+    fileInspector.supported ? props.detail : [],
+    (file) => fileViewOf(file) === "chat",
+  );
+  // Folding moves a file from beside its chat onto it, where it was already open.
+  const [folded, setFolded] = useState({
+    columns: fileInspector.supported,
+    files: new Set<string>(),
+  });
+  if (folded.columns !== fileInspector.supported)
+    setFolded({
+      columns: fileInspector.supported,
+      files: fileInspector.supported
+        ? new Set()
+        : new Set(props.detail.filter((r) => r.name === "ThreadFile").map((r) => r.key)),
+    });
+  const settingsSlot = settingsDetailIn(props.detail);
   // Split screens must remain mounted while UIKit animates a detached route away.
-  const [screens, setScreens] = useState({
+  const [screens, setScreens] = useState(() => ({
     routes: props.detail,
+    chats: chatStores(props.detail),
     descriptors: props.descriptors,
     observedRoutes: props.detail,
     observedDescriptors: props.descriptors,
@@ -240,23 +400,36 @@ function WorkspaceColumns(
       { slot: undefined, byRoute: {} },
       new Set(),
       props.detail,
-      settingsDetailIn(props.detail)?.key,
+      settingsSlot?.key,
     ),
-  });
-  const settingsSlot = settingsDetailIn(props.detail);
-  if (
+  }));
+  const screenKeyOf = (route: Route) => detailScreenKey(screens.screenKeys, route.key);
+  const screensChanged =
     screens.observedRoutes !== props.detail ||
     screens.observedDescriptors !== props.descriptors ||
-    screens.screenKeys.slot !== settingsSlot?.key
-  ) {
+    screens.screenKeys.slot !== settingsSlot?.key;
+  const stack = useNativeStackScreens(
+    // The routes have no screens of their own until the update below.
+    screensChanged
+      ? null
+      : props.detail.length === 0 && layout.usesSplitView
+        ? [EMPTY_DETAIL_SCREEN]
+        : props.detail.filter((route) => !besideChat.has(route.key)).map(screenKeyOf),
+  );
+  if (screensChanged) {
     const active = new Set(props.detail.map((route) => route.key));
     const routes = reconcileStackScreens(screens.routes, props.detail, screens.completed).filter(
-      // The slot's native screen stays; the pages it showed, and any above them, just go.
-      (route) => !settingsSlot || active.has(route.key) || !isSettingsRoute(route.name),
+      (route) =>
+        active.has(route.key) ||
+        // The slot's native screen stays; the pages it showed, and any above them, just go.
+        (!(settingsSlot && isSettingsRoute(route.name)) &&
+          // UIKit reports no dismissal for a route off the native stack, like a file beside its chat.
+          (stack.attached.includes(screenKeyOf(route)) || stack.onScreen.has(screenKeyOf(route)))),
     );
     const retained = new Set(routes.map((route) => route.key));
     setScreens({
       routes,
+      chats: chatStores(routes, screens.chats),
       descriptors: Object.fromEntries(
         Object.entries({ ...screens.descriptors, ...props.descriptors }).filter(([key]) =>
           retained.has(key),
@@ -352,6 +525,8 @@ function WorkspaceColumns(
         )
       : null;
   const handleNativeDismiss = (key: string, native: boolean) => {
+    // An expanded file that went back beside its chat is still open.
+    if (!native && props.detail.some((route) => route.key === key)) return;
     setScreens((current) => ({
       ...current,
       routes: current.routes.filter((route) => route.key !== key),
@@ -445,8 +620,11 @@ function WorkspaceColumns(
       <Split.Column>
         <Stack.Host>
           <Stack.Screen
-            screenKey="workspace-empty"
-            activityMode={layout.usesSplitView && !activeDetailKey ? "attached" : "detached"}
+            screenKey={EMPTY_DETAIL_SCREEN}
+            activityMode={stack.attached.includes(EMPTY_DETAIL_SCREEN) ? "attached" : "detached"}
+            onWillAppear={() => stack.onWillAppear(EMPTY_DETAIL_SCREEN)}
+            onDidDisappear={() => stack.onGone(EMPTY_DETAIL_SCREEN)}
+            onDismiss={() => stack.onGone(EMPTY_DETAIL_SCREEN)}
           >
             <PaneContext value="content">
               <EmptyDetailHeader />
@@ -463,14 +641,32 @@ function WorkspaceColumns(
           </Stack.Screen>
           {screens.routes.map((route) => {
             const descriptor = props.descriptors[route.key] ?? screens.descriptors[route.key];
-            const screenKey = detailScreenKey(screens.screenKeys, route.key);
+            const screenKey = screenKeyOf(route);
+            const chatKey = besideChat.get(route.key) ?? route.key;
+            const chatStore = screens.chats.get(chatKey);
+            const frontKey = [...besideChat].findLast(([, chat]) => chat === chatKey)?.[0];
             return descriptor ? (
               <ColumnScreen
                 key={screenKey}
                 screenKey={screenKey}
                 descriptor={descriptor}
-                attached={props.detail.some((current) => current.key === route.key)}
-                animatesPush={!headerOnly && !shownPages.keys.has(route.key)}
+                front={
+                  frontKey !== undefined && chatKey === route.key
+                    ? props.descriptors[frontKey]
+                    : undefined
+                }
+                chat={chatStore && { key: chatKey, store: chatStore }}
+                publishesChat={route.key === (frontKey ?? chatKey)}
+                fileView={route.name === "ThreadFile" ? fileViewOf(route.key) : undefined}
+                onFileViewChange={changeFileView}
+                fileLeaving={besideChat.has(route.key) && stack.onScreen.has(screenKey)}
+                screenLayout={props.screenLayout}
+                attached={stack.attached.includes(screenKey)}
+                onWillAppear={() => stack.onWillAppear(screenKey)}
+                onGone={() => stack.onGone(screenKey)}
+                animatesPush={
+                  !headerOnly && !shownPages.keys.has(route.key) && !folded.files.has(route.key)
+                }
                 onDismiss={handleNativeDismiss}
                 onAppearance={followAppearance}
                 navigation={props.navigation}
@@ -527,7 +723,9 @@ function followNativeCardPop(key: string | null) {
   threadSelectionDeferral.hold(key !== null);
 }
 
-function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean }) {
+function WorkspaceStackView(
+  props: ViewProps & { readonly nativeColumns: boolean; readonly screenLayout: ScreenLayout },
+) {
   const { layout } = useAdaptiveWorkspaceLayout();
   const deviceType = useDeviceType();
   const workspace = useWorkspaceTabs()!;
@@ -709,6 +907,7 @@ function WorkspaceStackNavigator({
         >
           <WorkspaceStackView
             nativeColumns={usesNativeWorkspaceColumns}
+            screenLayout={screenLayout}
             {...rest}
             state={state}
             describe={describe}
