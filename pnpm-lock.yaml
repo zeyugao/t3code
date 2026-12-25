@@ -1678,9 +1678,6 @@ importers:
 
   infra/relay:
     dependencies:
-      '@alchemy.run/aws':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(f6a0e137e0e48646ea9f81985e472f4e)
       '@alchemy.run/axiom':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(react-devtools-core@6.1.5)(ws@8.22.0(patch_hash=c1ddad6de7506c770c85729ff92c6953ec01d0cfb5a25b4b64dc6272f154663f)))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))
@@ -1765,7 +1762,7 @@ importers:
         version: 2.0.0-beta.88(f6a0e137e0e48646ea9f81985e472f4e)
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(e38848df044b3b7f927f443ebf78bc89)
+        version: 2.0.0-beta.88(55bc204165d6926f648a7fe587907011)
       alchemy:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(react-devtools-core@6.1.5)(ws@8.22.0(patch_hash=c1ddad6de7506c770c85729ff92c6953ec01d0cfb5a25b4b64dc6272f154663f))
@@ -16171,7 +16168,7 @@ snapshots:
       - proxy-agent
       - typescript
 
-  '@alchemy.run/cloudflare@2.0.0-beta.88(e38848df044b3b7f927f443ebf78bc89)':
+  '@alchemy.run/cloudflare@2.0.0-beta.88(55bc204165d6926f648a7fe587907011)':
     dependencies:
       '@alchemy.run/acme': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(react-devtools-core@6.1.5)(ws@8.22.0(patch_hash=c1ddad6de7506c770c85729ff92c6953ec01d0cfb5a25b4b64dc6272f154663f)))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-bun@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453)))(@effect/platform-node@4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1))(@types/node@24.12.4)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(rolldown@1.2.16)(typescript@6.0.3)
