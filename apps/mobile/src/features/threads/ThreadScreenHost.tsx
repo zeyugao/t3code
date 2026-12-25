@@ -17,7 +17,7 @@ type ThreadScreenContent =
 
 type Handler = (...args: never[]) => unknown;
 
-function createThreadScreenStore() {
+export function createThreadScreenStore() {
   let current: ThreadScreenContent | null = null;
   // One function per handler prop that calls the controller's latest handler, so a handler the
   // controller recreates does not re-render the thread screen. Each thread gets its own set, so a
@@ -109,21 +109,34 @@ function shallowEqual(previous: object, next: object): boolean {
   );
 }
 
-const ThreadScreenContext = createContext<ReturnType<typeof createThreadScreenStore> | null>(null);
+export type ThreadScreenStore = ReturnType<typeof createThreadScreenStore>;
 
-function ThreadScreenOutlet() {
-  const store = useContext(ThreadScreenContext)!;
+interface ThreadScreenPublisher {
+  readonly store: ThreadScreenStore;
+  /** Of the routes that share a thread screen, only the one in front publishes to it. */
+  readonly publishes: boolean;
+}
+
+const ThreadScreenContext = createContext<ThreadScreenPublisher | null>(null);
+
+/** Set where the navigator draws the thread screen, so routes only publish to it. */
+export const SharedThreadScreenContext = createContext<ThreadScreenPublisher | null>(null);
+
+export function ThreadScreenOutlet({ store }: { readonly store: ThreadScreenStore }) {
   const content = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  if (content === null) return null;
-  const screenProps = "props" in content ? content.props : null;
-  const fallback = "fallback" in content ? content.fallback : null;
+  const screenProps = content !== null && "props" in content ? content.props : null;
+  const fallback = content !== null && "fallback" in content ? content.fallback : null;
+  // Built apart from the header, so a header change alone doesn't re-render the thread.
+  const body = (
+    <ScreenContent surface="canvas">
+      {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
+    </ScreenContent>
+  );
   return (
-    <>
-      {content.header}
-      <ScreenContent surface="canvas">
-        {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
-      </ScreenContent>
-    </>
+    <View className="flex-1 bg-screen android:bg-header">
+      {content?.header}
+      {content === null ? null : body}
+    </View>
   );
 }
 
@@ -131,12 +144,11 @@ function ThreadScreenOutlet() {
 // the keyboard host, or the editor. Publish before paint to avoid an intermediate frame.
 export function ThreadScreenHost({ children }: { readonly children: ReactNode }) {
   const [store] = useState(createThreadScreenStore);
+  const shared = useContext(SharedThreadScreenContext);
   return (
-    <ThreadScreenContext.Provider value={store}>
+    <ThreadScreenContext.Provider value={shared ?? { store, publishes: true }}>
       {children}
-      <View className="flex-1 bg-screen android:bg-header">
-        <ThreadScreenOutlet />
-      </View>
+      {shared ? null : <ThreadScreenOutlet store={store} />}
     </ThreadScreenContext.Provider>
   );
 }
@@ -146,10 +158,10 @@ export function ThreadScreenBinding({
   header,
   ...props
 }: ThreadDetailScreenProps & { readonly header?: ReactNode }) {
-  const store = useContext(ThreadScreenContext)!;
+  const { store, publishes } = useContext(ThreadScreenContext)!;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the route's thread screen props to the external store the outlet reads
   useLayoutEffect(() => {
-    store.publish({ props, header });
+    if (publishes) store.publish({ props, header });
   });
   return null;
 }
@@ -161,10 +173,10 @@ export function ThreadScreenFallback({
   readonly children: ReactNode;
   readonly header?: ReactNode;
 }) {
-  const store = useContext(ThreadScreenContext)!;
+  const { store, publishes } = useContext(ThreadScreenContext)!;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the fallback content and header to the external store the outlet reads
   useLayoutEffect(() => {
-    store.publish({ fallback: children, header });
+    if (publishes) store.publish({ fallback: children, header });
   });
   return null;
 }

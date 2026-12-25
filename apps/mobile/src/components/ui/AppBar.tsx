@@ -97,8 +97,12 @@ export function AppBar(props: AppBarProps) {
     (onChange) => navigation?.addListener("state", onChange) ?? (() => {}),
     () => {
       const routes = navigation?.getState()?.routes;
-      const index = routes?.findIndex((candidate) => candidate.key === route?.key) ?? -1;
-      return route?.name === "Thread" && index > 0 && routes?.[index - 1]?.name === "Thread";
+      let index = routes?.findIndex((candidate) => candidate.key === route?.key) ?? -1;
+      // In native columns the chat's bar stays while files open beside it.
+      while (usesNativeWorkspaceColumns && routes?.[index]?.name === "ThreadFile") index--;
+      return (
+        index > 0 && routes?.[index]?.name === "Thread" && routes[index - 1]?.name === "Thread"
+      );
     },
   );
   const listBeside = layout.usesSplitView && props.onBackToList !== undefined && !threadBelow;

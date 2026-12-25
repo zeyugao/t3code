@@ -1088,13 +1088,15 @@ function ThreadRouteContent(
   const inspectorBeneath =
     inspectorMode === "agents"
       ? agentsBeneath
-      : !previewHasBack
-        ? []
-        : previewTarget.fromAgents
-          ? [...agentsBeneath, "agents"]
-          : previewTarget.fromSideChats
-            ? ["sideChats"]
-            : [];
+      : inspectorMode === "route" && props.inspectorFileRequest
+        ? ["files"]
+        : !previewHasBack
+          ? []
+          : previewTarget.fromAgents
+            ? [...agentsBeneath, "agents"]
+            : previewTarget.fromSideChats
+              ? ["sideChats"]
+              : [];
   const inspectorContent: InspectorContent | null =
     inspectorMode === null
       ? null

@@ -16,6 +16,7 @@ import { useGT, useMessages } from "gt-react-native";
 import {
   type ReactNode,
   type Ref,
+  use,
   useEffect,
   useEffectEvent,
   useId,
@@ -51,6 +52,7 @@ import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { FileEditor, type FileEditorHandle } from "./FileEditor";
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { FileHeader, type FileHeaderProps } from "./FileHeader";
+import { ThreadFileViewContext, type FileLayout } from "./thread-file-view";
 import { fileEditDraftStore, useFileEditDraftIndex } from "./file-edit-draft-store";
 import {
   fileEditBase,
@@ -73,6 +75,7 @@ import { LoadingScreen } from "../../components/LoadingScreen";
 import { attachmentTextAtom, noAttachmentText } from "../../lib/attachmentDocument";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
@@ -796,8 +799,6 @@ function useViewerScrollCapture(
   return { captureRef, captureBeforeAction, cancelPendingAction, currentActionId };
 }
 
-type FileLayout = NonNullable<FileHeaderProps["layout"]>;
-
 // Moving between the chat inspector and the main pane remounts the viewer. Keep the edit lease on the route.
 function useFileViewerSession(params: FileViewerRouteParams) {
   const workspace = useThreadFilesWorkspace(params);
@@ -828,26 +829,50 @@ function useFileViewerSession(params: FileViewerRouteParams) {
 export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const { fileInspector } = useWorkspacePaneState();
   const session = useFileViewerSession(props.route.params);
-  const [view, setView] = useState<FileLayout>("chat");
+  const [ownView, setOwnView] = useState<FileLayout>("chat");
+  const navigatorView = use(ThreadFileViewContext);
+  const { view, setView } = navigatorView ?? { view: ownView, setView: setOwnView };
   const [railActions, setRailActions] = useState<ReadonlyArray<AppBarAction>>();
   const verticalBar = (useNativeLayoutMetrics()?.verticalBarEdge ?? "none") !== "none";
-  if (!fileInspector.supported || !props.route.params.threadId)
-    return <FileViewer {...props} session={session} />;
+  // Without an inspector column, or without a chat, the file is a page with no layouts to change.
+  const layout =
+    fileInspector.supported && props.route.params.threadId ? { view, setView } : undefined;
+  const besideChat = layout?.view === "chat";
+  const [page, setPage] = useState(layout);
+  if (!besideChat && page?.view !== layout?.view) setPage(layout);
+  const leaving = besideChat && navigatorView?.leaving === true;
+  return (
+    <>
+      {besideChat ? (
+        <ThreadRouteScreen
+          route={props.route}
+          inspectorFileRequest={props.route.params.path}
+          inspectorActions={verticalBar ? railActions : undefined}
+          renderInspector={() => (
+            <FileViewer
+              {...props}
+              session={session}
+              layout={{ ...layout, registerRail: verticalBar ? setRailActions : undefined }}
+            />
+          )}
+        />
+      ) : null}
+      {!besideChat || leaving ? (
+        <FileViewer
+          {...props}
+          session={session}
+          layout={leaving ? page : layout}
+          leaving={leaving}
+        />
+      ) : null}
+    </>
+  );
+}
 
-  const registerRail = verticalBar && view === "chat" ? setRailActions : undefined;
-  const viewer = (
-    <FileViewer {...props} session={session} layout={{ view, setView, registerRail }} />
-  );
-  return view === "chat" ? (
-    <ThreadRouteScreen
-      route={props.route}
-      inspectorFileRequest={props.route.params.path}
-      inspectorActions={verticalBar ? railActions : undefined}
-      renderInspector={() => viewer}
-    />
-  ) : (
-    viewer
-  );
+/** Most files open before this shows, so opening one doesn't flash a loading screen. */
+function FileOpening(props: { readonly message: string }) {
+  const message = useDelayedStatus("opening", props.message);
+  return message === null ? null : <FilePreviewLoading message={message} />;
 }
 
 function FileViewer(
@@ -858,11 +883,14 @@ function FileViewer(
       setView: (view: FileLayout) => void;
       registerRail?: FileHeaderProps["registerRail"];
     };
+    /** Sliding away while the viewer beside the chat takes over, so this one only draws. */
+    readonly leaving?: boolean;
   },
 ) {
   const navigation = useNavigation<NativeStackNavigationProp<ReactNavigation.RootParamList>>();
   const route = useRoute();
-  const focused = useIsFocused();
+  const routeFocused = useIsFocused();
+  const focused = routeFocused && !props.leaving;
   const [visit, setVisit] = useState({ focused, number: 0 });
   if (visit.focused !== focused) setVisit({ focused, number: visit.number + Number(focused) });
   const { captureRef, captureBeforeAction, cancelPendingAction, currentActionId } =
@@ -1535,7 +1563,7 @@ function FileViewer(
     );
   const renderInspector = () => {
     if (environmentId === null || cwd === null) return null;
-    const list = (
+    return (
       <ThreadFileNavigatorPane
         cwd={directoryPath ?? cwd}
         environmentId={environmentId}
@@ -1553,29 +1581,39 @@ function FileViewer(
         onSelectFile={handleSelectFile}
       />
     );
-    return view === "expanded" ? (
-      <InspectorCloseContext value={false}>{list}</InspectorCloseContext>
-    ) : (
-      list
-    );
   };
   const filesPane = {
     active: "files",
     resetKeys: [threadId, cwd],
     panes: [{ key: "files", render: renderInspector }],
   };
+  // Beside the viewer, the main pane owns the layout controls. Full screen lists the pane too, so
+  // the column still shows it while sliding away.
+  const filesBesideViewer = {
+    ...filesPane,
+    panes: [
+      {
+        key: "files",
+        render: () => (
+          <InspectorCloseContext value={false}>{renderInspector()}</InspectorCloseContext>
+        ),
+      },
+    ],
+  };
   const withInspector = (content: ReactNode) => (
     <>
-      {view === "fullscreen" ? (
+      {props.leaving ? null : view === "fullscreen" ? (
         <Inspector
-          content={{ active: "files", panes: [], presentation: { mode: view, onOpen: openPicker } }}
+          content={{ ...filesBesideViewer, presentation: { mode: view, onOpen: openPicker } }}
         />
       ) : view === "expanded" ? (
-        <Inspector content={{ ...filesPane, presentation: { mode: view, onHide: expand } }} />
+        <Inspector
+          content={{ ...filesBesideViewer, presentation: { mode: view, onHide: expand } }}
+        />
       ) : hasFileInspector ? (
         <Inspector content={filesPane} />
       ) : null}
-      {usesPicker ? (
+      {usesPicker && !props.leaving ? (
         <WorkspaceInspectorSheet
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}
@@ -1843,17 +1881,22 @@ function FileViewer(
     actions: fileMenuActions,
   });
 
+  const openingFile = (message: string) => (
+    <View className="flex-1 bg-sheet">
+      {relativePath === null ? null : <FileHeader {...fileHeader(relativePath)} />}
+      <ScreenContent>
+        <FileOpening message={message} />
+      </ScreenContent>
+    </View>
+  );
+
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
-    return withInspector(
-      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
-    );
+    return withInspector(openingFile(gt`Opening file...`));
   }
 
   if (!canReadFiles) {
     if (fileAccess.isPending) {
-      return withInspector(
-        <LoadingScreen message={gt`Checking file access...`} messagePlacement="above-spinner" />,
-      );
+      return withInspector(openingFile(gt`Checking file access...`));
     }
     if (relativePath !== null && tab)
       return withInspector(
@@ -1897,9 +1940,7 @@ function FileViewer(
     closedHistoricalTab ||
     (directoryPath !== null && documentLinkOrigin)
   ) {
-    return withInspector(
-      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
-    );
+    return withInspector(openingFile(gt`Opening file...`));
   }
   if (editorActive || unifiedSource) {
     return withInspector(
@@ -1988,9 +2029,7 @@ function FileViewer(
   }
 
   if (viewerScope === null || !hasTab) {
-    return withInspector(
-      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
-    );
+    return withInspector(openingFile(gt`Opening file...`));
   }
 
   return withInspector(

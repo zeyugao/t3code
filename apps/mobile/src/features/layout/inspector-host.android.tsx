@@ -43,6 +43,7 @@ export function InspectorPanes(props: {
       <PaneContext value="inspector">
         <View className="flex-1">
           {panes.map(({ path, pane, active: visible }) => {
+            if (!pane) return null;
             return (
               <View
                 key={path}

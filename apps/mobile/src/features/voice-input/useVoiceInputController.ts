@@ -1,6 +1,6 @@
-import { StackActions, useFocusEffect, useRoute } from "@react-navigation/native";
+import { StackActions, useFocusEffect, useIsFocused, useRoute } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
-import { useCallback, useEffect, useRef } from "react";
+import { use, useCallback, useEffect, useRef } from "react";
 import {
   voiceInputBlocksSubmission,
   type VoiceInputState,
@@ -8,6 +8,7 @@ import {
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { rootNavigationRef } from "../../lib/rootNavigation";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { isNewTaskDraftKey } from "../../state/new-task-draft-key";
 import { selectedIssueKeyOf } from "../issues/issueParams";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -46,14 +47,16 @@ export function useVoiceInputController(input: {
     };
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      const ownerKey = input.ownerKey;
-      if (!ownerKey || input.hidden) return;
-      session.setOwnerFocused(ownerKey, true);
-      return () => session.setOwnerFocused(ownerKey, false);
-    }, [input.hidden, input.ownerKey, session]),
-  );
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const focused = useIsFocused() && tabActive;
+  const focusedOwnerKey = focused && !input.hidden ? input.ownerKey : null;
+  // Not useFocusEffect, which also re-runs when a file opens beside the chat; that drops a pending send.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app's voice session which draft is in front
+  useEffect(() => {
+    if (!focusedOwnerKey) return;
+    session.setOwnerFocused(focusedOwnerKey, true);
+    return () => session.setOwnerFocused(focusedOwnerKey, false);
+  }, [focusedOwnerKey, session]);
 
   const start = useCallback(() => {
     const captured = latestInput.current;

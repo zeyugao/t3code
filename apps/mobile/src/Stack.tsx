@@ -13,7 +13,7 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackScreen } from "@react-navigation/native-stack";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
-import type { ReactNode } from "react";
+import { use, useEffect, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
 import { initialWindowMetrics } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
@@ -54,6 +54,7 @@ import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRo
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { nativeCloudOAuth } from "./features/cloud/nativeCloudOAuth";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
+import { ThreadFileViewContext } from "./features/files/thread-file-view";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {
@@ -962,6 +963,12 @@ function GuardedScreenLayout(props: {
 function ScreenRenderFallback(props: RenderFailureProps & { readonly routeName: string }) {
   const navigation = useNavigation();
   const gt = useGT();
+  const setFileView = use(ThreadFileViewContext)?.setView;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a file beside its chat has no screen to show this on, so a failed one takes its own
+  useEffect(() => {
+    setFileView?.("expanded");
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per failure; the setter changes every render
+  }, []);
   const exit = navigation.canGoBack()
     ? { label: gt`Go back`, onPress: () => navigation.goBack() }
     : props.routeName === "Home"

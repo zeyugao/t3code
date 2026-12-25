@@ -6,6 +6,7 @@ import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderE
 import { PaneContext } from "../../components/ui/Pane";
 import { GLASS_HEADER_OPTIONS } from "../../native/glass-header-options";
 import { NativeColumnContent } from "../../native/NativeColumnContent.ios";
+import { useGoneOnUnmount, useNativeStackScreens } from "../../native/useNativeStackScreens";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
 import { WorkspaceSlotOptionsContext } from "../../native/v5-workspace-context";
 import {
@@ -67,16 +68,21 @@ function PaneScreenContent(props: {
 
 function PaneScreen(props: {
   readonly mounted: MountedInspectorPane;
+  readonly attached: boolean;
+  readonly onScreen: boolean;
+  readonly onWillAppear: () => void;
+  readonly onGone: () => void;
   readonly resetKeys: ReadonlyArray<unknown> | undefined;
   readonly onClose: () => void;
   readonly overlay?: ReactNode;
 }) {
-  const { path, pane, active, attached } = props.mounted;
-  const [onScreen, setOnScreen] = useState(false);
+  const { path, pane, active } = props.mounted;
+  const { attached, onScreen } = props;
+  useGoneOnUnmount(props.onGone);
   // Panes empty themselves once inactive, so one sliding away or being covered keeps its last
   // active content until UIKit has finished.
   const [shown, setShown] = useState(pane);
-  if ((active || !onScreen) && shown !== pane) setShown(pane);
+  if (((active && attached) || !onScreen) && shown !== pane) setShown(pane);
   return (
     <Stack.Screen
       screenKey={`inspector:${path}`}
@@ -84,12 +90,43 @@ function PaneScreen(props: {
       // The inspector's owner decides what is on the stack, and a back swipe would fight the
       // resize handle on the column's leading edge.
       preventNativeDismiss
-      onWillAppear={() => setOnScreen(true)}
-      onDidDisappear={() => setOnScreen(false)}
+      onWillAppear={props.onWillAppear}
+      onDidDisappear={props.onGone}
+      onDismiss={props.onGone}
     >
-      <PaneScreenContent pane={shown} resetKeys={props.resetKeys} onClose={props.onClose} />
+      {shown ? (
+        <PaneScreenContent pane={shown} resetKeys={props.resetKeys} onClose={props.onClose} />
+      ) : null}
       {active ? props.overlay : null}
     </Stack.Screen>
+  );
+}
+
+function PaneStack(props: {
+  readonly panes: ReadonlyArray<MountedInspectorPane>;
+  readonly resetKeys: ReadonlyArray<unknown> | undefined;
+  readonly onClose: () => void;
+  readonly overlay?: ReactNode;
+}) {
+  const stack = useNativeStackScreens(
+    props.panes.filter((mounted) => mounted.attached).map((mounted) => mounted.path),
+  );
+  return (
+    <Stack.Host>
+      {props.panes.map((mounted) => (
+        <PaneScreen
+          key={mounted.path}
+          mounted={mounted}
+          attached={stack.attached.includes(mounted.path)}
+          onScreen={stack.onScreen.has(mounted.path)}
+          onWillAppear={() => stack.onWillAppear(mounted.path)}
+          onGone={() => stack.onGone(mounted.path)}
+          resetKeys={props.resetKeys}
+          onClose={props.onClose}
+          overlay={props.overlay}
+        />
+      ))}
+    </Stack.Host>
   );
 }
 
@@ -108,17 +145,12 @@ export function InspectorColumnScreens(props: {
   const panes = useMountedInspectorPanes(props.content);
   return (
     <Split.Inspector>
-      <Stack.Host>
-        {panes.map((mounted) => (
-          <PaneScreen
-            key={mounted.path}
-            mounted={mounted}
-            resetKeys={props.content?.resetKeys}
-            onClose={props.onClose}
-            overlay={props.overlay}
-          />
-        ))}
-      </Stack.Host>
+      <PaneStack
+        panes={panes}
+        resetKeys={props.content?.resetKeys}
+        onClose={props.onClose}
+        overlay={props.overlay}
+      />
     </Split.Inspector>
   );
 }
@@ -129,17 +161,6 @@ export function InspectorPanes(props: {
   readonly onClose: () => void;
 }) {
   const panes = useMountedInspectorPanes(props.content);
-  if (panes.length === 0) return null;
-  return (
-    <Stack.Host>
-      {panes.map((mounted) => (
-        <PaneScreen
-          key={mounted.path}
-          mounted={mounted}
-          resetKeys={props.content?.resetKeys}
-          onClose={props.onClose}
-        />
-      ))}
-    </Stack.Host>
-  );
+  if (!panes.some((mounted) => mounted.attached)) return null;
+  return <PaneStack panes={panes} resetKeys={props.content?.resetKeys} onClose={props.onClose} />;
 }
