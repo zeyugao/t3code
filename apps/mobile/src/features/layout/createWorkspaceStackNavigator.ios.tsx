@@ -29,6 +29,7 @@ import {
   useCallback,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react";
@@ -82,6 +83,7 @@ import {
 } from "../../native/NativeWorkspaceColumns";
 import { useGoneOnUnmount, useNativeStackScreens } from "../../native/useNativeStackScreens";
 import { V5StackHeader } from "../../native/V5StackHeader.ios";
+import { createInspectorBarStore, type InspectorBarStore } from "./inspector-bar-store";
 import { InspectorColumnScreens } from "./inspector-host";
 import { PaneContext } from "../../components/ui/Pane";
 import { useWorkspaceSidebarHeaderItem } from "./useWorkspaceSidebarHeaderItem";
@@ -166,6 +168,42 @@ function ChatScreen(props: {
   );
 }
 
+/** A detail page's bar. Its vertical form also carries the Back of the pane beside it. */
+function DetailHeader(props: {
+  readonly options: NativeStackNavigationOptions;
+  readonly paneBar: InspectorBarStore;
+  readonly front: boolean;
+}) {
+  const { options } = props;
+  const paneBar = useSyncExternalStore(props.paneBar.subscribe, props.paneBar.getSnapshot);
+  const current = props.front ? paneBar?.unstable_headerLeftItems : undefined;
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active !== false;
+  const [paneLeading, setPaneLeading] = useState(() => current);
+  // UIKit misplaces the page's own button if the pane's Back leaves the bar outside the window.
+  if (tabActive && paneLeading !== current) setPaneLeading(() => current);
+  return (
+    <V5StackHeader
+      options={
+        paneLeading
+          ? {
+              ...options,
+              // Two Backs in one bar would look the same, so the page's own waits for the pane's.
+              headerBackVisible: false,
+              unstable_headerLeftItems: (bar) => [
+                ...paneLeading(bar),
+                ...(options.unstable_headerLeftItems?.(bar) ?? []).filter(
+                  (item) => "axisBehavior" in item && item.axisBehavior === "horizontalOnly",
+                ),
+              ],
+            }
+          : options
+      }
+      canGoBack
+      column="detail"
+    />
+  );
+}
+
 function ColumnScreen(props: {
   readonly descriptor: Descriptor;
   /** The file in front beside this chat, which then acts for it. */
@@ -180,7 +218,10 @@ function ColumnScreen(props: {
   readonly screenLayout?: ScreenLayout;
   readonly screenKey?: string;
   readonly primary?: boolean;
+  /** Set on the detail column's pages. */
+  readonly paneBar?: InspectorBarStore;
   readonly attached?: boolean;
+  readonly topmost?: boolean;
   readonly animatesPush?: boolean;
   readonly onWillAppear?: () => void;
   /** The screen disappeared, left the native stack or unmounted. */
@@ -285,11 +326,15 @@ function ColumnScreen(props: {
       <PaneContext value={sidebar ? "sidebar" : "content"}>
         <NavigationContext value={descriptor.navigation}>
           <NavigationRouteContext value={descriptor.route}>
-            <V5StackHeader
-              options={options}
-              canGoBack={!props.primary}
-              column={props.primary ? "primary" : "detail"}
-            />
+            {props.paneBar ? (
+              <DetailHeader
+                options={options}
+                paneBar={props.paneBar}
+                front={props.topmost === true}
+              />
+            ) : (
+              <V5StackHeader options={options} canGoBack={false} column="primary" />
+            )}
             <ColumnContent
               primary={sidebar}
               column={props.primary ? "primary" : undefined}
@@ -464,6 +509,8 @@ function WorkspaceColumns(
       keys: headerOnly ? new Set() : new Set(props.detail.map((route) => route.key)),
     });
   const inspector = use(NativeWorkspaceInspectorContext);
+  const [paneBar] = useState(createInspectorBarStore);
+  const verticalBar = (useNativeLayoutMetrics()?.verticalBarEdge ?? "none") !== "none";
   const activeDetailKey = props.detail.at(-1)?.key;
   // Every retained tab has its own split, and a column opened in a hidden one can stay open. The
   // page that registers an inspector is on top, and its tab keeps it until another page registers:
@@ -661,6 +708,8 @@ function WorkspaceColumns(
                 onFileViewChange={changeFileView}
                 fileLeaving={besideChat.has(route.key) && stack.onScreen.has(screenKey)}
                 screenLayout={props.screenLayout}
+                paneBar={paneBar}
+                topmost={stack.attached.at(-1) === screenKey}
                 attached={stack.attached.includes(screenKey)}
                 onWillAppear={() => stack.onWillAppear(screenKey)}
                 onGone={() => stack.onGone(screenKey)}
@@ -677,6 +726,11 @@ function WorkspaceColumns(
       </Split.Column>
       <InspectorColumnScreens
         content={inspector.content}
+        rail={
+          layout.usesSplitView && verticalBar
+            ? { store: paneBar, visible: showInspector }
+            : undefined
+        }
         onClose={hideInspector}
         overlay={
           showInspector ? (

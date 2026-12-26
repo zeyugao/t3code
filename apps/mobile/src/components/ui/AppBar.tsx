@@ -340,6 +340,15 @@ export function AppBar(props: AppBarProps) {
       props.confirm ||
       closeInspector ? (
         <Toolbar placement="right">
+          {/* The first item is the outermost, so Close stays put from pane to pane. */}
+          {closeInspector && !props.onClose ? (
+            <ScreenHeaderButton
+              accessibilityLabel={gt`Close inspector`}
+              icon="xmark"
+              onPress={closeInspector}
+              separateBackground
+            />
+          ) : null}
           {moreMenu ? createNativeHeaderMenu(moreMenu) : null}
           {props.trailingEdge}
           {paired ? confirmButton : null}
@@ -364,14 +373,6 @@ export function AppBar(props: AppBarProps) {
             ),
           )}
           {inlineMenus.map(createNativeHeaderMenu)}
-          {closeInspector && !props.onClose ? (
-            <ScreenHeaderButton
-              accessibilityLabel={gt`Close inspector`}
-              icon="xmark"
-              onPress={closeInspector}
-              separateBackground
-            />
-          ) : null}
           {props.trailing}
           {paired ? null : confirmButton}
         </Toolbar>

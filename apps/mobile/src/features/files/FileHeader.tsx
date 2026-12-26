@@ -59,12 +59,8 @@ export function FileHeader(props: FileHeaderProps) {
   const onOpenPicker = editing ? undefined : props.onOpenPicker;
   const openPicker = useStableCallback(() => onOpenPicker?.());
   const expand = useStableCallback(() => props.onExpand?.());
-  const dismiss = useStableCallback(() => {
-    if (close) close();
-  });
   const pickerLabel = onOpenPicker ? gt`Open files` : undefined;
   const expandLabel = gt`Expand`;
-  const closeLabel = gt`Close inspector`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only the visible tab's inspector can supply actions to the chat column's vertical bar
   useLayoutEffect(() => {
     if (!registerRail || !activeTab) return;
@@ -75,23 +71,11 @@ export function FileHeader(props: FileHeaderProps) {
         onPress: expand,
       },
     ];
-    if (!editing)
-      actions.unshift({ accessibilityLabel: closeLabel, icon: "xmark", onPress: dismiss });
     if (pickerLabel)
       actions.push({ accessibilityLabel: pickerLabel, icon: "folder", onPress: openPicker });
     registerRail(actions);
     return () => registerRail(undefined);
-  }, [
-    registerRail,
-    activeTab,
-    editing,
-    pickerLabel,
-    expandLabel,
-    closeLabel,
-    openPicker,
-    expand,
-    dismiss,
-  ]);
+  }, [registerRail, activeTab, pickerLabel, expandLabel, openPicker, expand]);
   const fullscreen = props.layout === "fullscreen";
   const toggleFullscreen = fullscreen
     ? props.onBack
@@ -185,62 +169,60 @@ export function FileHeader(props: FileHeaderProps) {
     });
   }
   return (
-    <InspectorCloseContext value={registerRail ? false : close}>
-      <AppBar
-        title={props.title}
-        subtitle={props.subtitle}
-        leading={leading ? <ScreenHeaderButton {...leading} /> : undefined}
-        hideBack={fullscreen}
-        onBack={leading || fullscreen ? undefined : (props.editor?.leave ?? props.onBack)}
-        onClose={props.editor?.leave}
-        closeBesideConfirm
-        closeAccessibilityLabel={props.editor?.leaveLabel}
-        guardBack={props.editor !== undefined}
-        confirm={props.editor?.confirm}
-        hideBottomBorder
-        keepTrailingItemsVisible
-        backInSplitView={
-          leading ??
-          (!props.editor && props.hasFileInspector
-            ? {
-                accessibilityLabel: gt`Return to chat`,
-                icon: "chevron.left",
-                onPress: props.onReturnToThread,
-              }
-            : undefined)
-        }
-        trailingEdge={
-          toggleFullscreen ? (
-            <ScreenHeaderButton
-              accessibilityLabel={fullscreen ? gt`Exit full screen` : gt`Maximize content`}
-              icon={
-                fullscreen
-                  ? "arrow.down.right.and.arrow.up.left"
-                  : "arrow.up.left.and.arrow.down.right"
-              }
-              axisBehavior="horizontalOnly"
-              onPress={toggleFullscreen}
-            />
-          ) : undefined
-        }
-        trailing={
-          onOpenPicker && !registerRail ? (
-            <ScreenHeaderButton
-              accessibilityLabel={gt`Open files`}
-              icon="folder"
-              onPress={onOpenPicker}
-            />
-          ) : showFolder && props.layout !== "expanded" ? (
-            <ScreenHeaderButton
-              accessibilityLabel={panes.auxiliaryPaneVisible ? gt`Close files` : gt`Open files`}
-              icon="folder"
-              selected={panes.auxiliaryPaneVisible}
-              onPress={toggleAuxiliaryPane}
-            />
-          ) : undefined
-        }
-        menus={menus}
-      />
-    </InspectorCloseContext>
+    <AppBar
+      title={props.title}
+      subtitle={props.subtitle}
+      leading={leading ? <ScreenHeaderButton {...leading} /> : undefined}
+      hideBack={fullscreen}
+      onBack={leading || fullscreen ? undefined : (props.editor?.leave ?? props.onBack)}
+      onClose={props.editor?.leave}
+      closeBesideConfirm
+      closeAccessibilityLabel={props.editor?.leaveLabel}
+      guardBack={props.editor !== undefined}
+      confirm={props.editor?.confirm}
+      hideBottomBorder
+      keepTrailingItemsVisible
+      backInSplitView={
+        leading ??
+        (!props.editor && props.hasFileInspector
+          ? {
+              accessibilityLabel: gt`Return to chat`,
+              icon: "chevron.left",
+              onPress: props.onReturnToThread,
+            }
+          : undefined)
+      }
+      trailingEdge={
+        toggleFullscreen ? (
+          <ScreenHeaderButton
+            accessibilityLabel={fullscreen ? gt`Exit full screen` : gt`Maximize content`}
+            icon={
+              fullscreen
+                ? "arrow.down.right.and.arrow.up.left"
+                : "arrow.up.left.and.arrow.down.right"
+            }
+            axisBehavior="horizontalOnly"
+            onPress={toggleFullscreen}
+          />
+        ) : undefined
+      }
+      trailing={
+        onOpenPicker && !registerRail ? (
+          <ScreenHeaderButton
+            accessibilityLabel={gt`Open files`}
+            icon="folder"
+            onPress={onOpenPicker}
+          />
+        ) : showFolder && props.layout !== "expanded" ? (
+          <ScreenHeaderButton
+            accessibilityLabel={panes.auxiliaryPaneVisible ? gt`Close files` : gt`Open files`}
+            icon="folder"
+            selected={panes.auxiliaryPaneVisible}
+            onPress={toggleAuxiliaryPane}
+          />
+        ) : undefined
+      }
+      menus={menus}
+    />
   );
 }

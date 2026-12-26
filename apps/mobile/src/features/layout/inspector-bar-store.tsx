@@ -1,3 +1,4 @@
+import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { createContext, useMemo, useState } from "react";
 
 /** False keeps the inspector bar when the main pane owns the layout controls. */
@@ -5,12 +6,12 @@ export const InspectorCloseContext = createContext<(() => void) | false | null>(
 
 const NO_ROUTES: ReadonlyMap<string, object> = new Map();
 
-/** The options a pane's AppBar sets. External so a write re-renders the bar, not the pane. */
-function createInspectorBarStore() {
-  let snapshot: object | undefined;
+/** Bar options a pane sets. External so a write re-renders the bar, not the pane. */
+export function createInspectorBarStore() {
+  let snapshot: NativeStackNavigationOptions | undefined;
   const listeners = new Set<() => void>();
   return {
-    set(options: object) {
+    set(options: NativeStackNavigationOptions) {
       snapshot = { ...snapshot, ...options };
       for (const listener of listeners) listener();
     },

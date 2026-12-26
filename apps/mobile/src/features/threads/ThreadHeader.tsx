@@ -31,7 +31,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { isDuoDevice } from "../../lib/device-type";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
-import { useDeviceType } from "../../native/native-layout-metrics";
+import { useDeviceType, useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -73,6 +73,7 @@ export function ThreadHeader(props: {
   const { panes } = useWorkspacePaneState();
   const nativeColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
+  const verticalBar = (useNativeLayoutMetrics()?.verticalBarEdge ?? "none") !== "none";
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -145,6 +146,7 @@ export function ThreadHeader(props: {
   const inspectorActions =
     props.inspectorMode === "route" && filesVisible ? props.inspectorActions : undefined;
   const detailsVisible = props.inspectorMode === "details" && panes.auxiliaryPaneVisible;
+  const hidesTools = filesVisible || (detailsVisible && verticalBar);
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
@@ -256,10 +258,10 @@ export function ThreadHeader(props: {
           : undefined
       }
       keepTrailingItemsVisible={!!inspectorActions}
-      actions={filesVisible ? inspectorActions : actions}
-      menus={filesVisible ? undefined : menus}
+      actions={hidesTools ? inspectorActions : actions}
+      menus={hidesTools ? undefined : menus}
       moreActionsBadge={
-        !filesVisible && props.sideChats?.hasBadge
+        !hidesTools && props.sideChats?.hasBadge
           ? gt`Side chats, ${{ counts: props.sideChats.subtitle }}`
           : undefined
       }

@@ -113,6 +113,7 @@ import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { useWorkspaceFileDraftsMenu } from "./use-workspace-file-drafts-menu";
 import { useFileListActions } from "./use-file-list-actions";
 import { AppBar } from "../../components/ui/AppBar";
+import { usePaneRole } from "../../components/ui/Pane";
 import { Toast } from "../../components/ui/Toast";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -857,9 +858,13 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const { view, setView } = navigatorView ?? { view: ownView, setView: setOwnView };
   const [railActions, setRailActions] = useState<ReadonlyArray<AppBarAction>>();
   const verticalBar = (useNativeLayoutMetrics()?.verticalBarEdge ?? "none") !== "none";
+  // A full-screen thread covers the inspector column, so nothing can show beside it.
+  const coversInspector = usePaneRole() === null && fileInspector.supported;
   // Without an inspector column, or without a chat, the file is a page with no layouts to change.
   const layout =
-    fileInspector.supported && props.route.params.threadId ? { view, setView } : undefined;
+    fileInspector.supported && !coversInspector && props.route.params.threadId
+      ? { view, setView }
+      : undefined;
   const besideChat = layout?.view === "chat";
   const [page, setPage] = useState(layout);
   if (!besideChat && page?.view !== layout?.view) setPage(layout);
@@ -884,6 +889,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         <FileViewer
           {...props}
           session={session}
+          coversInspector={coversInspector}
           layout={leaving ? page : layout}
           leaving={leaving}
         />
@@ -906,6 +912,7 @@ function FileViewer(
       setView: (view: FileLayout) => void;
       registerRail?: FileHeaderProps["registerRail"];
     };
+    readonly coversInspector?: boolean;
     /** Sliding away while the viewer beside the chat takes over, so this one only draws. */
     readonly leaving?: boolean;
   },
@@ -1580,7 +1587,7 @@ function FileViewer(
   const [pickerOpen, setPickerOpen] = useState(false);
   const layout = props.layout;
   const view = layout?.view;
-  const usesPicker = view === "chat" || view === "fullscreen";
+  const usesPicker = view === "chat" || view === "fullscreen" || props.coversInspector === true;
   const openPicker = () => afterEditorInput(() => setPickerOpen(true));
   const hasFileInspector =
     !usesPicker && threadId !== null && environmentId !== null && cwd !== null;

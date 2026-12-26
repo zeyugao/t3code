@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Split, Stack } from "react-native-screens";
 
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
@@ -24,13 +24,40 @@ import {
 // A pane without an AppBar has no bar; one with it gets the glass the workspace's screens get.
 const PANE_HEADER_OPTIONS = { ...GLASS_HEADER_OPTIONS, headerShown: false };
 
-function PaneHeader(props: { readonly store: InspectorBarStore }) {
+/** The vertical bar of the column beside the inspector, which shows the front pane's Back. */
+interface InspectorRail {
+  readonly store: InspectorBarStore;
+  readonly visible: boolean;
+}
+
+function PaneHeader(props: {
+  readonly store: InspectorBarStore;
+  readonly active: boolean;
+  /** Opened from another pane, which Back returns to. */
+  readonly stacked: boolean;
+  readonly rail: InspectorRail | undefined;
+}) {
   const options = useSyncExternalStore(props.store.subscribe, props.store.getSnapshot);
+  const leading = options?.unstable_headerLeftItems;
+  const rail = props.active && props.rail?.visible ? props.rail.store : undefined;
+  // A covered pane is empty, so one coming back to the front draws its bar a moment later. The
+  // last Back stays until then instead of blinking.
+  const awaitsBar = props.stacked && !options?.headerShown;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the vertical bar belongs to another column's native screen
+  useLayoutEffect(() => {
+    if (rail && !awaitsBar) rail.set({ unstable_headerLeftItems: leading });
+  }, [rail, awaitsBar, leading]);
   // Its own search identity, so opening the inspector doesn't morph the sidebar's search into it.
   return (
     <V5StackHeader
       // Panes draw their own Back, which asks their owner to go back.
-      options={{ ...PANE_HEADER_OPTIONS, ...options, headerBackVisible: false }}
+      options={{
+        ...PANE_HEADER_OPTIONS,
+        ...options,
+        headerBackVisible: false,
+        // Not only while in front: a pane sliding away would draw its Back again.
+        ...(props.rail ? { unstable_headerLeftItems: undefined } : undefined),
+      }}
       canGoBack={false}
       searchIdentifier="inspector-search"
     />
@@ -39,6 +66,9 @@ function PaneHeader(props: { readonly store: InspectorBarStore }) {
 
 function PaneScreenContent(props: {
   readonly pane: InspectorPane;
+  readonly active: boolean;
+  readonly stacked: boolean;
+  readonly rail: InspectorRail | undefined;
   readonly resetKeys: ReadonlyArray<unknown> | undefined;
   readonly onClose: () => void;
 }) {
@@ -59,7 +89,7 @@ function PaneScreenContent(props: {
   return (
     <InspectorCloseContext value={props.onClose}>
       <PaneContext value="inspector">
-        <PaneHeader store={store} />
+        <PaneHeader store={store} active={props.active} stacked={props.stacked} rail={props.rail} />
         <NativeColumnContent>{content}</NativeColumnContent>
       </PaneContext>
     </InspectorCloseContext>
@@ -68,6 +98,7 @@ function PaneScreenContent(props: {
 
 function PaneScreen(props: {
   readonly mounted: MountedInspectorPane;
+  readonly rail: InspectorRail | undefined;
   readonly attached: boolean;
   readonly onScreen: boolean;
   readonly onWillAppear: () => void;
@@ -95,7 +126,14 @@ function PaneScreen(props: {
       onDismiss={props.onGone}
     >
       {shown ? (
-        <PaneScreenContent pane={shown} resetKeys={props.resetKeys} onClose={props.onClose} />
+        <PaneScreenContent
+          pane={shown}
+          active={active}
+          stacked={path.includes("/")}
+          rail={props.rail}
+          resetKeys={props.resetKeys}
+          onClose={props.onClose}
+        />
       ) : null}
       {active ? props.overlay : null}
     </Stack.Screen>
@@ -104,6 +142,7 @@ function PaneScreen(props: {
 
 function PaneStack(props: {
   readonly panes: ReadonlyArray<MountedInspectorPane>;
+  readonly rail?: InspectorRail;
   readonly resetKeys: ReadonlyArray<unknown> | undefined;
   readonly onClose: () => void;
   readonly overlay?: ReactNode;
@@ -117,6 +156,7 @@ function PaneStack(props: {
         <PaneScreen
           key={mounted.path}
           mounted={mounted}
+          rail={props.rail}
           attached={stack.attached.includes(mounted.path)}
           onScreen={stack.onScreen.has(mounted.path)}
           onWillAppear={() => stack.onWillAppear(mounted.path)}
@@ -138,15 +178,21 @@ function PaneStack(props: {
  */
 export function InspectorColumnScreens(props: {
   readonly content: InspectorContent | undefined;
+  /** Unset where the column beside this one has no vertical bar. */
+  readonly rail: InspectorRail | undefined;
   readonly onClose: () => void;
   /** Drawn over the active pane. */
   readonly overlay?: ReactNode;
 }) {
   const panes = useMountedInspectorPanes(props.content);
+  const shownRail = props.rail?.visible ? props.rail.store : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a closed inspector takes its Back out of the other column's native bar
+  useLayoutEffect(() => () => shownRail?.set({ unstable_headerLeftItems: undefined }), [shownRail]);
   return (
     <Split.Inspector>
       <PaneStack
         panes={panes}
+        rail={props.rail}
         resetKeys={props.content?.resetKeys}
         onClose={props.onClose}
         overlay={props.overlay}
