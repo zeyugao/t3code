@@ -27,6 +27,7 @@ import {
   Fragment,
   use,
   useCallback,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -532,6 +533,13 @@ function WorkspaceColumns(
     inspector.visible &&
     ownedRouteKey !== undefined &&
     ownedRouteKey === inspector.routeKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a split that left the window never finishes hiding its inspector, so UIKit would still present it on collapse and couldn't show it again
+  useEffect(() => {
+    if (!showInspector) return;
+    return () => {
+      if (tabActivity?.isActive() === false) tabActivity.settleInWindow?.();
+    };
+  }, [showInspector, tabActivity]);
   const hideInspector = () => {
     // UIKit can report a hide after the tab changed but before this renders again.
     if (showInspector && tabActivity?.isActive() !== false) toggleAuxiliaryPane();

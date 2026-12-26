@@ -94,10 +94,13 @@ function RetainedWorkspaceTab(props: {
       children: props.children,
       headerOnly: true,
     });
+  const { slot, setMountedSlots, setPrewarmRequests } = props;
   const activity = {
     active: props.active,
     isActive,
     headerOnly: content?.headerOnly === true,
+    settleInWindow: () =>
+      setPrewarmRequests((current) => new Map(current).set(slot, (current.get(slot) ?? 0) + 1)),
   };
   const [optionsByRoute, setOptionsByRoute] = useState<ReadonlyMap<string, object>>(new Map());
   // Stable, so writers and the cleanups that depend on them don't re-run on every write.
@@ -108,7 +111,6 @@ function RetainedWorkspaceTab(props: {
   const slotOptions = { byRoute: optionsByRoute, set: setRouteOptions };
   const mounted = content !== null && !content.headerOnly;
   const headerOnly = content?.headerOnly === true;
-  const { slot, setMountedSlots, setPrewarmRequests } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the slot's mount to the host, which uncovers the tab then
   useEffect(() => {
     if (!mounted) return;
@@ -211,14 +213,27 @@ export function WorkspaceNativeTabs(props: {
     const handle = requestIdleCallback(() => setPrewarm(true), { timeout: 2_000 });
     return () => cancelIdleCallback(handle);
   }, [prewarmReady, prewarm]);
+  // As a Duo unfolds, UIKit loses the tab bar on every tab but Chats, though it still counts as
+  // shown. Hiding and showing it brings it back.
+  const unfolded = deviceType === "duo-unfolded";
+  const [barUnfolded, setBarUnfolded] = useState(unfolded);
+  if (!unfolded && barUnfolded) setBarUnfolded(false);
+  const rebuildsBar = unfolded && !barUnfolded;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fabric would merge the two changes into none if the bar were shown before UIKit got it hidden
+  useEffect(() => {
+    if (!rebuildsBar) return;
+    const timeout = setTimeout(() => setBarUnfolded(true), 100);
+    return () => clearTimeout(timeout);
+  }, [rebuildsBar]);
   const request = { selectedScreenKey, baseProvenance: provenance };
   return (
     <View style={{ flex: 1 }}>
       <WorkspaceColumnMetricsContext value={sharedColumnMetrics}>
         <Tabs.Host
           navStateRequest={request}
-          tabBarHidden={props.hidden || !systemTabBar}
+          tabBarHidden={props.hidden || !systemTabBar || rebuildsBar}
           ios={{
+            tabBarHiddenAnimationEnabled: !rebuildsBar,
             tabBarControllerMode: "tabBar",
             tabBarMinimizeBehavior: "never",
             tabBarTintColor: colors["--color-primary"],

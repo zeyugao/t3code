@@ -36,6 +36,8 @@ export const NativeWorkspaceTabActivityContext = createContext<{
    * the first visit; it writes header options while inactive and loads nothing.
    */
   readonly headerOnly?: boolean;
+  /** Puts this hidden tab behind the shown one for a moment; UIKit ends transitions only there. */
+  readonly settleInWindow?: () => void;
 } | null>(null);
 /**
  * What the shown workspace tab measured per column. UIKit lays out bars and safe areas only for
