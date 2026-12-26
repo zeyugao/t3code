@@ -1135,6 +1135,7 @@ function ThreadRouteContent(
       : {
           active: inspectorMode,
           beneath: inspectorBeneath,
+          overRouteBelow: inspectorMode === "route" && props.inspectorFileRequest !== undefined,
           resetKeys: [routeThreadIdentity, selectedThreadCwd],
           panes: [
             { key: "preview", render: renderPreviewInspector },

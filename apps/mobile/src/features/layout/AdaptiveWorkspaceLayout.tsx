@@ -13,6 +13,7 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
   type AdaptiveWorkspaceActions,
+  type DeactivateInspector,
 } from "./adaptive-workspace-context";
 import { threadSelectionDeferral } from "./deferred-navigation";
 import { uuidv4 } from "../../lib/uuid";
@@ -109,7 +110,7 @@ import { PaneContext } from "../../components/ui/Pane";
 import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
 import { WorkspaceInspectorPane } from "./workspace-inspector-pane";
 import { WorkspaceInspectorSheet } from "./workspace-inspector-sheet";
-import type { InspectorContent } from "./inspector-panes";
+import { stackInspectorOver, type InspectorContent } from "./inspector-panes";
 import {
   WorkspaceContentWidthContext,
   WorkspaceSettledContentWidthContext,
@@ -173,7 +174,7 @@ export function Inspector(props: {
     })),
   };
   const focusedRef = useRef(false);
-  const deactivateRef = useRef<(() => void) | null>(null);
+  const deactivateRef = useRef<DeactivateInspector | null>(null);
 
   const syncRegistration = useEffectEvent(() => {
     if (!focusedRef.current) {
@@ -205,7 +206,7 @@ export function Inspector(props: {
       unsubscribeFocus();
       unsubscribeBlur();
       focusedRef.current = false;
-      deactivateRef.current?.();
+      deactivateRef.current?.({ closed: navigation.isFocused() });
       deactivateRef.current = null;
     };
   }, [navigation]);
@@ -469,22 +470,35 @@ function AdaptiveWorkspaceLayoutContent(
   );
   // Routes still on the stack remember their reveal, so going back to one keeps the user's choice.
   const revealedInspectors = useRef<ReadonlyMap<string, string>>(new Map());
+  const routeInspectors = useRef(new Map<string, InspectorContent>());
   const workspaceInspectorOwner = useRef<symbol | null>(null);
   const registerWorkspaceInspector = (
     content: InspectorContent,
     routeKey: string | undefined,
     revealKey?: string,
-  ) => {
+  ): DeactivateInspector => {
     const owner = Symbol("workspace-inspector");
     workspaceInspectorOwner.current = owner;
-    setWorkspaceInspector({ content, active: true, routeKey });
+    const state = rootStackState(navigation);
+    const live = new Set(state?.routes.slice(0, state.index + 1).map((route) => route.key));
+    const inspectors = routeInspectors.current;
+    for (const key of inspectors.keys()) if (!live.has(key)) inspectors.delete(key);
+    if (routeKey !== undefined) inspectors.delete(routeKey);
+    const below = [...live].findLast((key) => inspectors.has(key));
+    if (routeKey !== undefined && !content.overRouteBelow) inspectors.set(routeKey, content);
+    setWorkspaceInspector({
+      content:
+        content.overRouteBelow && below !== undefined
+          ? stackInspectorOver(content, inspectors.get(below))
+          : content,
+      active: true,
+      routeKey,
+    });
     if (
       routeKey !== undefined &&
       revealKey !== undefined &&
       revealedInspectors.current.get(routeKey) !== revealKey
     ) {
-      const state = rootStackState(navigation);
-      const live = new Set(state?.routes.slice(0, state.index + 1).map((route) => route.key));
       revealedInspectors.current = new Map(
         [...revealedInspectors.current, [routeKey, revealKey] as const].filter(
           ([key]) => live.has(key) || key === routeKey,
@@ -493,7 +507,8 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(true);
     }
 
-    return () => {
+    return (options) => {
+      if (options?.closed && routeKey !== undefined) routeInspectors.current.delete(routeKey);
       // Outgoing screens deactivate after incoming registration; only the current owner may deactivate.
       if (workspaceInspectorOwner.current !== owner) {
         return;

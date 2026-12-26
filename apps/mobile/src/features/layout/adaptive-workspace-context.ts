@@ -11,6 +11,9 @@ import {
   type WorkspacePaneLayout,
 } from "../../lib/layout";
 
+/** `closed` when the route stays on top and has nothing left to show in its inspector. */
+export type DeactivateInspector = (options?: { readonly closed: boolean }) => void;
+
 /** The workspace's actions; their identities never change. */
 export interface AdaptiveWorkspaceActions {
   readonly startNewTask: () => void;
@@ -20,7 +23,7 @@ export interface AdaptiveWorkspaceActions {
     content: InspectorContent,
     routeKey: string | undefined,
     revealKey?: string,
-  ) => () => void;
+  ) => DeactivateInspector;
   readonly setPrimarySidebarSearchQuery: (query: string) => void;
   /** Opens the inspector: its column where the window has one, otherwise a sheet. */
   readonly showInspector: () => void;

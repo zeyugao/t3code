@@ -13,12 +13,35 @@ export interface InspectorContent {
   readonly active: string;
   /** The panes the active one was opened from, bottom first. Going back uncovers the last one. */
   readonly beneath?: ReadonlyArray<string>;
+  /** The active pane opens over those the route below was showing, in place of `beneath`. */
+  readonly overRouteBelow?: boolean;
   /** Temporarily focus the main pane without changing the user's sidebar preferences. */
   readonly presentation?:
     | { readonly mode: "expanded"; readonly onHide: () => void }
     | { readonly mode: "fullscreen"; readonly onOpen: () => void };
   /** A failed pane renders again when one of these changes. */
   readonly resetKeys?: ReadonlyArray<unknown>;
+}
+
+/**
+ * Puts the active pane over the ones `below` shows. Those keep rendering as `below` left them, so
+ * going back uncovers them unchanged.
+ */
+export function stackInspectorOver(
+  content: InspectorContent,
+  below: InspectorContent | undefined,
+): InspectorContent {
+  if (!below) return content;
+  const beneath = [...(below.beneath ?? []), below.active];
+  if (beneath.includes(content.active)) return content;
+  return {
+    ...content,
+    beneath,
+    panes: [
+      ...content.panes.filter((pane) => !beneath.includes(pane.key)),
+      ...below.panes.filter((pane) => beneath.includes(pane.key)),
+    ],
+  };
 }
 
 const PREWARM_DELAY_MS = 350;
