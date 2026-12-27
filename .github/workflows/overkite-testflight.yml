@@ -85,6 +85,15 @@ jobs:
             fi
           done
 
+      # The Mac reuses its clone, and checkout keeps the sparse patterns an earlier job left there.
+      - name: Reset sparse checkout
+        if: runner.environment == 'self-hosted'
+        run: |
+          if [ -d .git ]; then
+            rm -f .git/info/sparse-checkout
+            git config --local --unset-all core.sparseCheckout || true
+          fi
+
       - name: Checkout release source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
