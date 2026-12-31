@@ -198,7 +198,7 @@ export function NativeStackScreenOptions(props: {
   const setOptions = useScreenOptionsWriter();
   const tabActivity = use(NativeWorkspaceTabActivityContext);
   const tabActive = tabActivity ? tabActivity.active || tabActivity.headerOnly === true : true;
-  const lastAppliedOptionsSignatureRef = useRef<string | undefined>(undefined);
+  const lastAppliedRef = useRef<{ setOptions: unknown; signature: string } | undefined>(undefined);
   const latestOptionFunctionsRef = useRef(new Map<string, (...args: unknown[]) => unknown>());
   const optionFunctionWrappersRef = useRef(new Map<string, (...args: unknown[]) => unknown>());
 
@@ -218,17 +218,20 @@ export function NativeStackScreenOptions(props: {
         )
       : undefined;
     if (!tabActive) {
-      lastAppliedOptionsSignatureRef.current = undefined;
+      lastAppliedRef.current = undefined;
       return;
     }
     if (!setOptions || !normalizedOptions) {
       return;
     }
     const signature = optionsSignature([stableOptions, props.optionsVersion]);
-    if (lastAppliedOptionsSignatureRef.current === signature) {
+    // The writer changes with the route, but an inspector pane's writers share one bar, which the
+    // toolbar's cleanup has just emptied.
+    const lastApplied = lastAppliedRef.current;
+    if (lastApplied?.setOptions === setOptions && lastApplied.signature === signature) {
       return;
     }
-    lastAppliedOptionsSignatureRef.current = signature;
+    lastAppliedRef.current = { setOptions, signature };
     // React Navigation keeps a screen's descriptor while its options are shallowly equal. The
     // stabilized factories keep their identity, so one whose output changed needs a new wrapper
     // to reach the header.
