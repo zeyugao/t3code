@@ -21,7 +21,11 @@ public final class T3KeyboardCommandsView: ExpoView {
   private var jumpModifierMonitor: T3JumpModifierMonitor?
   private var jumpModifierReported = false
 
-  public override var canBecomeFirstResponder: Bool { true }
+  // UIKit offers focus here when it removes a focused view. Taking it while the Duo's background
+  // snapshot swaps navigation bars can lay out a bar UIKit is still moving, which has crashed.
+  public override var canBecomeFirstResponder: Bool {
+    UIApplication.shared.applicationState != .background
+  }
 
   // This responder handles hardware shortcuts, so reclaiming it must not show a software keyboard.
   public override var inputView: UIView? { shortcutInputView }
