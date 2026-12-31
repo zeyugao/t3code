@@ -19,6 +19,7 @@ import {
   WorkspaceTabsContext,
   useWorkspaceTabControls,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { useComposeAllowed } from "../layout/workspace/useWorkspaceCompose";
 import {
   FLOATING_TABS,
   floatingTabsBarWidth,
@@ -49,6 +50,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     ? floatingTabsMetrics(enabledTabs.length + 1, scale, fabSize, barWidth).height
     : fabSize;
   const workspace = useWorkspaceTabControls();
+  const composeAllowed = useComposeAllowed();
   const keyboardVisible = useSoftKeyboardShowing();
   const scrollState = useRef({ anchor: 0, expanded: true });
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -114,7 +116,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
           </FabTopContext>
         </FabScrollContext>
       </WorkspaceTabsContext>
-      {showFab && workspace?.composeAllowed !== false ? (
+      {showFab && composeAllowed ? (
         <ScrollComposeButton
           key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
           size={size}

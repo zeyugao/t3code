@@ -165,6 +165,7 @@ vi.mock("../AdaptiveWorkspaceLayout", () => ({
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("../adaptive-workspace-context", () => ({
   useAdaptiveWorkspaceLayout: () => ({ openWorkspaceTab: mocks.openWorkspaceTab }),
+  useWorkspacePaneState: () => ({ inspectorClosed: false }),
 }));
 vi.mock("./navigation-tabs", () => ({
   useEnabledNavigationTabs: () => ["threads", "pullRequests", "usage"],

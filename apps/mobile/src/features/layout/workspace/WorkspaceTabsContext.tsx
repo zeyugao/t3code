@@ -20,6 +20,14 @@ import {
   type WorkspaceTabsState,
 } from "./workspace-tabs-state";
 
+/** `file` routes show beside their chat where the window has room, and as pages where it doesn't. */
+type ComposeRoute = "chat" | "file" | "other";
+
+function composeRouteOf(routeName: string | undefined): ComposeRoute {
+  if (routeName === undefined || routeName === "Home" || routeName === "Thread") return "chat";
+  return routeName === "ThreadFile" || routeName === "ThreadFiles" ? "file" : "other";
+}
+
 // The context carries no tab state, so its value survives tab switches. Every mounted tab reads it,
 // and a value that changed per switch re-rendered all of them, hidden ones included.
 export const WorkspaceTabsContext = createContext<{
@@ -28,7 +36,7 @@ export const WorkspaceTabsContext = createContext<{
   readonly isTabActive: (tab: WorkspaceTab) => boolean;
   readonly bottomClearance: number;
   readonly settingsOpen: boolean;
-  readonly composeAllowed?: boolean;
+  readonly composeRoute?: ComposeRoute;
   readonly getScrollOffset: (tab: WorkspaceSearchTab) => number;
   readonly recordScrollOffset: (tab: WorkspaceSearchTab, offset: number) => void;
   /** Leaves search and returns the list to where it was when search began. */
@@ -124,10 +132,7 @@ export function WorkspaceTabsProvider(props: {
     isTabActive: (tab: WorkspaceTab) => registry.get(model.resolved).selectedTab === tab,
     bottomClearance: 0,
     settingsOpen: props.settingsOpen ?? false,
-    composeAllowed:
-      props.activeRouteName === undefined ||
-      props.activeRouteName === "Home" ||
-      props.activeRouteName === "Thread",
+    composeRoute: composeRouteOf(props.activeRouteName),
     getScrollOffset: model.getScrollOffset,
     recordScrollOffset: model.recordScrollOffset,
     cancelSearch: (tab: WorkspaceSearchTab) => {

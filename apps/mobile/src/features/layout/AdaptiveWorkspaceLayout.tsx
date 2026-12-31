@@ -654,10 +654,10 @@ function AdaptiveWorkspaceLayoutContent(
     const currentRoute = workspaceRoutesOf(
       state?.routes.slice(0, state.index + 1) ?? [],
     ).workspace.at(-1);
-    const params =
-      currentRoute?.name === "Thread"
-        ? (currentRoute.params as ReactNavigation.RootParamList["Thread"])
-        : undefined;
+    // A file open from a chat, or left on top of it by a closed pane, names that chat too.
+    const params = currentRoute?.params as
+      | { readonly environmentId?: string | string[]; readonly threadId?: string | string[] }
+      | undefined;
     const first = (value: string | string[] | undefined) =>
       Array.isArray(value) ? value[0] : value;
     const environmentId = first(params?.environmentId);
@@ -1019,15 +1019,25 @@ function AdaptiveWorkspaceLayoutContent(
   );
   const sidebarToggleable =
     layout.usesSplitView && !primarySidebarPinned && !workspacePage && !presentation;
+  const inspectorClosed =
+    fileInspector.supported && inspectorActive && !presentation && !panes.auxiliaryPaneVisible;
   const paneState = useMemo(
     () => ({
       panes,
       fileInspector,
+      inspectorClosed,
       primarySidebarSearchQuery,
       sidebarToggleable,
       sidebarByOrientation,
     }),
-    [panes, fileInspector, primarySidebarSearchQuery, sidebarToggleable, sidebarByOrientation],
+    [
+      panes,
+      fileInspector,
+      inspectorClosed,
+      primarySidebarSearchQuery,
+      sidebarToggleable,
+      sidebarByOrientation,
+    ],
   );
 
   const inspectorSheet = (

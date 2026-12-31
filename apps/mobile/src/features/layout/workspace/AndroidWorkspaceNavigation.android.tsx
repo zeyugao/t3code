@@ -31,6 +31,7 @@ import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
 import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+import { useComposeAllowed } from "./useWorkspaceCompose";
 import {
   FLOATING_TABS,
   floatingTabsBarWidth,
@@ -92,6 +93,7 @@ export function AndroidWorkspaceNavigation(props: {
   readonly onOverlayChange?: (overlay: boolean) => void;
 }) {
   const workspace = useWorkspaceTabs()!;
+  const composeAllowed = useComposeAllowed();
   const gt = useGT();
   const m = useMessages();
   const order = useNavigationTabOrder();
@@ -146,7 +148,7 @@ export function AndroidWorkspaceNavigation(props: {
         dark={themeAppearance === "dark"}
         textScale={scale}
         newEnabled={connectionState.hasConnections}
-        showsNewThread={workspace.composeAllowed !== false}
+        showsNewThread={composeAllowed}
         safeAreaTop={toolbar.paddingTop}
         safeAreaBottom={insets.bottom}
         headerHeight={toolbar.height}
