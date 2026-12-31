@@ -291,6 +291,20 @@ export function createTerminalEnvironmentAtoms<R, E>(
       },
     }),
     metadataFeed,
+    runningThreadIds: Atom.family((environmentId: EnvironmentId | null) =>
+      Atom.make((get) => {
+        const ids = new Set<string>();
+        if (environmentId !== null) {
+          const result = get(metadataFeed({ environmentId, input: null }));
+          if (AsyncResult.isSuccess(result)) {
+            for (const terminal of result.value.terminals) {
+              if (terminal.hasRunningSubprocess) ids.add(terminal.threadId);
+            }
+          }
+        }
+        return ids as ReadonlySet<string>;
+      }),
+    ),
     metadata: (target: { readonly environmentId: EnvironmentId; readonly input: null }) =>
       terminalMetadataSummaries(metadataFeed(target)),
     open,

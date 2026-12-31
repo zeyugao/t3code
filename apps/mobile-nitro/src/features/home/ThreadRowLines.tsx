@@ -29,6 +29,14 @@ const TITLE_LINE_HEIGHT = 23;
 const METADATA_LINE_HEIGHT = 17;
 const PROJECT_ICON_SIZE = 20;
 
+export function RunningTerminalIcon({ color }: { readonly color: string }) {
+  return (
+    <Text fontSize={14} lineHeight={METADATA_LINE_HEIGHT} color={color} numberOfLines={1}>
+      {">_"}
+    </Text>
+  );
+}
+
 // One object per shape, so a re-rendered row hands the native view the layout it already has.
 const lineLayouts = new Map<number, ReturnType<typeof makeLineLayout>>();
 
@@ -200,6 +208,7 @@ export interface ThreadRowItemContent {
     readonly iconUrl: string | undefined;
     readonly nameLabel: string | null;
   } | null;
+  readonly runningTerminal: boolean;
   readonly subagents: number;
   readonly timeLabel: string;
 }
@@ -462,7 +471,7 @@ export function renderThreadRowToken(
     case "spacer":
       return <View layout={FLEX_GROW_LAYOUT} />;
     case "terminals":
-      return null;
+      return content.runningTerminal ? <RunningTerminalIcon color={theme.online} /> : null;
   }
 }
 

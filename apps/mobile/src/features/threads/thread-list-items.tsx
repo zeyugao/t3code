@@ -1,3 +1,6 @@
+import { AuthTerminalReadScope } from "@t3tools/contracts/auth";
+import { useEnvironmentScope } from "../../state/session";
+import { terminalEnvironment } from "../../state/terminal";
 import {
   threadGroupRowLayout,
   type ThreadGroupDestination,
@@ -1337,6 +1340,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
     agents: null,
+    runningTerminal: false,
     subagents: 0,
     timeLabel: "",
     metrics,
@@ -1674,6 +1678,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const pendingLabel = gt({ context: "thread waiting to sync with its environment" })`Pending`;
   const timeLabel = pendingSync ? pendingLabel : props.timeLabel;
   const { snoozeWakeLabelText } = props;
+  const showTerminals = !rowLayout.hidden.some((token) => token.id === "terminals");
+  const terminalEnvironmentId = showTerminals && !props.preview ? thread.environmentId : null;
+  const canReadTerminals = useEnvironmentScope(terminalEnvironmentId, AuthTerminalReadScope);
+  const runningTerminal = useAtomValue(
+    terminalEnvironment.runningThreadIds(canReadTerminals ? terminalEnvironmentId : null),
+    (ids) => ids.has(thread.id),
+  );
   const liveHostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
   const hostPressure = props.preview ? null : liveHostPressure;
   const firstIssue = thread.issues?.[0];
@@ -1690,7 +1701,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             },
           )}`
         : null;
-  const baseAccessibilityLabel = threadListRowAccessibilityLabel(
+  const threadLabel = threadListRowAccessibilityLabel(
     {
       title: thread.title,
       variant,
@@ -1705,6 +1716,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
+  const baseAccessibilityLabel = runningTerminal
+    ? `${threadLabel}, ${m(msg("Running terminals"))}`
+    : threadLabel;
   const rowAccessibilityLabel =
     hostPressure === null
       ? baseAccessibilityLabel
@@ -2418,6 +2432,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           earlier: providerStack.slice(0, -1),
         }
       : null,
+    runningTerminal: props.preview ? status === "working" : runningTerminal,
     subagents: thread.runningSubagentCount ?? 0,
     timeLabel,
     metrics,
@@ -2827,6 +2842,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               }
             />
           ) : null}
+          {runningTerminal ? <RunningTerminalIcon /> : null}
           {showsSlimIssues
             ? threadRowItemNode({ id: "issues", form: null, key: "issues" }, rowItemContent, m)
             : null}
@@ -2968,6 +2984,14 @@ export function useThreadRowMetrics() {
   };
 }
 
+function RunningTerminalIcon() {
+  return (
+    <Text className="font-mono text-sm text-adaptive-emerald-600-400" numberOfLines={1}>
+      {">_"}
+    </Text>
+  );
+}
+
 /** What a thread row shows for each layout item, so the list and the settings preview match. */
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
@@ -3000,7 +3024,7 @@ export interface ThreadRowItemContent {
     /** Providers the thread was handed off from, oldest first. */
     readonly earlier?: ReadonlyArray<ThreadListProvider>;
   } | null;
-  /** Subagents the thread is running. */
+  readonly runningTerminal: boolean;
   readonly subagents: number;
   readonly timeLabel: string;
   readonly metrics: ThreadRowMetrics;
@@ -3241,7 +3265,7 @@ export function threadRowItemNode(
     case "spacer":
       return <View className="flex-1" />;
     case "terminals":
-      return null;
+      return content.runningTerminal ? <RunningTerminalIcon /> : null;
   }
 }
 

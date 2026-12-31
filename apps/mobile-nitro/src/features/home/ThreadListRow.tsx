@@ -1,3 +1,6 @@
+import { AuthTerminalReadScope } from "@t3tools/contracts/auth";
+import { useAtomValue } from "@effect/atom-react";
+import { terminalEnvironment } from "../../state/terminal.ts";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -78,7 +81,7 @@ import { beginNewChat, updateNewChat } from "../../state/newChat.ts";
 import { threadHandoffEnvironment } from "../../state/peerLinks.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentServerConfigsAtom, useNowAfter } from "../../state/threadList.ts";
 import { environmentThreadShells, warmThread } from "../../state/threads.ts";
 import { type MenuEntry, ContextMenu } from "../../ui/ContextMenu.tsx";
@@ -106,6 +109,7 @@ import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
   HighlightedTitle,
   renderThreadRowToken,
+  RunningTerminalIcon,
   searchTitleParts,
   ThreadRowLines,
   type ThreadRowItemContent,
@@ -733,6 +737,7 @@ type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
 /** What a listed card reads and does beyond drawing its thread. */
 interface ThreadCardLive {
+  readonly runningTerminal: boolean;
   readonly hostPressure: ThreadHostPressureNote | null;
   readonly onOpenPullRequest: (pr: ThreadPrBadge) => void;
   readonly onOpenIssues: (() => void) | undefined;
@@ -798,6 +803,7 @@ function slimIssuesContent(
     environmentLabel: null,
     environmentMachine: undefined,
     agents: null,
+    runningTerminal: false,
     subagents: 0,
     timeLabel: "",
   };
@@ -884,6 +890,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         environmentLabel: context.environmentLabel,
         environmentMachine: context.machine,
         agents: provider,
+        runningTerminal: live?.runningTerminal ?? card.status === "working",
         subagents: thread.runningSubagentCount ?? 0,
         timeLabel: props.timeLabel,
       }}
@@ -1158,6 +1165,7 @@ function defaultThreadCard(
         ) : (
           <View layout={FLEX_ONE_LAYOUT} />
         )}
+        {live.runningTerminal ? <RunningTerminalIcon color={theme.online} /> : null}
         <Pressable
           isUserInteractionEnabled={pr !== null}
           onPress={() => {
@@ -1584,6 +1592,13 @@ function ThreadListRowView(props: ThreadRowData) {
       </View>
     ) : null;
 
+  const showTerminals = !context.rowLayout.hidden.some((token) => token.id === "terminals");
+  const terminalEnvironmentId = showTerminals ? thread.environmentId : null;
+  const canReadTerminals = useEnvironmentScope(terminalEnvironmentId, AuthTerminalReadScope);
+  const runningTerminal = useAtomValue(
+    terminalEnvironment.runningThreadIds(canReadTerminals ? terminalEnvironmentId : null),
+    (ids) => ids.has(thread.id),
+  );
   const hostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
   const projectTitle = project?.title ?? "";
   const openThread = () => {
@@ -1625,6 +1640,7 @@ function ThreadListRowView(props: ThreadRowData) {
           });
         };
   const live: ThreadCardLive = {
+    runningTerminal,
     hostPressure,
     onOpenPullRequest: (pr) => {
       if (selectionMode) return;
@@ -1809,6 +1825,7 @@ function ThreadListRowView(props: ThreadRowData) {
             {...(tone.status === null ? {} : { color: tone.status })}
           />
         )}
+        {runningTerminal ? <RunningTerminalIcon color={theme.online} /> : null}
         {showsSlimIssues
           ? renderThreadRowToken(
               SLIM_ISSUES_TOKEN,

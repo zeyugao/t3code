@@ -22,7 +22,6 @@ import {
   sidebarRowItemForms,
   sidebarRowLayoutEditedAt,
   storedSidebarRowLayout,
-  withoutSidebarRowItem,
   type SidebarRowItemForm,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -206,7 +205,6 @@ export function ThreadRowsScreen() {
     },
   ] as const;
   const layout = resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
-  const rowLayout = withoutSidebarRowItem(layout, "terminals");
   const isDefault = isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT);
   const sameHeight = layout.keepLines.length > 0;
 
@@ -454,7 +452,7 @@ export function ThreadRowsScreen() {
                       searchMatch: undefined,
                       searchQuery: "",
                       titleQuery: "",
-                      rowLayout,
+                      rowLayout: layout,
                       selected,
                     },
                   },
@@ -475,7 +473,7 @@ export function ThreadRowsScreen() {
             )}
           >
             {LINES.map((line) => {
-              const tokens = rowLayout[line];
+              const tokens = layout[line];
               return (
                 <View
                   key={line}

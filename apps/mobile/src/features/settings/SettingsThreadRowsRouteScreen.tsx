@@ -21,7 +21,6 @@ import {
   sidebarRowItemForms,
   sidebarRowLayoutEditedAt,
   storedSidebarRowLayout,
-  withoutSidebarRowItem,
   type SidebarRowItemForm,
   type SidebarRowLayout,
   type SidebarRowToken,
@@ -122,6 +121,7 @@ function useSampleChipContent(): ThreadRowItemContent {
       iconUrl: null,
       nameLabel: null,
     },
+    runningTerminal: true,
     subagents: 2,
     timeLabel: formatCompactRelativeTime(
       new Date(SAMPLE_NOW - 3 * HOUR).toISOString(),
@@ -280,8 +280,6 @@ export function SettingsThreadRowsRouteScreen() {
     AsyncResult.isSuccess(preferences) ? (preferences.value.threadRowLayout ?? {}) : {},
     MOBILE_DEFAULT_STORED_LAYOUT,
   );
-  // The thread list does not track terminals, so the preview leaves them out as the list does.
-  const rowLayout = withoutSidebarRowItem(layout, "terminals");
   // Each edit reads the newest saved layout, so quick changes never undo one another.
   const edit = (change: (current: SidebarRowLayout) => SidebarRowLayout) => {
     void save({
@@ -400,7 +398,7 @@ export function SettingsThreadRowsRouteScreen() {
                     showsEnvironments ? (sample.remote ? remoteLabel : localLabel) : null
                   }
                   environmentMachine={showsEnvironments && sample.remote ? "laptop" : localMachine}
-                  rowLayout={rowLayout}
+                  rowLayout={layout}
                   selected={sample.thread.id === selectedId}
                   showTrailingDivider={index < samples.length - 1}
                   onSelectThread={(selectedThread) =>

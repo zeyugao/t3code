@@ -81,8 +81,8 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  bottom: ["environment:wide", "spacer", "terminals", "pullRequest", "agents"],
+  hidden: ["projectName", "branch:wide", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
 
@@ -255,7 +255,7 @@ export function insertSidebarRowSpacer(
   return { layout: next, key };
 }
 
-/** Hides an item without saving, as mobile does for terminals, which its list does not track. */
+/** Hides an item without saving. */
 export function withoutSidebarRowItem(
   layout: SidebarRowLayout,
   id: SidebarRowItemId,
