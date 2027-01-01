@@ -142,7 +142,7 @@ export interface TimelineActions {
   readonly workspaceRoot: string | null;
   readonly canQuote: boolean;
   readonly canQuoteBase: boolean;
-  readonly onQuote: (citation: AssistantCitation) => void;
+  readonly onQuote: (citation: AssistantCitation, focusComment?: boolean) => void;
   readonly copyWorkRow: (
     request: Omit<WorkRowCopyRequest, "fetchTurnItem">,
     onCopied?: (rowId: string) => void,
@@ -1032,7 +1032,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
                   threadId: threadRef.threadId,
                   messageId: message.id,
                   markdown: text,
-                  onCite: onQuote,
+                  onCite: (citation) => onQuote(citation, false),
                 })
               }
               accessibilityTitle={m(msg("Quote message"))}
@@ -1898,7 +1898,7 @@ function ProposedPlan(props: { readonly planId: string; readonly markdown: strin
                   threadId: threadRef.threadId,
                   messageId: MessageId.make(props.planId),
                   markdown: stripDisplayedPlanMarkdown(props.markdown),
-                  onCite: onQuote,
+                  onCite: (citation) => onQuote(citation, false),
                 })
               }
               accessibilityTitle={m(msg("Quote message"))}
@@ -2189,7 +2189,7 @@ function SentMessageEntry(props: { readonly itemId: string; readonly text: strin
                   threadId: threadRef.threadId,
                   messageId: MessageId.make(props.itemId),
                   markdown: props.text,
-                  onCite: onQuote,
+                  onCite: (citation) => onQuote(citation, false),
                 })
               }
               accessibilityTitle={m(msg("Quote message"))}

@@ -30,6 +30,8 @@ export interface SheetProps {
   readonly onCloseRequest?: (() => void) | undefined;
   /** The trailing action of a form, such as Save. The close button then leads and cancels. */
   readonly confirm?: AppBarConfirm;
+  /** Overrides only the header's cancel button, leaving swipe and Back to dismiss normally. */
+  readonly onCancel?: () => void;
   /** Opens at full height, for a long form. */
   readonly fullHeight?: boolean;
   /** From the first pushed to the one on top. */

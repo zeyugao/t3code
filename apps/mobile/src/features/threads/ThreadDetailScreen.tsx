@@ -1879,7 +1879,6 @@ function ThreadDetailBody(
       );
       return false;
     }
-    composerEditorRef.current?.focus();
     return true;
   });
 

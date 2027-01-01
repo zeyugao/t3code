@@ -65,8 +65,8 @@ export function Sheet(props: SheetProps) {
     icon: { name: "xmark" as const, type: "sfSymbol" as const },
     accessibilityLabel: confirm ? gt`Cancel` : gt`Close ${{ title: props.title }}`,
     identifier: `app-sheet-close-${screenId}`,
-    disabled: props.dismissDisabled,
-    onPress: close,
+    disabled: props.onCancel ? false : props.dismissDisabled,
+    onPress: props.onCancel ?? close,
   };
 
   return (

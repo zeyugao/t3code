@@ -56,7 +56,11 @@ export function Sheet(props: SheetProps) {
                 title={props.title}
                 hideBottomBorder
                 {...(confirm
-                  ? { confirm, onClose: close, closeAccessibilityLabel: gt`Cancel` }
+                  ? {
+                      confirm,
+                      onClose: props.onCancel ?? close,
+                      closeAccessibilityLabel: gt`Cancel`,
+                    }
                   : { onBack: close })}
               />
             )}

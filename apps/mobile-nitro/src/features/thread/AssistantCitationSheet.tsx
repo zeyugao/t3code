@@ -19,7 +19,15 @@ import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import type { StackNavigationProp } from "nitro-ui-navigation";
-import { MaskedView, renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
+import {
+  MaskedView,
+  renderRoot,
+  Text,
+  TextInput,
+  type TextInputRef,
+  View,
+  ViewController,
+} from "nitro-ui-renderer";
 
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { currentFormattingLocale, m as mNow, useMessages } from "../../i18n/messages.ts";
@@ -67,6 +75,8 @@ type CitationSheetTarget =
       readonly kind: "view";
       readonly session: number;
       readonly citation: AssistantCitation;
+      readonly focusComment?: boolean;
+      readonly draftComment?: string;
       readonly onRemove?: () => void;
       readonly onCommentChange?: (comment: string) => void;
       readonly canChangeComment?: (comment: string) => boolean;
@@ -101,13 +111,25 @@ function presentCitationSheet(target: CitationSheetTarget, title: string) {
   }
   uikit().presentSheet(
     sheet,
-    title,
+    target.kind === "view" && target.onCommentChange ? "" : title,
     "",
     () => {},
     () => {
-      if (appAtomRegistry.get(sheetTargetAtom)?.session === target.session) {
-        appAtomRegistry.set(sheetTargetAtom, null);
+      // Explicit actions clear the target before dismissing. Only a native dismissal saves here.
+      const current = appAtomRegistry.get(sheetTargetAtom);
+      if (current?.session !== target.session) return;
+      if (
+        current.kind === "view" &&
+        current.draftComment !== undefined &&
+        current.draftComment.trim() !== (current.citation.comment ?? "")
+      ) {
+        if (current.canChangeComment?.(current.draftComment) === false) {
+          presentCitationSheet({ ...current, session: ++sessions, focusComment: true }, title);
+          return;
+        }
+        current.onCommentChange?.(current.draftComment);
       }
+      appAtomRegistry.set(sheetTargetAtom, null);
     },
   );
 }
@@ -120,6 +142,7 @@ function dismissCitationSheet(session: number) {
 
 /** Opens apps/mobile's AssistantCitationSheet for an existing citation chip or link. */
 export function openAssistantCitationSheet(input: {
+  readonly focusComment?: boolean;
   readonly citation: AssistantCitation;
   readonly onRemove?: () => void;
   readonly onCommentChange?: (comment: string) => void;
@@ -282,6 +305,12 @@ function CitationSheetHost() {
       <AssistantCitationSheetContent
         key={target.session}
         citation={target.citation}
+        focusComment={target.focusComment === true}
+        draftComment={target.draftComment ?? target.citation.comment ?? ""}
+        onEdit={(draftComment) => {
+          if (appAtomRegistry.get(sheetTargetAtom)?.session === target.session)
+            appAtomRegistry.set(sheetTargetAtom, { ...target, draftComment });
+        }}
         onClose={() => dismissCitationSheet(target.session)}
         onRemove={
           target.onRemove
@@ -341,7 +370,14 @@ function ActionRow(props: {
   );
 }
 
+function focusOnMount(input: TextInputRef | null) {
+  input?.focus();
+}
+
 function AssistantCitationSheetContent(props: {
+  readonly focusComment: boolean;
+  readonly draftComment: string;
+  readonly onEdit: (comment: string) => void;
   readonly citation: AssistantCitation;
   readonly onClose: () => void;
   readonly onRemove?: (() => void) | undefined;
@@ -352,7 +388,7 @@ function AssistantCitationSheetContent(props: {
   const theme = useTheme();
   const m = useMessages();
   const { citation } = props;
-  const [comment, setComment] = useState(citation.comment ?? "");
+  const comment = props.draftComment;
   const commentChanged = comment.trim() !== (citation.comment ?? "");
   const commentTooLong = commentChanged && props.canChangeComment?.(comment) === false;
 
@@ -365,114 +401,148 @@ function AssistantCitationSheetContent(props: {
   };
 
   return (
-    <ScrollPage
-      lazy
-      gap={20}
-      paddingTop={16}
-      paddingBottom={24}
-      paddingHorizontal={20}
-      background={theme.sheet}
-    >
-      <View
-        layout={{ flexDirection: "row", gap: 12, padding: 16 }}
-        style={{ background: theme.groupedCard, cornerRadius: 16 }}
-      >
-        <View layout={{ width: 4 }} style={{ background: theme.primary, cornerRadius: 2 }} />
-        <View layout={{ flex: 1, gap: 4 }}>
-          {citation.prefix ? (
-            <Text fontSize={14} lineHeight={20} color={theme.muted}>
-              {contextBefore(citation.prefix)}
-            </Text>
-          ) : null}
-          <Text fontSize={15} lineHeight={22} fontWeight="medium" color={theme.foreground}>
-            {citation.text}
-          </Text>
-          {citation.suffix ? (
-            <Text fontSize={14} lineHeight={20} color={theme.muted}>
-              {contextAfter(citation.suffix)}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-
+    <View layout={{ flex: 1 }} style={{ background: theme.sheet }}>
       {props.onCommentChange ? (
-        <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
-          <View layout={{ padding: 12, gap: 8 }}>
-            <TextInput
-              multiline
-              defaultValue={comment}
-              placeholder={m(msg("Add an optional comment…"))}
-              onTextChanged={(change) =>
-                setComment(change.text.slice(0, ASSISTANT_CITATION_MAX_COMMENT_LENGTH))
-              }
-              layout={{ minHeight: 84, height: undefined }}
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: 16,
+            paddingTop: 16,
+            paddingBottom: 4,
+          }}
+        >
+          <Pressable
+            accessibilityTitle={m(msg("Cancel"))}
+            onPress={props.onClose}
+            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            style={{ background: theme.groupedCard, cornerRadius: 22 }}
+          >
+            <Icon name="xmark" size={18} color={theme.foreground} />
+          </Pressable>
+          <Text fontSize={17} fontWeight="semibold" color={theme.foreground}>
+            {m(msg({ context: "noun, a quoted passage" })`Quote`)}
+          </Text>
+          <Pressable
+            accessibilityTitle={m(msg("Save"))}
+            onPress={saveAndClose}
+            disabled={commentTooLong}
+            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            style={{
+              background: commentTooLong ? theme.subtleStrong : theme.primary,
+              cornerRadius: 22,
+            }}
+          >
+            <Icon
+              name="checkmark"
+              size={19}
+              color={commentTooLong ? theme.muted : theme.primaryForeground}
             />
-            {commentTooLong ? (
-              <Text fontSize={13} color={theme.danger}>
-                {m(
-                  msg(
-                    "This comment makes the message too long to send. Shorten it to save and close.",
-                  ),
-                )}
+          </Pressable>
+        </View>
+      ) : null}
+      <ScrollPage
+        lazy
+        gap={20}
+        paddingTop={16}
+        paddingBottom={24}
+        paddingHorizontal={20}
+        background={theme.sheet}
+      >
+        <View
+          layout={{ flexDirection: "row", gap: 12, padding: 16 }}
+          style={{ background: theme.groupedCard, cornerRadius: 16 }}
+        >
+          <View layout={{ width: 4 }} style={{ background: theme.primary, cornerRadius: 2 }} />
+          <View layout={{ flex: 1, gap: 4 }}>
+            {citation.prefix ? (
+              <Text fontSize={14} lineHeight={20} color={theme.muted}>
+                {contextBefore(citation.prefix)}
               </Text>
             ) : null}
-            {commentChanged ? (
-              <Button
-                label={m(msg("Save comment"))}
-                tone="primary"
-                compact
-                disabled={commentTooLong}
-                onPress={saveAndClose}
-              />
+            <Text fontSize={15} lineHeight={22} fontWeight="medium" color={theme.foreground}>
+              {citation.text}
+            </Text>
+            {citation.suffix ? (
+              <Text fontSize={14} lineHeight={20} color={theme.muted}>
+                {contextAfter(citation.suffix)}
+              </Text>
             ) : null}
           </View>
-        </GroupedSection>
-      ) : citation.comment ? (
-        <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
-          <View layout={{ padding: 16 }}>
-            <Text fontSize={15} lineHeight={22} color={theme.foreground}>
-              {citation.comment}
-            </Text>
-          </View>
-        </GroupedSection>
-      ) : null}
+        </View>
 
-      <GroupedSection>
-        {[
-          ...(props.onOpenThread
-            ? [
-                <ActionRow
-                  key="go"
-                  icon="arrow.up.right"
-                  label={m(msg("Go to message"))}
-                  onPress={() => {
-                    if (commentTooLong) return;
-                    saveAndClose();
-                    props.onOpenThread?.(citation);
-                  }}
-                />,
-              ]
-            : []),
-          <ActionRow
-            key="copy"
-            icon="doc.on.doc"
-            label={m(msg("Copy quote"))}
-            onPress={() => copyText(citation.text)}
-          />,
-          ...(props.onRemove
-            ? [
-                <ActionRow
-                  key="remove"
-                  icon="trash"
-                  label={m(msg("Remove from draft"))}
-                  destructive
-                  onPress={props.onRemove}
-                />,
-              ]
-            : []),
-        ]}
-      </GroupedSection>
-    </ScrollPage>
+        {props.onCommentChange ? (
+          <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
+            <View layout={{ padding: 12, gap: 8 }}>
+              <TextInput
+                ref={props.focusComment ? focusOnMount : undefined}
+                multiline
+                defaultValue={comment}
+                placeholder={m(msg("Add an optional comment…"))}
+                onTextChanged={(change) =>
+                  props.onEdit(change.text.slice(0, ASSISTANT_CITATION_MAX_COMMENT_LENGTH))
+                }
+                layout={{ minHeight: 84, height: undefined }}
+              />
+              {commentTooLong ? (
+                <Text fontSize={13} color={theme.danger}>
+                  {m(
+                    msg(
+                      "This comment makes the message too long to send. Shorten it to save and close.",
+                    ),
+                  )}
+                </Text>
+              ) : null}
+            </View>
+          </GroupedSection>
+        ) : citation.comment ? (
+          <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
+            <View layout={{ padding: 16 }}>
+              <Text fontSize={15} lineHeight={22} color={theme.foreground}>
+                {citation.comment}
+              </Text>
+            </View>
+          </GroupedSection>
+        ) : null}
+
+        <GroupedSection>
+          {[
+            ...(props.onOpenThread
+              ? [
+                  <ActionRow
+                    key="go"
+                    icon="arrow.up.right"
+                    label={m(msg("Go to message"))}
+                    onPress={() => {
+                      if (commentTooLong) return;
+                      saveAndClose();
+                      props.onOpenThread?.(citation);
+                    }}
+                  />,
+                ]
+              : []),
+            <ActionRow
+              key="copy"
+              icon="doc.on.doc"
+              label={m(msg("Copy quote"))}
+              onPress={() => copyText(citation.text)}
+            />,
+            ...(props.onRemove
+              ? [
+                  <ActionRow
+                    key="remove"
+                    icon="trash"
+                    label={m(msg("Remove from draft"))}
+                    destructive
+                    onPress={props.onRemove}
+                  />,
+                ]
+              : []),
+          ]}
+        </GroupedSection>
+      </ScrollPage>
+    </View>
   );
 }
 

@@ -3,9 +3,9 @@ import {
   type AssistantCitation,
 } from "@t3tools/contracts/assistantCitations";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { T, useGT } from "gt-react-native";
-import { Platform, ScrollView, TextInput, View } from "react-native";
+import { Platform, ScrollView, TextInput, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOpenLinkedThread } from "../features/threads/useOpenLinkedThread";
 import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
@@ -36,6 +36,7 @@ function contextAfter(suffix: string) {
 
 export function AssistantCitationSheet(props: {
   readonly citation: AssistantCitation;
+  readonly focusComment?: boolean;
   readonly onClose: () => void;
   readonly onRemove?: () => void;
   readonly onCommentChange?: (comment: string) => void;
@@ -45,9 +46,11 @@ export function AssistantCitationSheet(props: {
   const openLinkedThread = useOpenLinkedThread();
   const insets = useSafeAreaInsets();
   const citation = props.citation;
+  const input = useRef<TextInputInstance>(null);
   const [comment, setComment] = useState(citation.comment ?? "");
   const commentChanged = comment.trim() !== (citation.comment ?? "");
   const commentTooLong = commentChanged && props.canChangeComment?.(comment) === false;
+  const [closing, setClosing] = useState<"cancel" | "save" | null>(null);
   const close = () => {
     if (commentTooLong) return;
     if (props.onCommentChange && commentChanged) {
@@ -58,7 +61,19 @@ export function AssistantCitationSheet(props: {
   return (
     <Sheet
       title={gt({ context: "noun, a quoted passage" })`Quote`}
-      onClose={close}
+      onShown={props.focusComment ? () => input.current?.focus() : undefined}
+      open={closing === null}
+      onClose={closing === "cancel" ? props.onClose : close}
+      {...(props.onCommentChange
+        ? {
+            onCancel: () => setClosing("cancel"),
+            confirm: {
+              label: gt`Save`,
+              disabled: commentTooLong,
+              onPress: () => setClosing("save"),
+            },
+          }
+        : {})}
       dismissDisabled={commentTooLong}
     >
       <ScrollView
@@ -83,6 +98,7 @@ export function AssistantCitationSheet(props: {
         {props.onCommentChange ? (
           <ListSection title={gt({ context: "noun" })`Comment`}>
             <TextInput
+              ref={input}
               accessibilityLabel={gt`Comment on quote`}
               placeholder={gt`Add an optional comment…`}
               placeholderTextColorClassName="accent-foreground-muted"

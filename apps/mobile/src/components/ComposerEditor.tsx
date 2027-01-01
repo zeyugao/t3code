@@ -11,7 +11,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { resolveComposerChipRange } from "@t3tools/shared/composerInlineTokens";
@@ -30,6 +30,7 @@ import {
   cutComposerDraftImageIds,
   getComposerDraftAfterSelection,
   getComposerDraftSnapshot,
+  insertedCitationAtom,
   insertComposerDraftContext,
   insertComposerDraftText,
   rememberComposerDraftSelection,
@@ -108,7 +109,20 @@ export function ComposerEditor({
     end: number;
     original: string;
     generation: number;
+    focusComment?: boolean;
   } | null>(null);
+  const openInsertedCitation = useEffectEvent(
+    (chip: Omit<NonNullable<typeof opened>, "generation">) => {
+      setOpened({ ...chip, generation: readResetGeneration(), focusComment: true });
+    },
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listen for Cite actions from the timeline and attachment preview
+  useEffect(() => {
+    if (!draftKey) return;
+    return appAtomRegistry.subscribe(insertedCitationAtom(draftKey), (chip) => {
+      if (chip) openInsertedCitation(chip);
+    });
+  }, [draftKey]);
   const selected = opened && opened.generation === readResetGeneration() ? opened : null;
   const linkedEnvironments = useLinkedEnvironments(environmentId ?? null);
   const models = useModelMentions(environmentId ?? draft.project?.environmentId, props.value);
@@ -341,6 +355,7 @@ export function ComposerEditor({
       {selectedCitation ? (
         <AssistantCitationSheet
           citation={selectedCitation}
+          focusComment={selected?.focusComment === true}
           onClose={() => setOpened(null)}
           onRemove={removeSelected}
           onCommentChange={commentSelectedCitation}

@@ -1644,12 +1644,25 @@ export function setComposerDraftText(draftKey: string, value: string): void {
   scheduleUnusedComposerAttachmentCleanup(removed);
 }
 
+export const insertedCitationAtom = Atom.family((_draftKey: string) =>
+  Atom.make<{ source: string; original: string; start: number; end: number } | null>(null),
+);
+
 export function insertComposerCitation(draftKey: string, citation: AssistantCitation) {
   const target = captureComposerDraftInsertion(draftKey);
-  const value = `${leadingBoundary(target.text, target.start)}${serializeAssistantCitation(citation)} `;
+  const prefix = leadingBoundary(target.text, target.start);
+  const source = serializeAssistantCitation(citation);
+  const value = `${prefix}${source} `;
   const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
   if (!assistantCitationDraftWithinLimit(text)) return false;
   insertComposerDraftText(draftKey, value, target);
+  const start = target.start + prefix.length;
+  appAtomRegistry.set(insertedCitationAtom(draftKey), {
+    source,
+    original: text,
+    start,
+    end: start + source.length,
+  });
   return true;
 }
 
