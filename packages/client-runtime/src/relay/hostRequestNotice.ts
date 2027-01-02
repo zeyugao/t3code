@@ -42,5 +42,5 @@ export function hostRequestPollMs(
 ) {
   return notice?.kind === "review" || (approval && now - approval.at < 3 * 60_000)
     ? 10_000
-    : 60_000;
+    : 5 * 60_000;
 }

@@ -147,11 +147,12 @@ describe("hostRequestNotice", () => {
   });
 
   it("skips a stale approval and requests filed during a mute even after it ends", () => {
+    expect(hostRequestPollMs(state, null, now)).toBe(5 * 60_000);
     const approved = { ...state, approval: { requestId: first.requestId, at: now } };
     const next = hostRequestNotice(approved, [first, newer], now);
     expect(next).toEqual({ kind: "toast", request: newer });
     expect(hostRequestPollMs(approved, next, now)).toBe(10_000);
-    expect(hostRequestPollMs(approved, next, now + 4 * 60_000)).toBe(60_000);
+    expect(hostRequestPollMs(approved, next, now + 4 * 60_000)).toBe(5 * 60_000);
     expect(hostRequestNotice({ ...state, mutedUntil: now + 1 }, [first], now + 2)).toBeNull();
   });
 });
