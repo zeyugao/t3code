@@ -184,33 +184,41 @@ export const makeRelayHttpEffect = <E, R>(layerApp: Layer.Layer<RelayHttpAppProv
     ),
   );
 
-export const runRelayCronPrune = Effect.partition(
+const pruneTasks = [
+  [5, LiveActivities.LiveActivities.use((activities) => activities.clearExpiredAggregates)],
+  [30, DpopProofs.DpopProofReplay.use((proofs) => proofs.pruneExpired)],
+  [30, AgentActivityRows.AgentActivityRows.use((rows) => rows.prune)],
+  [60, DeliveryAttempts.DeliveryAttempts.use((attempts) => attempts.pruneExpired)],
+  [360, HostRequests.HostRequests.use((requests) => requests.pruneExpired)],
+  [360, Devices.Devices.use((devices) => devices.pruneTokenless)],
+  [360, EnvironmentLinks.EnvironmentLinks.use((links) => links.pruneRevoked)],
   [
-    DpopProofs.DpopProofReplay.use((proofs) => proofs.pruneExpired),
-    AgentActivityRows.AgentActivityRows.use((rows) => rows.prune),
-    DeliveryAttempts.DeliveryAttempts.use((attempts) => attempts.pruneExpired),
-    HostRequests.HostRequests.use((requests) => requests.pruneExpired),
-    LiveActivities.LiveActivities.use((activities) => activities.clearExpiredAggregates),
-    Devices.Devices.use((devices) => devices.pruneTokenless),
-    EnvironmentLinks.EnvironmentLinks.use((links) => links.pruneRevoked),
+    360,
     EnvironmentCredentials.EnvironmentCredentials.use((credentials) => credentials.pruneRevoked),
   ],
-  (cleanup) => Unify.unify(cleanup),
-  { concurrency: "unbounded" },
-).pipe(
-  Effect.flatMap(([, failures]) =>
-    failures.length > 0
-      ? Effect.logWarning("Failed to prune expired relay state", {
-          failures: failures.map((failure) => failure._tag),
-        })
-      : Effect.void,
-  ),
-  Effect.catchCause((cause) =>
-    Cause.hasInterrupts(cause)
-      ? Effect.interrupt
-      : Effect.logWarning("Failed to prune expired relay state", { cause }),
-  ),
-);
+] as const;
+
+export const runRelayCronPrune = (scheduledTime: number) => {
+  const minute = Math.floor(scheduledTime / 60_000);
+  return Effect.partition(
+    pruneTasks.filter(([intervalMinutes]) => minute % intervalMinutes === 0),
+    ([, cleanup]) => Unify.unify(cleanup),
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.flatMap(([, failures]) =>
+      failures.length > 0
+        ? Effect.logWarning("Failed to prune expired relay state", {
+            failures: failures.map((failure) => failure._tag),
+          })
+        : Effect.void,
+    ),
+    Effect.catchCause((cause) =>
+      Cause.hasInterrupts(cause)
+        ? Effect.interrupt
+        : Effect.logWarning("Failed to prune expired relay state", { cause }),
+    ),
+  );
+};
 
 export const runRelayCronAccountDeletions = AccountDeletion.AccountDeletion.pipe(
   Effect.flatMap((accounts) => accounts.processPending.pipe(Effect.timeout("2 minutes"))),

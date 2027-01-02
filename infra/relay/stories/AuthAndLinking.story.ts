@@ -175,7 +175,8 @@ describe("Spec: Auth, Linking, DPoP, and Headless Host Enrollment", () => {
       const box = Story.Host.ref("env-dpop");
       const dpop = Story.Dpop.ref("mobile");
 
-      return story(
+      // The proof cleanup runs at noon, 310 seconds into the scenario.
+      return Story.make({ name: "dpop-replay", startTime: Story.DEFAULT_START_TIME - 310_000 })(
         Story.User.link(alice, box),
         Story.User.exchangeDpop(alice, {
           dpop,
@@ -293,6 +294,7 @@ describe("Spec: Auth, Linking, DPoP, and Headless Host Enrollment", () => {
             );
           }),
         ),
+        Story.advance("355 minutes"),
         Story.cron(),
         Story.expect("only 31d revoked credential pruned", ({ ctx }) =>
           Effect.promise(() => ctx.db.select().from(RelaySchema.relayEnvironmentCredentials)).pipe(

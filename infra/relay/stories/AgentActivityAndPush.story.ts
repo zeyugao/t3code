@@ -344,7 +344,9 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
         pushToken: "push-replay-1",
         preferences: { liveActivitiesEnabled: false },
       });
-      const updatedAt = DateTime.formatIso(DateTime.makeUnsafe(Story.DEFAULT_START_TIME + 605_000));
+      // The first prune falls at noon, 608 seconds into the replay scenario.
+      const startTime = Story.DEFAULT_START_TIME - 608_000;
+      const updatedAt = DateTime.formatIso(DateTime.makeUnsafe(startTime + 605_000));
       const completed = { phase: "completed", headline: "All green", updatedAt } as const;
       const expectRows = (label: string, expected: ReadonlyArray<string>) =>
         Story.expect(label, ({ ctx }) =>
@@ -359,7 +361,7 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
           ),
         );
 
-      return story(
+      return Story.make({ name: "activity-replay", startTime })(
         Story.User.link(alice, box, { managedTunnelsEnabled: false }),
         Story.User.registerDevice(alice, pad),
         Story.ok(),
@@ -440,7 +442,7 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
           "windowed:removed",
         ]),
 
-        Story.advance("31 minutes"),
+        Story.advance("1 hour"),
         Story.cron(),
         expectRows("expired guards are pruned", []),
       );
@@ -626,6 +628,13 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
         Story.do("seed expired and fresh rows across activity, devices, LA, and links", ({ ctx }) =>
           Effect.gen(function* () {
             yield* Effect.promise(() =>
+              ctx.db.insert(RelaySchema.relayDeliveryAttempts).values({
+                id: "old-attempt",
+                createdAt: daysAgo(2),
+                kind: "alert",
+              }),
+            );
+            yield* Effect.promise(() =>
               ctx.db.insert(RelaySchema.relayAgentActivityRows).values([
                 {
                   environmentId: envPrune,
@@ -792,6 +801,43 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
             );
           }),
         ),
+        Story.advance("5 minutes"),
+        Story.cron(),
+        Story.expect("the five-minute sweep leaves activity history alone", ({ ctx }) =>
+          Effect.gen(function* () {
+            const rows = yield* Effect.promise(() =>
+              ctx.db.select().from(RelaySchema.relayAgentActivityRows),
+            );
+            expect(rows).toHaveLength(3);
+          }),
+        ),
+        Story.advance("25 minutes"),
+        Story.cron(),
+        Story.expect("the half-hour sweep prunes activity but keeps revoked links", ({ ctx }) =>
+          Effect.gen(function* () {
+            const rows = yield* Effect.promise(() =>
+              ctx.db.select().from(RelaySchema.relayAgentActivityRows),
+            );
+            expect(rows.map((row) => row.threadId)).toEqual(["active-fresh"]);
+            const links = yield* Effect.promise(() =>
+              ctx.db.select().from(RelaySchema.relayEnvironmentLinks),
+            );
+            expect(links).toHaveLength(2);
+          }),
+        ),
+        Story.expect("delivery history survives the half-hour sweep", ({ ctx }) =>
+          Effect.promise(() => ctx.db.select().from(RelaySchema.relayDeliveryAttempts)).pipe(
+            Effect.map((rows) => expect(rows).toHaveLength(1)),
+          ),
+        ),
+        Story.advance("30 minutes"),
+        Story.cron(),
+        Story.expect("the hourly sweep prunes delivery history", ({ ctx }) =>
+          Effect.promise(() => ctx.db.select().from(RelaySchema.relayDeliveryAttempts)).pipe(
+            Effect.map((rows) => expect(rows).toHaveLength(0)),
+          ),
+        ),
+        Story.advance("5 hours"),
         Story.cron(),
         Story.expect("only fresh/active/recent records survive cron pruning", ({ ctx }) =>
           Effect.gen(function* () {

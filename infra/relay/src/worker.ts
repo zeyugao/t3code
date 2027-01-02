@@ -560,10 +560,10 @@ export const layer = Api.make(
       ),
     );
 
-    yield* Cloudflare.Workers.cron("*/5 * * * *", () =>
+    yield* Cloudflare.Workers.cron("*/5 * * * *", ({ scheduledTime }) =>
       Effect.all(
         [
-          RelayRuntime.runRelayCronPrune,
+          RelayRuntime.runRelayCronPrune(scheduledTime),
           RelayRuntime.runRelayCronAccountDeletions,
           Effect.gen(function* () {
             yield* DatabaseHealth.sample({
