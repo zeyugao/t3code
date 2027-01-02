@@ -77,7 +77,13 @@ it.each([
       if (outcome === "background") {
         const [task] = [...getRegistry().tasks.values()];
         if (task === undefined) throw new Error("Expected a background task");
-        expect(task).toMatchObject({ pid: 123, state: "running", logPath, toolCallId: "build" });
+        expect(task).toMatchObject({
+          pid: 123,
+          state: "running",
+          awaited: true,
+          logPath,
+          toolCallId: "build",
+        });
         expect(task.deadline).toBe(task.startedAt + timeout * 1000);
         controller.abort();
         expect(port.launch).toHaveBeenCalledTimes(1);

@@ -965,6 +965,9 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
           idleTimeoutMs: 30 * 60_000,
           hasPendingBackgroundWork: Effect.succeed(false),
           hasRunningDetachedCommand: Effect.sync(() => commandRunning),
+          hasIdleReleaseHold: Effect.sync(() =>
+            commandRunning ? ("process-bound" as const) : false,
+          ),
         },
       },
     });
@@ -988,6 +991,9 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
       Story.turnStarts(parent, /BUILD_STARTED/),
       Story.emit(Provider.turnCompleted(parent)),
 
+      Story.when(Thread.autoSettle(child)),
+      Story.rejected("OrchestratorDispatchError", /still has a running background command/),
+      Story.advance("31 minutes"),
       Story.when(Thread.autoSettle(child)),
       Story.rejected("OrchestratorDispatchError", /still has a running background command/),
       Story.projection(child, (p) => {

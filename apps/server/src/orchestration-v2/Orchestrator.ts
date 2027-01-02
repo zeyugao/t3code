@@ -2317,11 +2317,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // A delegate can deliver its result while a silent command still runs in the provider.
   // Allow one idle interval after the provider drops the wait. A command blocked on
   // stdin may never exit, so settlement sweeps must not renew the deadline.
-  const delegateCommandHoldsSettlement = Effect.fnUntraced(function* (
+  const commandHoldsSettlement = Effect.fnUntraced(function* (
     thread: OrchestrationV2AppThread,
     projection: Pick<OrchestrationV2ThreadProjection, "providerThreads" | "turnItems">,
   ) {
-    if (!isDelegatedAppThread(thread) || isProviderNativeSubagentThread(thread)) return false;
+    if (isProviderNativeSubagentThread(thread)) return false;
     const owner = projection.providerThreads.find((t) => t.id === thread.activeProviderThreadId);
     if (owner?.providerSessionId == null) return false;
     const running = projection.turnItems.some(
@@ -2341,6 +2341,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       runtime.hasRunningDetachedCommand === undefined
     )
       return false;
+    if (runtime.hasIdleReleaseHold && (yield* runtime.hasIdleReleaseHold) === "process-bound")
+      return true;
+    if (!isDelegatedAppThread(thread)) return false;
     const deadline = DateTime.toEpochMillis(owner.updatedAt) + runtime.idleTimeoutMs;
     if (DateTime.toEpochMillis(yield* DateTime.now) >= deadline) return false;
     return yield* runtime.hasRunningDetachedCommand.pipe(
@@ -6038,12 +6041,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       if (
         origin === "auto-settle" &&
-        (yield* delegateCommandHoldsSettlement(thread, projection).pipe(mapDispatchError(command)))
+        (yield* commandHoldsSettlement(thread, projection).pipe(mapDispatchError(command)))
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "The delegate still has a running background command.",
+          cause: "The thread still has a running background command.",
         });
       }
 

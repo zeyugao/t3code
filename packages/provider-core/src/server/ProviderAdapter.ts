@@ -946,8 +946,8 @@ export interface ProviderAdapterSessionRuntime {
   readonly holdsSkillHooks?: Effect.Effect<boolean>;
   /** A command can still report its exit after its wait expires. */
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
-  /** Defers automatic idle release only; explicit Stop or session replacement can still close the process. */
-  readonly hasIdleReleaseHold?: Effect.Effect<boolean>;
+  /** Defers idle release. Process-bound work survives the silent-pin limit. Explicit Stop and replacement still close the process. */
+  readonly hasIdleReleaseHold?: Effect.Effect<boolean | "process-bound">;
   /** Root-subscription probe; replacement checks opt in to subagents owned by the live process. */
   readonly hasPendingBackgroundWorkForThread?: (
     providerThread: OrchestrationV2ProviderThread,

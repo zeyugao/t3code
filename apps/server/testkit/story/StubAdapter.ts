@@ -44,6 +44,7 @@ export interface StoryProviderConfig {
   /** Commands the provider has when a turn starts, read as OpenCode reads its live list. */
   readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
+  readonly hasIdleReleaseHold?: ProviderAdapter.ProviderAdapterSessionRuntime["hasIdleReleaseHold"];
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   readonly idleTimeoutMs?: number;
   readonly continuationKey?: string;
@@ -198,6 +199,9 @@ export const make = (input: {
         ...(input.config.hasPendingBackgroundWork === undefined
           ? {}
           : { hasPendingBackgroundWork: input.config.hasPendingBackgroundWork }),
+        ...(input.config.hasIdleReleaseHold === undefined
+          ? {}
+          : { hasIdleReleaseHold: input.config.hasIdleReleaseHold }),
         ...(input.config.hasRunningDetachedCommand === undefined
           ? {}
           : { hasRunningDetachedCommand: input.config.hasRunningDetachedCommand }),

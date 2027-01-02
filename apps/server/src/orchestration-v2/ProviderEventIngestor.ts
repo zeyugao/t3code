@@ -766,11 +766,22 @@ export const layer: Layer.Layer<
               ];
             case "provider_thread.updated": {
               const threadId = input.event.providerThread.appThreadId ?? input.threadId;
-              const updated = yield* makeDomainEvent(input, {
+              const decoded = yield* makeDomainEvent(input, {
                 type: "provider-thread.updated",
                 threadId,
                 payload: input.event.providerThread,
               });
+              // The historical codec defaults an omitted roster to []. Pi metadata must
+              // leave the session's Bash roster alone, even across a terminal update.
+              let updated = decoded;
+              if (
+                decoded.type === "provider-thread.updated" &&
+                decoded.payload.driver === "pi" &&
+                input.event.providerThread.pendingBackgroundTasks === undefined
+              ) {
+                const { pendingBackgroundTasks: _roster, ...metadata } = decoded.payload;
+                updated = { ...decoded, payload: metadata };
+              }
               return input.event.retainedNativeTurnIds === undefined
                 ? [updated]
                 : [

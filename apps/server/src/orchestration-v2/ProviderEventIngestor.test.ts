@@ -7,6 +7,7 @@ import {
   PlanId,
   ProjectId,
   ProviderSessionId,
+  ProviderThreadId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -27,6 +28,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { makeProviderThread } from "../../testkit/PersistenceFixtures.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
@@ -143,6 +145,44 @@ describe("ProviderEventIngestor plan updates", () => {
 });
 
 describe("ProviderEventIngestor progress writes", () => {
+  it.effect("keeps an awaited Pi command through idle metadata until Bash clears it", () =>
+    Effect.gen(function* () {
+      yield* createThread;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const providerSessionId = ProviderSessionId.make("session-pi");
+      const providerInstanceId = ProviderInstanceId.make("pi");
+      const driver = ProviderDriverKind.make("pi");
+      const providerThread = makeProviderThread(
+        threadId,
+        ProviderThreadId.make("pt"),
+        yield* DateTime.now,
+        { providerSessionId, providerInstanceId, driver, status: "active" },
+      );
+      const ingest = (event: ProviderEventIngestor.ProviderEventIngestInput["event"]) =>
+        ingestor.ingestNormalized({ providerSessionId, providerInstanceId, threadId, event });
+      const update = { type: "provider_thread.updated" as const, driver, providerThread };
+      yield* ingest(update);
+      const tasks = [{ kind: "command" as const, taskId: "bg-34", awaited: true as const }];
+      const publish = (pendingBackgroundTasks: typeof tasks) =>
+        ingest({
+          ...update,
+          sessionScoped: true,
+          pendingBackgroundTasksOnly: true,
+          providerThread: { ...providerThread, pendingBackgroundTasks },
+        });
+      yield* publish(tasks);
+      const { pendingBackgroundTasks: _tasks, ...metadata } = providerThread;
+      yield* ingest({ ...update, providerThread: { ...metadata, status: "idle" } });
+      const read = store
+        .getThreadRecords(threadId, ["providerThreads"])
+        .pipe(Effect.map((records) => records.providerThreads[0]));
+      assert.deepInclude(yield* read, { status: "idle", pendingBackgroundTasks: tasks });
+      yield* publish([]);
+      assert.deepInclude(yield* read, { status: "idle", pendingBackgroundTasks: [] });
+    }).pipe(Effect.provide(layer)),
+  );
+
   it.effect(
     "stores tool nodes, command items and messages exactly as the JSON event codec encodes them",
     () =>

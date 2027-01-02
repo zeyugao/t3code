@@ -593,6 +593,8 @@ describe("PiAdapter", () => {
           if (roster.type === "provider_thread.updated")
             threadWithRunningBash = roster.providerThread;
         }
+        assert.isTrue(yield* runtime.hasRunningDetachedCommand!);
+        assert.equal(yield* runtime.hasIdleReleaseHold!, "process-bound");
         if (operation === "wait") {
           let ended = false;
           // Hold both replies until the entire batch arrives. The second task exits mid-request.
@@ -753,6 +755,8 @@ describe("PiAdapter", () => {
           task: { ...task, state: "exited", groupActive: false, exitCode: 7, tail: "done" },
         });
         const settled = yield* takeCommand("failed");
+        assert.isFalse(yield* runtime.hasRunningDetachedCommand!);
+        assert.isFalse(yield* runtime.hasIdleReleaseHold!);
         assert.propertyVal(settled, "sessionScoped", true);
         assert.isTrue(settled.type === "turn_item.updated");
         if (settled.type === "turn_item.updated")

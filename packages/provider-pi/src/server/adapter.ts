@@ -4536,7 +4536,21 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             asyncCompletionWakeHolds.size > 0 ||
             hasOutlivedOpenTools(),
         ),
-        hasIdleReleaseHold: Effect.sync(() => !closed && idleReleaseHeld),
+        hasRunningDetachedCommand: Effect.sync(
+          () =>
+            !closed &&
+            [...bashTasks.values()].some((task) => task.state === "running" || task.groupActive),
+        ),
+        hasIdleReleaseHold: Effect.sync(() => {
+          if (closed) return false;
+          if (
+            [...bashTasks.values()].some(
+              (task) => task.keepAlive && (task.state === "running" || task.groupActive),
+            )
+          )
+            return "process-bound" as const;
+          return idleReleaseHeld;
+        }),
         hasPendingBackgroundWorkForThread: (providerThread, probe) =>
           Effect.sync(
             () =>

@@ -274,6 +274,7 @@ function operations(ctx: ExtensionContext, run: Run, toolCallId: string) {
               (reason === "foreground-limit" || run.waitFor !== undefined)
             )
               task.deadline = startedAt + timeoutMs;
+            if (reason === "foreground-limit") task.awaited = true;
             task.toolCallId = toolCallId;
             run.promotion = { task: adopt(task), elapsedMs, reason };
             resolve({ exitCode: 0 });

@@ -462,7 +462,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       readonly initialProviderItemIdentityVersion?: 2;
     }) => Effect.Effect<void>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
-    readonly hasIdleReleaseHold?: Effect.Effect<boolean>;
+    readonly hasIdleReleaseHold?: Effect.Effect<boolean | "process-bound">;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
     readonly canResumeAfterRestart?: boolean;
@@ -728,7 +728,7 @@ function layerTest(input: {
     readonly paused: Deferred.Deferred<void>;
   };
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
-  readonly hasIdleReleaseHold?: Effect.Effect<boolean>;
+  readonly hasIdleReleaseHold?: Effect.Effect<boolean | "process-bound">;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
   readonly canResumeAfterRestart?: boolean;
@@ -2083,7 +2083,7 @@ it.effect.each([
     }),
 );
 
-it.effect.each([false, true])(
+it.effect.each([false, true, "process-bound"] as const)(
   "defers idle release for a silent process hold (runs to cap: %s)",
   (runsToCap) =>
     Effect.gen(function* () {
@@ -2106,7 +2106,11 @@ it.effect.each([false, true])(
         yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
         yield* TestClock.adjust("1 second");
         assert.isTrue(yield* manager.isLive(providerSessionId));
-        if (runsToCap) {
+        if (runsToCap === "process-bound") {
+          yield* TestClock.adjust("3 seconds");
+          assert.isTrue(yield* manager.isLive(providerSessionId));
+          yield* Ref.set(held, false);
+        } else if (runsToCap) {
           yield* TestClock.adjust("1 second");
           assert.isTrue(yield* manager.isLive(providerSessionId));
         } else {
@@ -2120,7 +2124,11 @@ it.effect.each([false, true])(
             state,
             idleTimeoutMs: 1_000,
             maxIdlePinMs: 2_000,
-            hasIdleReleaseHold: Ref.get(held),
+            hasIdleReleaseHold: Ref.get(held).pipe(
+              Effect.map((active) =>
+                active && runsToCap === "process-bound" ? ("process-bound" as const) : active,
+              ),
+            ),
           }),
         ),
       );
