@@ -868,6 +868,27 @@ export function deriveThreadPendingBackgroundTasks(
   });
 }
 
+export function backgroundCommandWaitAction(
+  item: ThreadStructureTurnItem | null,
+  task: OrchestrationV2PendingBackgroundTask | undefined,
+) {
+  if (
+    item?.type !== "command_execution" ||
+    !item.background ||
+    item.status !== "running" ||
+    item.commandControl !== "stop" ||
+    task?.kind !== "command" ||
+    task.itemId !== item.id ||
+    !task.canChangeWait ||
+    !item.commandArchive?.open ||
+    item.commandArchive.taskId !== task.taskId
+  )
+    return null;
+  return task.awaited
+    ? { action: "unwait" as const, label: msg("Stop waiting") }
+    : { action: "wait" as const, label: msg("Wait for completion") };
+}
+
 type BackgroundWorkKind = OrchestrationV2PendingBackgroundTask["kind"];
 
 const BACKGROUND_WORK_KINDS: Record<

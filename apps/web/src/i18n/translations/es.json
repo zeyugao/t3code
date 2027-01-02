@@ -1099,6 +1099,8 @@
   "ca61934875e62c42": "Iniciando",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " en ", ["elapsed"]],
+  "bc135855c1b081f2": "Dejar de esperar",
+  "b846aca746bdd301": "Esperar a que termine",
   "2e3539a242bc0579": "subagente",
   "31dc3f2217048e35": [["count", "plural", { "one": [["count"], " subagente"], "other": [["count"], " subagentes"] }]],
   "9f2be60c5c4088af": "comando",

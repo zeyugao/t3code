@@ -270,7 +270,11 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                         ) : null}
                         {execution?.type === "command_execution" &&
                         (execution.commandControl || execution.background) ? (
-                          <CommandTaskActions item={execution} environmentId={target.environmentId}>
+                          <CommandTaskActions
+                            task={pending}
+                            item={execution}
+                            environmentId={target.environmentId}
+                          >
                             {streams && execution?.status === "running" ? (
                               <ThreadCommandOutput
                                 environmentId={target.environmentId}

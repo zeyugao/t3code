@@ -1,11 +1,19 @@
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import * as Dialog from "../../components/ui/Dialog";
+import { backgroundCommandWaitAction } from "@t3tools/client-runtime/state/thread-execution";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   isOrchestrationV2WorkActive,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2CommandLogPage,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -16,11 +24,13 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 export function CommandTaskActions(props: {
   readonly environmentId: EnvironmentId;
+  readonly task?: OrchestrationV2PendingBackgroundTask | undefined;
   readonly children?: ReactNode;
   readonly item: Extract<OrchestrationV2TurnItem, { type: "command_execution" }>;
 }) {
   const gt = useGT();
   const { item, environmentId } = props;
+  const m = useMessages();
   const operate = useAtomCommand(orchestrationEnvironment.controlCommandExecution);
   const readLog = useAtomCommand(orchestrationEnvironment.readCommandLogPage);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -28,6 +38,16 @@ export function CommandTaskActions(props: {
   const [page, setPage] = useState<OrchestrationV2CommandLogPage | null>(null);
   const input = { threadId: item.threadId, itemId: item.id };
 
+  const control = async (action: "wait" | "unwait" | "stop" | "promote") => {
+    setPending(true);
+    const result = await operate({ environmentId, input: { ...input, action } }).finally(() =>
+      setPending(false),
+    );
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const message = errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`;
+      Dialog.alert(gt`Could not update thread`, message);
+    }
+  };
   const showPage = async (before?: number) => {
     setPending(true);
     const result = await readLog({
@@ -39,6 +59,7 @@ export function CommandTaskActions(props: {
 
   const running = isOrchestrationV2WorkActive(item.status);
   const action = canOperate && running ? item.commandControl : undefined;
+  const wait = canOperate ? backgroundCommandWaitAction(item, props.task) : null;
   const canReadHistory =
     item.background && (item.commandArchive || (running && item.commandControl === "stop"));
   if (!action && !canReadHistory && !item.terminationReason && page === null) return props.children;
@@ -53,15 +74,19 @@ export function CommandTaskActions(props: {
             size="large"
             tone={action === "stop" ? "danger" : "secondary"}
             disabled={pending}
-            onPress={async () => {
-              setPending(true);
-              await operate({ environmentId, input: { ...input, action } }).finally(() =>
-                setPending(false),
-              );
-            }}
+            onPress={() => void control(action)}
             label={
               action === "promote" ? gt`Move to background` : gt({ context: "verb, button" })`Stop`
             }
+          />
+        ) : null}
+        {wait ? (
+          <Button
+            size="large"
+            tone="secondary"
+            label={m(wait.label)}
+            onPress={() => void control(wait.action)}
+            disabled={pending}
           />
         ) : null}
         {canReadHistory && page === null ? (

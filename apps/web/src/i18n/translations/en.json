@@ -1080,6 +1080,8 @@
   "ca61934875e62c42": "Starting",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " in ", ["elapsed"]],
+  "bc135855c1b081f2": "Stop waiting",
+  "b846aca746bdd301": "Wait for completion",
   "2e3539a242bc0579": "subagent",
   "31dc3f2217048e35": [["count", "plural", { "one": [["count"], " subagent"], "other": [["count"], " subagents"] }]],
   "9f2be60c5c4088af": "command",

@@ -1544,6 +1544,125 @@ it.effect.each(["active read", "dispatch"] as const)(
     }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("command wait controls target only the live command and never interrupt it", () => {
+  const providerSessionId = ProviderSessionId.make("session:coordinator");
+  const calls: boolean[] = [];
+  let live = true;
+  return Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const itemId = TurnItemId.make("item:command");
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread:coordinator");
+    const providerThread = makeProviderThread(
+      threadId,
+      ProviderThreadId.make("provider-thread:coordinator"),
+      now,
+      {
+        providerSessionId,
+        pendingBackgroundTasks: [{ kind: "command", taskId: "bg-1", canChangeWait: true, itemId }],
+      },
+    );
+    yield* sink.write({
+      events: [
+        threadCreatedEvent(
+          "coordinator",
+          makeThread(threadId, now, { activeProviderThreadId: providerThread.id }),
+        ),
+        providerThreadUpdatedEvent("coordinator-provider-thread", providerThread),
+        {
+          id: EventId.make("command"),
+          type: "turn-item.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: itemId,
+            threadId,
+            runId: null,
+            nodeId: null,
+            providerThreadId: providerThread.id,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            status: "running",
+            title: null,
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+            type: "command_execution",
+            input: "build",
+            background: true,
+            commandControl: "stop",
+            commandArchive: {
+              sessionId: "pi",
+              taskId: "bg-1",
+              nonce: "nonce",
+              length: 0,
+              removed: [],
+              open: true,
+            },
+          },
+        },
+      ],
+    });
+    yield* sessions.open({
+      threadId,
+      providerSessionId,
+      modelSelection,
+      runtimePolicy: {
+        cwd: process.cwd(),
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      },
+    });
+
+    const control = (action: "wait" | "unwait") =>
+      threads.controlCommandExecution({ threadId, itemId, action });
+    yield* control("wait");
+    yield* control("unwait");
+    live = false;
+    expect(yield* Effect.isFailure(control("wait"))).toBe(true);
+    expect(calls).toEqual([true, false]);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      makeLayer({
+        adapters: [
+          {
+            ...makeStubAdapter(codexInstanceId),
+            openSession: () =>
+              Effect.map(
+                DateTime.now,
+                (now) =>
+                  ({
+                    instanceId: codexInstanceId,
+                    driver,
+                    providerSessionId,
+                    providerSession: makeProviderSession(providerSessionId, now),
+                    events: Stream.never,
+                    isBackgroundCommandRunning: () => Effect.succeed(live),
+                    awaitBackgroundTasks: ({
+                      taskIds,
+                      awaited,
+                    }: {
+                      readonly taskIds: ReadonlyArray<string>;
+                      readonly awaited: boolean;
+                    }) =>
+                      Effect.sync(() => {
+                        calls.push(awaited);
+                        return { matched: taskIds };
+                      }),
+                  }) as unknown as ProviderAdapter.ProviderAdapterSessionRuntime,
+              ),
+          },
+        ],
+      }),
+    ),
+  );
+});
+
 it.effect("a background wait does not read the provider threads of the thread's subagents", () => {
   const providerSessionId = ProviderSessionId.make("session:coordinator");
   return Effect.gen(function* () {

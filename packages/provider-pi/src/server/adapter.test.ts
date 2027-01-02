@@ -593,6 +593,7 @@ describe("PiAdapter", () => {
           if (roster.type === "provider_thread.updated")
             threadWithRunningBash = roster.providerThread;
         }
+        assert.isTrue(threadWithRunningBash.pendingBackgroundTasks?.[0]?.canChangeWait);
         assert.isTrue(yield* runtime.hasRunningDetachedCommand!);
         assert.equal(yield* runtime.hasIdleReleaseHold!, "process-bound");
         if (operation === "wait") {

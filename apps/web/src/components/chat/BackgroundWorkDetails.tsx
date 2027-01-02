@@ -365,7 +365,11 @@ function BackgroundWorkDetailsContent(
                         >
                           {item?.type === "command_execution" &&
                           (item.commandControl || item.background) ? (
-                            <CommandTaskActions item={item} environmentId={props.environmentId}>
+                            <CommandTaskActions
+                              task={task}
+                              item={item}
+                              environmentId={props.environmentId}
+                            >
                               {output}
                             </CommandTaskActions>
                           ) : (

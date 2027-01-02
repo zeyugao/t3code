@@ -1396,6 +1396,7 @@ const PendingBackgroundTaskFields = {
    * sign-in link. The thread asks for input instead of showing Working; the wake stays automatic.
    */
   needsUserAction: Schema.optional(Schema.Literal(true)),
+  canChangeWait: Schema.optional(Schema.Literal(true)),
   /** When `needsUserAction` was last turned on, stamped by the projection. */
   needsUserActionAt: Schema.optional(IsoDateTime),
 };
@@ -4676,7 +4677,7 @@ export class OrchestrationV2CommandOutputError extends Schema.TaggedError<Orches
 export const OrchestrationV2ControlCommandExecutionInput = Schema.Struct({
   threadId: ThreadId,
   itemId: TurnItemId,
-  action: Schema.Literals(["stop", "promote"]),
+  action: Schema.Literals(["stop", "promote", "wait", "unwait"]),
 });
 export type OrchestrationV2ControlCommandExecutionInput =
   typeof OrchestrationV2ControlCommandExecutionInput.Type;

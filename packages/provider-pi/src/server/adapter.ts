@@ -1559,6 +1559,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             sourceThreadId: item.threadId,
             ...(item.runId === null ? {} : { runId: item.runId }),
             command: item.input,
+            ...(task.state === "running" ? { canChangeWait: true as const } : {}),
             ...(task.state === "running" && task.awaited
               ? { awaited: true, ...(task.needsUserAction ? { needsUserAction: true } : {}) }
               : {}),

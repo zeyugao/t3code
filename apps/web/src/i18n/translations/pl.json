@@ -1459,6 +1459,8 @@
   "ca61934875e62c42": "Uruchamianie",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " za ", ["elapsed"]],
+  "bc135855c1b081f2": "Przestań czekać",
+  "b846aca746bdd301": "Czekaj na zakończenie",
   "2e3539a242bc0579": "subagent",
   "31dc3f2217048e35": [["count", "plural", { "few": [["count"], " subagenty"], "many": [["count"], " subagentów"], "one": [["count"], " subagent"], "other": [["count"], " subagentów"] }]],
   "9f2be60c5c4088af": "polecenie",

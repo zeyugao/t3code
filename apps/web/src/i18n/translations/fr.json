@@ -1102,6 +1102,8 @@
   "ca61934875e62c42": "Démarrage",
   "4124c529476df32b": [["label"], " ", ["elapsed"]],
   "afb937fdab286709": [["label"], " en ", ["elapsed"]],
+  "bc135855c1b081f2": "Ne plus attendre",
+  "b846aca746bdd301": "Attendre la fin",
   "2e3539a242bc0579": "sous-agent",
   "31dc3f2217048e35": [["count", "plural", { "one": [["count"], " sous-agent"], "other": [["count"], " sous-agents"] }]],
   "9f2be60c5c4088af": "commande",

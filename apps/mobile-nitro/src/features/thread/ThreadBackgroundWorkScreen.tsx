@@ -12,6 +12,7 @@ import {
 import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-display";
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
+  backgroundCommandWaitAction,
   type PendingBackgroundWorkItem,
   presentPendingBackgroundWork,
   splitPendingBackgroundWork,
@@ -58,6 +59,9 @@ import {
   threadEnvironment,
 } from "../../state/threads.ts";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { Button } from "../../ui/Button.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
@@ -331,6 +335,27 @@ function WorkRow(props: {
   const [expanded, setExpanded] = useState(false);
   const { item, pending, turnItem } = props.row;
   const execution = turnItem?.type === "command_execution" ? turnItem : null;
+  const canOperate = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
+  const [busy, setBusy] = useState(false);
+  const wait = backgroundCommandWaitAction(execution, pending);
+  const control = async (action: "wait" | "unwait" | "stop") => {
+    if (!execution || busy || !canOperate) return;
+    setBusy(true);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      orchestrationEnvironment.controlCommandExecution,
+      {
+        environmentId: props.environmentId,
+        input: { threadId: execution.threadId, itemId: execution.id, action },
+      },
+      { reportFailure: false },
+    ).finally(() => setBusy(false));
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
+      void showAlert(
+        m(msg("Could not update thread")),
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? m(msg("Try again.")),
+      );
+  };
   const command = commandDisplayText(pending?.command ?? execution?.input ?? "");
   const title = command && (!pending?.description || command === item.label) ? null : item.label;
   const showHeader = title !== null || item.needsUserAction;
@@ -403,6 +428,26 @@ function WorkRow(props: {
               </View>
               {showHeader ? null : elapsed}
             </Pressable>
+          ) : null}
+          {canOperate && execution?.status === "running" && execution.commandControl === "stop" ? (
+            <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 10 }}>
+              {wait ? (
+                <Button
+                  label={m(wait.label)}
+                  compact
+                  tone="secondary"
+                  disabled={busy}
+                  onPress={() => void control(wait.action)}
+                />
+              ) : null}
+              <Button
+                label={m(msg({ context: "verb, button" })`Stop`)}
+                compact
+                tone="danger"
+                disabled={busy}
+                onPress={() => void control("stop")}
+              />
+            </View>
           ) : null}
           {props.streams && execution?.status === "running" ? (
             <CommandOutput

@@ -2418,6 +2418,35 @@ const make = Effect.gen(function* () {
         const limit = yield* DispatchModeLimit;
         if (limit !== undefined && exceededDispatchModeLimit(limit, thread) !== undefined)
           return yield* unavailable();
+        if (input.action === "wait" || input.action === "unwait") {
+          const task = providerThread.pendingBackgroundTasks?.find(
+            (task) =>
+              task.kind === "command" &&
+              task.itemId === item.id &&
+              task.taskId === item.commandArchive?.taskId,
+          );
+          if (
+            !task?.canChangeWait ||
+            !item.background ||
+            item.status !== "running" ||
+            item.commandControl !== "stop" ||
+            !item.commandArchive?.open ||
+            !runtime.awaitBackgroundTasks ||
+            !runtime.isBackgroundCommandRunning ||
+            !(yield* runtime.isBackgroundCommandRunning(providerThread, item.id))
+          )
+            return yield* unavailable();
+          const result = yield* runtime
+            .awaitBackgroundTasks({
+              providerThread,
+              taskIds: [task.taskId],
+              awaited: input.action === "wait",
+              needsUserAction: false,
+            })
+            .pipe(Effect.timeout("15 seconds"), Effect.mapError(unavailable));
+          if (!result.matched.includes(task.taskId)) return yield* unavailable();
+          return;
+        }
         if (
           !isOrchestrationV2WorkActive(item.status) ||
           item.commandControl !== input.action ||
