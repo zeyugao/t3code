@@ -11,7 +11,8 @@ import * as RelayDb from "../db.ts";
 import { relayCompletionQueueStarts, relayEnvironmentLinks } from "../persistence/schema.ts";
 import { deliveryAttemptRetentionCutoff } from "./DeliveryAttempts.ts";
 
-const LEASE_SECONDS = 60;
+// Allow 40 seconds for jitter and retries after the desktop's 60-second heartbeat.
+const LEASE_SECONDS = 100;
 
 export class DesktopCompletionPresenceError extends Schema.TaggedError<DesktopCompletionPresenceError>()(
   "DesktopCompletionPresenceError",

@@ -199,7 +199,7 @@ describe("layer", () => {
       }),
   );
 
-  it.effect("renews desktop presence every 20 seconds only while attending the app", () =>
+  it.effect("renews desktop presence every 60 seconds only while attending the app", () =>
     Effect.gen(function* () {
       const environmentId = EnvironmentId.make("environment-desktop");
       const entries = yield* SubscriptionRef.make(new Map([[environmentId, { enabled: true }]]));
@@ -219,11 +219,13 @@ describe("layer", () => {
       expect(reports).toHaveLength(1);
       const move = Object.defineProperty(new Event("pointermove"), "isTrusted", { value: true });
       windowTarget.dispatchEvent(move);
-      yield* TestClock.adjust("61 seconds");
+      yield* TestClock.adjust("30 seconds");
+      windowTarget.dispatchEvent(move);
+      yield* TestClock.adjust("91 seconds");
       const renewals = reports
         .filter((report) => report.desktopCompletionPresence)
         .map((report) => DateTime.toEpochMillis(report.observedAt));
-      expect(renewals.map((at) => at - renewals[0]!)).toEqual([0, 20_000, 40_000]);
+      expect(renewals.map((at) => at - renewals[0]!)).toEqual([0, 60_000]);
       expect(reports.at(-1)?.desktopCompletionPresence).toBeUndefined();
       expect(reports.at(-1)?.deferMobileCompletionAlerts).toBeUndefined();
       expect(reports.at(-1)?.recentlyInteracted).toBe(true);
@@ -236,7 +238,7 @@ describe("layer", () => {
       focused = false;
       windowTarget.dispatchEvent(new Event("blur"));
       yield* TestClock.adjust("41 seconds");
-      expect(reports).toHaveLength(7);
+      expect(reports).toHaveLength(6);
       expect(reports.at(-1)?.focused).toBe(false);
 
       focused = true;
@@ -246,12 +248,12 @@ describe("layer", () => {
       expect(reports.at(-1)?.focused).toBe(true);
       windowTarget.dispatchEvent(move);
       yield* TestClock.adjust("21 seconds");
-      expect(reports).toHaveLength(9);
+      expect(reports).toHaveLength(7);
       expect(reports.at(-1)?.desktopCompletionPresence).toBe(true);
 
       setDesktopAlertPreferences(null, false);
       yield* TestClock.adjust("41 seconds");
-      expect(reports).toHaveLength(10);
+      expect(reports).toHaveLength(8);
       expect(reports.at(-1)?.desktopCompletionPresence).toBeUndefined();
     }),
   );

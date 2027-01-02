@@ -23,7 +23,7 @@ import { randomUUID } from "./utils";
 const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
 const REPORT_INTERVAL_MS = 75_000;
 // The relay's desktop presence expires sooner than the general background activity lease.
-const DESKTOP_PRESENCE_INTERVAL_MS = 20_000;
+const DESKTOP_PRESENCE_INTERVAL_MS = 60_000;
 const DESKTOP_INPUT_WINDOW_MS = 60_000;
 // Capped tightly so a stalled lookup cannot push renewals past the 120s lease.
 const STATE_LOOKUP_TIMEOUT_MS = 2_000;

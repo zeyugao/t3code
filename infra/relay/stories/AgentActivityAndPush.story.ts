@@ -585,19 +585,27 @@ describe("Spec: Agent Activity, Mobile Devices, APNs, FCM, and Pruning", () => {
       complete("first", "2026-07-01T12:00:00.000Z", "2026-07-01T12:00:15.000Z"),
       Story.ok(),
       Story.advance("5 seconds"),
-      Story.do("desktop becomes active before delivery", ({ ctx }) =>
-        Effect.promise(() =>
-          ctx.db
-            .update(RelaySchema.relayEnvironmentLinks)
-            .set({ desktopCompletionActiveUntil: "2026-07-01T12:01:05.000Z" })
-            .where(eq(RelaySchema.relayEnvironmentLinks.userId, alice.userId)),
-        ),
+      Story.do("desktop becomes active before delivery", (state) =>
+        state.http("POST", `/v1/environments/${box.id}/desktop-completion-presence`, {
+          headers: {
+            authorization: `Bearer ${state.getLinkedHost(box).environmentCredential}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ userId: alice.userId }),
+        }),
       ),
+      Story.ok(),
       Story.advance("10 seconds"),
       Story.drainFcm({ retried: 0 }),
       expectAlerts(0),
       Story.advance("1 minute"),
       complete("second", "2026-07-01T12:01:15.000Z", "2026-07-01T12:01:30.000Z"),
+      Story.ok(),
+      Story.advance("15 seconds"),
+      Story.drainFcm({ retried: 0 }),
+      expectAlerts(0),
+      Story.advance("15 seconds"),
+      complete("third", "2026-07-01T12:01:45.000Z", "2026-07-01T12:02:00.000Z"),
       Story.ok(),
       Story.advance("15 seconds"),
       Story.drainFcm({ retried: 0 }),
