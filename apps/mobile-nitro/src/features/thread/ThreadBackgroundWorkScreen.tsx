@@ -13,6 +13,7 @@ import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-displ
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
   backgroundCommandWaitAction,
+  deriveThreadPendingBackgroundTasks,
   type PendingBackgroundWorkItem,
   presentPendingBackgroundWork,
   splitPendingBackgroundWork,
@@ -41,12 +42,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import {
-  m as mNow,
-  type MessageResolver,
-  useFormattingLocale,
-  useMessages,
-} from "../../i18n/messages.ts";
+import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useElapsedClock } from "../../lib/useSecondClock.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
@@ -84,21 +80,12 @@ const REVIEW_LABELS = {
   "review-required": msg({ context: "review status badge: review required" })`Review`,
 } as const;
 
-const NO_TASKS: ReadonlyArray<PendingBackgroundWorkTask> = [];
 const NO_TURN_ITEMS: ReadonlyArray<ThreadStructureTurnItem> = [];
 const COLLAPSED_WATCHES = 3;
 const COMMAND_LINES = 4;
 const COMMAND_CHARS = 160;
 const OUTPUT_LINES = 12;
 const OUTPUT_CHARS = 2000;
-
-function usePendingBackgroundWork(threadRef: ScopedThreadRef, resolve: MessageResolver) {
-  const tasks = useAtomValue(
-    environmentThreadShells.threadShellAtom(threadRef),
-    (shell) => shell?.pendingBackgroundTasks,
-  );
-  return { tasks: tasks ?? [], presentation: presentPendingBackgroundWork(tasks ?? [], resolve) };
-}
 
 /** The sheet's three sections: agents (those asking for input first), other work, watched pull requests. */
 function backgroundWorkSections(input: {
@@ -602,18 +589,20 @@ export function ThreadBackgroundWorkScreen() {
   }));
   const { environmentId } = threadRef;
   const shellAtom = environmentThreadShells.threadShellAtom(threadRef);
-  const tasks = useAtomValue(shellAtom, (shell) => shell?.pendingBackgroundTasks) ?? NO_TASKS;
+  const shell = useAtomValue(shellAtom);
   const projectId = useAtomValue(shellAtom, (shell) => shell?.projectId);
   const links = useReconciledThreadPullRequests(
     environmentId,
     useAtomValue(shellAtom, (shell) => shell?.pullRequests),
   );
   // The quiet thread holds through streamed text, so a reply in progress re-renders nothing here.
-  const turnItems =
-    useAtomValue(
-      environmentThreadDetails.quietThreadAtom(threadRef),
-      (thread) => thread?.projection.turnItems,
-    ) ?? NO_TURN_ITEMS;
+  const projection =
+    useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef))?.projection ?? null;
+  const turnItems = projection?.turnItems ?? NO_TURN_ITEMS;
+  const tasks = useMemo(
+    () => deriveThreadPendingBackgroundTasks(projection, shell),
+    [projection, shell],
+  );
   const requests = useAtomValue(environmentThreadShells.childThreadInputsAtom(threadRef));
   const streams = useAtomValue(
     environmentServerConfigsAtom,
@@ -738,20 +727,14 @@ export function ThreadBackgroundWorkScreen() {
   );
 }
 
-/**
- * apps/mobile's background status lines above the composer: work only the user can finish, then
- * (while `showBackground`) what still runs, each opening the list. One Stop interrupts the whole
- * run, so both lines share its state and only one offers it. An accepted Stop stays pending
- * while those tasks are listed, for a while.
- */
-export function BackgroundWorkLines(props: {
+export function BackgroundWorkPill(props: {
   readonly threadRef: ScopedThreadRef;
   readonly canOperate: boolean;
-  readonly showBackground: boolean;
-  readonly onClose: (() => void) | null;
+  readonly tasks: ReadonlyArray<PendingBackgroundWorkTask>;
+  readonly showStop: boolean;
 }) {
   const m = useMessages();
-  const { tasks } = usePendingBackgroundWork(props.threadRef, m);
+  const tasks = props.tasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, m);
   const [stop, setStop] = useState<{
     readonly taskIds: ReadonlyArray<string>;
@@ -792,48 +775,13 @@ export function BackgroundWorkLines(props: {
       );
     }
   };
-  const showBackground = props.showBackground && background !== null;
-  const stopControl = { pending, canOperate: props.canOperate, onStop: () => void runStop() };
-
-  return (
-    <>
-      {userAction === null ? null : (
-        <BackgroundWorkLine
-          threadRef={props.threadRef}
-          icon="user.exclamation"
-          title={userAction.title}
-          stop={showBackground ? null : stopControl}
-          onClose={null}
-        />
-      )}
-      {showBackground ? (
-        <BackgroundWorkLine
-          threadRef={props.threadRef}
-          icon={background.waiting ? "person.2" : "terminal"}
-          title={background.title}
-          stop={stopControl}
-          onClose={props.onClose}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function BackgroundWorkLine(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly icon: string;
-  readonly title: string;
-  readonly stop: {
-    readonly pending: boolean;
-    readonly canOperate: boolean;
-    readonly onStop: () => void;
-  } | null;
-  readonly onClose: (() => void) | null;
-}) {
+  const work = userAction ?? background;
+  const stopControl =
+    props.showStop && props.canOperate ? { pending, onStop: () => void runStop() } : null;
   const theme = useTheme();
-  const m = useMessages();
+
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const { stop } = props;
+  if (!work) return null;
   return (
     <GlassSurface
       cornerRadius={22}
@@ -843,49 +791,50 @@ function BackgroundWorkLine(props: {
         gap: 8,
         minHeight: 44,
         paddingLeft: 14,
-        paddingRight: 6,
+        paddingRight: stopControl ? 6 : 14,
+        alignSelf: "center",
       }}
     >
-      {props.onClose ? (
-        <Pressable
-          onPress={props.onClose}
-          accessibilityTitle={m(msg("Close"))}
-          layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
-        >
-          <Icon name="xmark" size={11} color={theme.secondary} />
-        </Pressable>
-      ) : null}
       <Pressable
-        onPress={() => {
-          props.onClose?.();
-          navigation.push("ThreadBackgroundWork", props.threadRef);
+        onPress={() => navigation.push("ThreadBackgroundWork", props.threadRef)}
+        layout={{
+          flexShrink: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          minHeight: 44,
         }}
-        layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
       >
-        <Icon name={props.icon} size={13} color={theme.foreground} />
+        <Icon
+          name={userAction ? "user.exclamation" : work.waiting ? "person.2" : "terminal"}
+          size={13}
+          color={theme.foreground}
+        />
         <Text
           fontSize={13}
           fontWeight="medium"
           color={theme.foreground}
           numberOfLines={1}
           iosRenderer="label"
-          layout={{ flex: 1 }}
+          layout={{ flexShrink: 1 }}
         >
-          {props.title}
+          {work.title}
         </Text>
       </Pressable>
-      {stop === null ? null : (
+      {stopControl === null ? null : (
         <Pressable
-          onPress={stop.onStop}
+          onPress={stopControl.onStop}
           layout={{ height: 32, justifyContent: "center", paddingLeft: 12, paddingRight: 12 }}
           style={{
             background: theme.secondaryButton,
             cornerRadius: 16,
-            opacity: !stop.canOperate || stop.pending ? 0.4 : 1,
+            opacity: stopControl.pending ? 0.4 : 1,
           }}
         >
           <Text fontSize={13} fontWeight="medium" color={theme.secondaryButtonForeground}>
-            {stop.pending ? m(msg("Stopping...")) : m(msg({ context: "verb, button" })`Stop`)}
+            {stopControl.pending
+              ? m(msg("Stopping..."))
+              : m(msg({ context: "verb, button" })`Stop`)}
           </Text>
         </Pressable>
       )}

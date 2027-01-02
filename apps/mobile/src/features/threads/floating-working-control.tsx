@@ -64,7 +64,11 @@ export const floatingWorkingControlCoverage =
 export function FloatingWorkingControl(props: {
   readonly colorScheme: "light" | "dark";
   readonly status: FloatingWorkingStatus | null;
-  readonly runningWork: { readonly label: string; readonly onPress: () => void } | null;
+  readonly runningWork: {
+    readonly stop: FloatingStatusAction | null;
+    readonly label: string;
+    readonly onPress: () => void;
+  } | null;
   readonly extensionStatus?: { readonly label: string; readonly onPress: () => void } | null;
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
@@ -89,10 +93,14 @@ export function FloatingWorkingControl(props: {
   const useGlass = NATIVE_LIQUID_GLASS_SUPPORTED && !extensionOnly;
   const actions: ReadonlyArray<FloatingStatusAction> =
     props.status?.kind === "goal"
-      ? props.status.actions
+      ? props.runningWork?.stop
+        ? [...props.status.actions, props.runningWork.stop]
+        : props.status.actions
       : props.status?.kind === "stop" && props.status.action !== null
         ? [props.status.action]
-        : [];
+        : props.runningWork?.stop
+          ? [props.runningWork.stop]
+          : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
   const [guestLinkWidth, setGuestLinkWidth] = useState(0);
   const [runningWorkWidth, setRunningWorkWidth] = useState(0);
@@ -121,7 +129,8 @@ export function FloatingWorkingControl(props: {
     0,
     freeWidth - (runningWork !== null ? runningWorkWidth : 0),
   );
-  const minStatusWidth = hasGuestLink && hasStatus ? MIN_PRIMARY_LABEL_WIDTH : 0;
+  const minStatusWidth =
+    (hasGuestLink && hasStatus) || props.status?.kind === "goal" ? MIN_PRIMARY_LABEL_WIDTH : 0;
   const workWidth = Math.max(44, Math.min(freeWidth - minStatusWidth, contentWidth * 0.8));
   const compactWork = workWidth < MIN_PRIMARY_LABEL_WIDTH;
   const compactAuxiliary = runningWork !== null && contentWidth < 300;

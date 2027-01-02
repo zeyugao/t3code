@@ -12,11 +12,6 @@ import { useWorktreeSetup } from "./use-worktree-setup";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { AppBar, type AppBarMenu, type AppBarMenuItem } from "../../components/ui/AppBar";
 import {
-  backgroundWorkRefusedRunId,
-  isBackgroundWorkRefusal,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
-import {
   StackActions,
   useIsFocused,
   useNavigation,
@@ -105,7 +100,6 @@ import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-s
 import { useSelectedThreadRequests } from "../../state/use-selected-thread-requests";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useMissingWorkspace } from "./useThreadWorkspace";
-import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
 import type {
   ThreadStructure,
@@ -1198,9 +1192,6 @@ function ThreadRouteContent(
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        if (isBackgroundWorkRefusal(error)) {
-          setActivity({ thread: routeThreadIdentity, kind: "background" });
-        }
         Dialog.alert(gt`Could not resume thread`, errorDisplayMessage(error, m) ?? gt`Try again.`);
       }
       return;
@@ -1480,35 +1471,6 @@ function ThreadRouteContent(
     delayedSyncLabel !== null &&
     contentPresentation.kind === "ready" &&
     !syncError;
-  const tasks = selectedThread?.pendingBackgroundTasks ?? [];
-  const canShowActivity =
-    contentPresentation.kind === "ready" && !threadHandoffClosesComposer(selectedThread?.handoff);
-  // Work waiting on the user always shows its own line; the toggle is for the rest.
-  const canShowBackground = canShowActivity && tasks.some((task) => task.needsUserAction !== true);
-  const [activity, setActivity] = useState<{
-    thread: string | null;
-    kind: "background";
-  } | null>(null);
-  if (activity && (activity.thread !== routeThreadIdentity || !canShowBackground)) {
-    setActivity(null);
-  }
-  // A refused message says to press Stop, which only the background line has.
-  const composerError = useAtomValue(threadComposerErrorsAtom)[routeThreadIdentity ?? ""];
-  const refusal = !canShowBackground
-    ? null
-    : composerError?.blockedByBackgroundWork
-      ? composerError.messageId
-      : backgroundWorkRefusedRunId(selectedThread);
-  const [seenRefusal, setSeenRefusal] = useState<string | null>(null);
-  if (refusal !== seenRefusal) {
-    setSeenRefusal(refusal);
-    if (refusal !== null) setActivity({ thread: routeThreadIdentity, kind: "background" });
-  }
-  const hideActivity = () => setActivity(null);
-  const toggleActivity = (kind: "background") =>
-    setActivity((current) =>
-      current?.kind === kind ? null : { thread: routeThreadIdentity, kind },
-    );
   const hasSubagents = useThreadHasSubagents(
     props.inspectorPresentation ? null : selectedThreadDetailRef,
   );
@@ -1519,15 +1481,6 @@ function ThreadRouteContent(
       title: gt`Agents`,
       icon: "person.2",
       onPress: handleOpenAgentsInspector,
-    });
-  }
-  if (canShowBackground) {
-    activityItems.push({
-      id: "thread-background-work",
-      title: gt`Background work`,
-      icon: "terminal",
-      selected: activity?.kind === "background",
-      onPress: () => toggleActivity("background"),
     });
   }
   const activityMenu: AppBarMenu | null = activityItems.length
@@ -1609,7 +1562,6 @@ function ThreadRouteContent(
         canOperateThread={canOperateThread}
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}
-        onCloseBackground={activity?.kind === "background" ? hideActivity : undefined}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
         contentPresentation={contentPresentation}
         syncing={syncingMessages}

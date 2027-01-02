@@ -33,7 +33,7 @@ import {
   SYNCING_SHOW_DELAY_MS,
 } from "@t3tools/client-runtime/state/shell";
 import {
-  backgroundWorkRefusedRunId,
+  deriveThreadPendingBackgroundTasks,
   deriveProviderSubagentStatus,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
@@ -186,7 +186,7 @@ import {
   ThreadInspectorPreviewContext,
   type ThreadInspectorPreviewTarget,
 } from "./threadInspectorContext.ts";
-import { BackgroundWorkLines } from "./ThreadBackgroundWorkScreen.tsx";
+import { BackgroundWorkPill } from "./ThreadBackgroundWorkScreen.tsx";
 import { ThreadGuestShareBar, useThreadGuestShare } from "./ThreadGuestShareBar.tsx";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { useCanShareWithGuest } from "./ThreadGuestShareScreen.tsx";
@@ -754,52 +754,34 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
   const sideChats = useAtomValue(environmentThreadShells.sideChatsAtom(threadRef));
   const pendingSideChats = sideChats.filter(resolveThreadRequest);
-  const backgroundTasks = shell?.pendingBackgroundTasks ?? [];
+  const selectBackground = useMemo(
+    () => (projection: ThreadStructure | null) =>
+      deriveThreadPendingBackgroundTasks(projection, shell),
+    [shell],
+  );
+  const backgroundTasks = useAtomValue(
+    environmentThreadDetails.structureValueAtom(threadRef, selectBackground),
+  );
   const hasComposer = !isProviderSubagent && !handoffClosesComposer;
-  // Work waiting on the user always shows its own line; the toggle is for the rest.
-  const canShowBackground =
-    hasComposer && backgroundTasks.some((task) => task.needsUserAction !== true);
   const canShowSideChats = hasComposer && sideChats.length > pendingSideChats.length;
-  const [accessory, setAccessory] = useState<"side-chats" | "background" | null>(null);
-  if (
-    (accessory === "side-chats" && !canShowSideChats) ||
-    (accessory === "background" && !canShowBackground)
-  ) {
-    setAccessory(null);
-  }
-  // A refused message says to press Stop, which only the background line has.
-  const refusedRunId = canShowBackground ? backgroundWorkRefusedRunId(shell) : null;
-  const [seenRefusedRunId, setSeenRefusedRunId] = useState<string | null>(null);
-  if (refusedRunId !== seenRefusedRunId) {
-    setSeenRefusedRunId(refusedRunId);
-    if (refusedRunId !== null) setAccessory("background");
-  }
-  const showBackgroundWork = useCallback(() => setAccessory("background"), []);
+  const [accessory, setAccessory] = useState<"side-chats" | null>(null);
+  if (accessory && !canShowSideChats) setAccessory(null);
+  const showBackgroundWork = useCallback(
+    () => navigation.push("ThreadBackgroundWork", threadRef),
+    [navigation, threadRef],
+  );
   const hideAccessory = useCallback(() => setAccessory(null), []);
-  const activityMenuItems = [
-    ...(canShowSideChats
-      ? [
-          {
-            id: "thread-side-chats",
-            title: m(msg("Side chats")),
-            icon: "bubble.left.and.bubble.right",
-            selected: accessory === "side-chats",
-            onPress: () => setAccessory(accessory === "side-chats" ? null : "side-chats"),
-          },
-        ]
-      : []),
-    ...(canShowBackground
-      ? [
-          {
-            id: "thread-background-work",
-            title: m(msg("Background work")),
-            icon: "terminal",
-            selected: accessory === "background",
-            onPress: () => setAccessory(accessory === "background" ? null : "background"),
-          },
-        ]
-      : []),
-  ];
+  const activityMenuItems = canShowSideChats
+    ? [
+        {
+          id: "thread-side-chats",
+          title: m(msg("Side chats")),
+          icon: "bubble.left.and.bubble.right",
+          selected: accessory === "side-chats",
+          onPress: () => setAccessory(accessory === "side-chats" ? null : "side-chats"),
+        },
+      ]
+    : [];
 
   // apps/mobile reaches these from its command palette and the thread row; Nitro has no palette.
   const threadMenuItems = [
@@ -1300,6 +1282,18 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       userInput,
     ],
   );
+  const backgroundPill = useMemo(
+    () =>
+      backgroundTasks.length > 0 ? (
+        <BackgroundWorkPill
+          threadRef={threadRef}
+          canOperate={canOperate}
+          tasks={backgroundTasks}
+          showStop={runControls.interruptibleRunId === null}
+        />
+      ) : null,
+    [threadRef, canOperate, backgroundTasks, runControls.interruptibleRunId],
+  );
   const composerAccessory = useMemo(
     () => (
       <>
@@ -1324,14 +1318,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             onClose={accessory === "side-chats" ? hideAccessory : null}
           />
         ) : null}
-        {backgroundTasks.length > 0 ? (
-          <BackgroundWorkLines
-            threadRef={threadRef}
-            canOperate={canOperate}
-            showBackground={accessory === "background"}
-            onClose={accessory === "background" ? hideAccessory : null}
-          />
-        ) : null}
+        {backgroundPill}
         <ThreadInlineWorkflowCards threadRef={threadRef} />
         <ThreadStatusPills
           threadRef={threadRef}
@@ -1353,7 +1340,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     [
       accessory,
       approval,
-      backgroundTasks.length,
+      backgroundPill,
       canOperate,
       canUseInspectorColumn,
       environmentId,
@@ -1472,6 +1459,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            {backgroundPill}
             <ThreadHandoffCard thread={shell} />
             <ChildThreadApprovals threadRef={threadRef} />
             <ProviderSubagentBar
@@ -1518,6 +1506,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            {backgroundPill}
             <ThreadHandoffCard thread={shell} />
           </View>
         ) : (
