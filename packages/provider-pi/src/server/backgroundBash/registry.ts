@@ -551,13 +551,13 @@ export function deliverCompletion(task: Task): boolean {
   const previous = task.keepAliveUntil;
   const triggerTurn = !registry.completionWakesPaused;
   // A later session_start hook can announce the host after sendMessage queues the wake.
-  if (triggerTurn && task.keepAlive !== false && ctx.mode === "rpc") {
+  if (triggerTurn && ctx.mode === "rpc") {
     task.keepAliveUntil = performance.now() + COMPLETION_HANDOFF_MS;
     publishProcessHold(registry);
   }
   try {
     sendCompletion(pi, task, triggerTurn);
-    if (!triggerTurn && task.keepAlive !== false) {
+    if (!triggerTurn) {
       task.keepAliveUntil = undefined;
       publishProcessHold(registry);
     }

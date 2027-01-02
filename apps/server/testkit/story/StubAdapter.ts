@@ -45,6 +45,7 @@ export interface StoryProviderConfig {
   readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasIdleReleaseHold?: ProviderAdapter.ProviderAdapterSessionRuntime["hasIdleReleaseHold"];
+  readonly hasPendingCommandWake?: Effect.Effect<boolean>;
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   readonly idleTimeoutMs?: number;
   readonly continuationKey?: string;
@@ -202,6 +203,9 @@ export const make = (input: {
         ...(input.config.hasIdleReleaseHold === undefined
           ? {}
           : { hasIdleReleaseHold: input.config.hasIdleReleaseHold }),
+        ...(input.config.hasPendingCommandWake === undefined
+          ? {}
+          : { hasPendingCommandWake: input.config.hasPendingCommandWake }),
         ...(input.config.hasRunningDetachedCommand === undefined
           ? {}
           : { hasRunningDetachedCommand: input.config.hasRunningDetachedCommand }),

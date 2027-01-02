@@ -18,7 +18,7 @@ import {
   watchGaps,
 } from "./watch.ts";
 
-const OUTPUT_MESSAGE_TYPE = "t3-pi-background-bash-output";
+export const OUTPUT_MESSAGE_TYPE = "t3-pi-background-bash-output";
 type Message = {
   role?: string;
   customType?: string;

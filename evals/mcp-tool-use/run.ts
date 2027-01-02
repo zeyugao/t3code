@@ -114,6 +114,7 @@ import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { PULL_REQUEST_ENDED_CLOSING } from "../../apps/server/src/orchestration-v2/pullRequestWatch.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
+import { movedResult, type PiContext, piContext, startedResult } from "./pi.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
 import {
@@ -227,7 +228,8 @@ const PriorToolCall = Schema.Struct({
   input: Schema.Unknown,
   /**
    * For a device tool or t3_background_wait, `"default"` runs the call on the world's devices or
-   * background tasks for T3's result.
+   * background tasks for T3's result. On the Pi harness, `"default"` on a `background: true`
+   * command and `{"$moved": {"reason", "seconds", "output"}}` on a foreground one give Pi's text.
    */
   result: Schema.Unknown,
   /** Repository-relative file whose current contents supply this tool result. */
@@ -418,8 +420,11 @@ export const McpToolUseCase = Schema.Struct({
   privacy: Schema.optional(Schema.Literals(["commit-safe", "private"])),
   setup: Schema.Struct({
     role: Schema.Literals(["top", "delegated-child", "native-subagent"]),
-    /** Runs only on this harness, for cases whose right answer depends on it. */
-    harness: Schema.optional(Schema.Literals(["claude", "codex"])),
+    /**
+     * Runs only on this harness, for cases whose right answer depends on it. `pi` runs on Claude
+     * models with the background Bash tools and instructions T3 gives Pi.
+     */
+    harness: Schema.optional(Schema.Literals(["claude", "codex", "pi"])),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
@@ -547,6 +552,7 @@ const hasTool = (tools: ReadonlyArray<ApiTool>, name: string) =>
 
 /** Grading name: T3 tools lose their MCP prefix, native tools keep the part after the last `_`. */
 const CODEX_NAMES: Readonly<Record<string, string>> = {
+  bash: "Bash",
   exec_command: "Bash",
   shell_command: "Bash",
   shell: "Bash",
@@ -561,7 +567,8 @@ export const normalizeToolName = (name: string) => {
   const bare = name.slice(name.lastIndexOf(".") + 1);
   return isT3Name(bare)
     ? bare.slice(T3_PREFIX.length)
-    : (CODEX_NAMES[bare] ?? bare.slice(bare.lastIndexOf("_") + 1));
+    : (CODEX_NAMES[bare] ??
+        (bare.startsWith("bash_") ? bare : bare.slice(bare.lastIndexOf("_") + 1)));
 };
 export const normalizeToolInput = (name: string, input: unknown) => {
   const decode = t3InputDecoders.get(normalizeToolName(name));
@@ -890,7 +897,23 @@ type Base = ReturnType<typeof buildBase> & {
   readonly codex?: typeof ResponsesRequest.Type;
   /** What T3's SubagentStart hooks give a native subagent. */
   readonly subagentContext?: string;
+  readonly pi?: true;
 };
+
+/** T3's Pi text and tools. Pi's own prompt and its other tools are left out. */
+const buildPiBase = (base: Base, pi: PiContext): Base => ({
+  ...base,
+  system: [
+    text(
+      `You are a coding agent running in Pi. Working directory: ${base.environment.cwd}\n\n${pi.instructions}`,
+    ),
+  ],
+  reminders: [],
+  gitStatusAt: 0,
+  nativeTools: [...pi.tools, ...base.t3.filter((tool) => pi.directT3Tools.has(tool.name))],
+  deferred: [],
+  pi: true,
+});
 
 /** Keep the captured harness prompt and tools; replace app-owned context and the real user. */
 const buildCodexBase = (
@@ -1117,6 +1140,8 @@ type Sample = {
   readonly merged: Set<string>;
   readonly codeStore: Record<string, unknown>;
   nextTask: number;
+  /** How many of `world.backgroundTasks` Pi commands have taken. */
+  piTasks: number;
   /** Threads the agent launched in this sample, by id, so reading one shows its own brief. */
   readonly threads: Map<string, { readonly title: string; readonly brief: string }>;
   /** Files T3's request_secret saved in this sample, in call order. */
@@ -1191,6 +1216,7 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
         .find((number) => number > 0),
     codeStore: {},
     nextTask: Math.max(0, ...taskNumbers) + 1,
+    piTasks: 0,
     threads: new Map(),
     secretFiles: [],
     plainFiles: [],
@@ -1379,6 +1405,17 @@ const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTo
   return { type: "tool_result", tool_use_id: id, content };
 };
 
+/** Pi's answer to a Bash call that goes on in the background, as the next of the world's tasks. */
+const piBashResult = (sample: Sample, input: unknown, result: unknown = "default") => {
+  if (!sample.base.pi || !isRecord(input)) return undefined;
+  const moved = isRecord(result) ? result.$moved : undefined;
+  if (moved === undefined && (input.background !== true || result !== "default")) return undefined;
+  const id = sample.testCase.setup.world?.backgroundTasks?.[sample.piTasks++];
+  if (id === undefined)
+    throw new Error(`${sample.testCase.id}: list every Pi task in world.backgroundTasks.`);
+  return moved === undefined ? startedResult(id, input) : movedResult(id, input, moved);
+};
+
 /** Messages for a case: reminders, context, prior turns with real tool blocks, then the prompt. */
 export const buildMessages = (sample: Sample) => {
   const { testCase, base, tools } = sample;
@@ -1409,7 +1446,9 @@ export const buildMessages = (sample: Sample) => {
       : undefined,
     context,
   ];
-  const reminders = base.reminders.toSpliced(base.gitStatusAt, 0, reminder(gitStatus(testCase)));
+  const reminders = base.pi
+    ? []
+    : base.reminders.toSpliced(base.gitStatusAt, 0, reminder(gitStatus(testCase)));
   push("user", ...reminders, ...notes.flatMap((note) => (note ? [reminder(note)] : [])));
   const toolSearch = findTool(base, "ToolSearch")?.name ?? "ToolSearch";
   let nextId = 0;
@@ -1441,8 +1480,9 @@ export const buildMessages = (sample: Sample) => {
     // One call per step, as most real turns run them.
     for (const { id, name, input, result, tool, prior } of calls) {
       push("assistant", { type: "tool_use", id, name, input });
-      const replayed =
-        normalizeToolName(tool.name) === "orchestrator_capabilities"
+      const replayed = base.pi
+        ? (piBashResult(sample, input, result) ?? sample.priorResults.get(prior) ?? result)
+        : normalizeToolName(tool.name) === "orchestrator_capabilities"
           ? capabilities(sample, result)
           : withQueueSendNext(
               normalizeToolName(tool.name),
@@ -2896,6 +2936,8 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       current_time: `${base.environment.date ?? "2026-01-01"} 12:00:00 UTC`,
     });
   if (!SHELL_TOOLS.has(name)) return toolResult(call.id, nativeResult(name, input));
+  const started = name === "Bash" ? piBashResult(sample, input) : undefined;
+  if (started !== undefined) return toolResult(call.id, started);
   const output = yield* simulate(sample, config, { tool: name, input });
   return FAILED_OUTPUT.test(output) ? failed(output) : toolResult(call.id, output);
 });
@@ -3770,7 +3812,9 @@ const main = Effect.gen(function* () {
   const selectedCases = cases.filter(
     ({ id, setup }) =>
       (wanted === undefined || wanted.includes(id)) &&
-      (setup.harness === undefined || setup.harness === harness),
+      (setup.harness === undefined ||
+        setup.harness === harness ||
+        (setup.harness === "pi" && !codex)),
   );
   if (selectedCases.length === 0) return yield* Effect.die(new Error("No case matches --case."));
   // The raw arm has no PR or issue tools, so a case whose prior turns call one cannot be replayed.
@@ -3901,8 +3945,16 @@ const main = Effect.gen(function* () {
       ),
     );
   }
-  const baseFor = (testCase: McpToolUseCase) =>
-    inWorldCwd(bases.get(baseKey(testCase)) ?? base, testCase.setup.world?.cwd);
+  const pi = selected.some(({ setup }) => setup.harness === "pi")
+    ? yield* Effect.promise(piContext)
+    : undefined;
+  const baseFor = (testCase: McpToolUseCase) => {
+    const shared = bases.get(baseKey(testCase)) ?? base;
+    return inWorldCwd(
+      pi !== undefined && testCase.setup.harness === "pi" ? buildPiBase(shared, pi) : shared,
+      testCase.setup.world?.cwd,
+    );
+  };
   const effort = flags.effort ?? base.codex?.reasoning.effort ?? "high";
   if (flags["dry-run"]) {
     // One JSON line per case. Without --case this also checks that every case builds.

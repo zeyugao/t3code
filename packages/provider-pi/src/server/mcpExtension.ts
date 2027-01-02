@@ -893,7 +893,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
     const backgroundWait = catalog.some((tool) => tool.name === "t3_background_wait")
-      ? '\n\nTo wait for a background bash command started without `hold: true` or moved from the foreground, call `t3_background_wait` with `taskIds: ["<task_id>"]` before ending your turn. If only the user can end it, such as by approving a sign-in, also pass `needsUserAction: true`. Use `waiting: false` to stop T3 waiting for the command without stopping it. Do not mark dev servers, other services you leave running, or PRs.'
+      ? '\n\n### Waiting\n\nIf your work needs the result of a background bash command (not a dev server), mark it as waited on before your turn ends. Otherwise T3 presents your work as finished, and if you are a subagent your parent gets your reply without that result. `hold: true` marks it at the start. For a command started without it, or moved from the foreground by `waitFor` or the user, call `t3_background_wait` with `taskIds: ["<task_id>"]`. Then end your turn instead of sleeping or polling: the exit wakes you. If only the user can end it, such as by approving a sign-in, also pass `needsUserAction: true`. `waiting: false` clears the mark, including one from `hold`, without stopping the command; its exit still wakes you. Do not mark services you leave running, or PRs.'
       : "";
     const orchestration = pi.getActiveTools().includes("subagent")
       ? piMcpConfig.ORCHESTRATION_INSTRUCTIONS

@@ -7,6 +7,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { openBashBridge } from "./bridge.ts";
 import { openView } from "./logview.ts";
 import {
+  PI_BASH_HANDOFF_WIDGET,
   PI_BASH_ENDPOINT,
   PI_BASH_MAX_FRAME,
   PI_BASH_TOKEN,
@@ -178,6 +179,55 @@ it("reads only snapshotted bytes when the exit marker was discovered after the s
       view.close();
     }
   } finally {
+    await NodeFSP.rm(root, { recursive: true, force: true });
+  }
+});
+
+it("hands off simultaneous exits separately without replaying command output", async () => {
+  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-pi-handoff-"));
+  const first = commandTask(root, "bg-1");
+  const second = commandTask(root, "bg-2");
+  const stopped = commandTask(root, "bg-3");
+  const setWidget = vi.fn();
+  const registry = {
+    ctx: { ui: { setWidget } },
+    tasks: new Map([first, second, stopped].map((task) => [task.id, task])),
+    foreground: new Set(),
+    liveLogCursors: new WeakMap(),
+    onChange: undefined as (() => void) | undefined,
+  };
+  mocks.registry.mockReturnValue(registry);
+  const events: PiBashEvent[] = [];
+  const peer = Object.assign(new NodeEvents.EventEmitter(), {
+    setEncoding: () => peer,
+    write: (line: string) => events.push(JSON.parse(line)),
+  });
+  mocks.connect.mockReturnValue(peer);
+  vi.stubEnv(PI_BASH_ENDPOINT, "12345");
+  vi.stubEnv(PI_BASH_TOKEN, "test-token");
+  try {
+    openBashBridge(first.ownerSessionId);
+    second.keepAlive = false;
+    first.state = second.state = "exited";
+    stopped.state = "killed";
+    stopped.notified = true;
+    peer.emit("connect");
+    expect(events.filter((event) => event.type === "task" && event.task.wakePending)).toHaveLength(
+      2,
+    );
+    first.notified = second.notified = true;
+    first.keepAliveUntil = 30_000;
+    registry.onChange?.();
+    first.keepAliveUntil = undefined;
+    registry.onChange?.();
+    expect(events).toHaveLength(4);
+    expect(setWidget.mock.calls).toEqual([
+      [PI_BASH_HANDOFF_WIDGET, [second.ownerSessionId, second.toolCallId]],
+      [PI_BASH_HANDOFF_WIDGET, [first.ownerSessionId, first.toolCallId]],
+    ]);
+  } finally {
+    peer.emit("close");
+    vi.unstubAllEnvs();
     await NodeFSP.rm(root, { recursive: true, force: true });
   }
 });

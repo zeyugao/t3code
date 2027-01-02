@@ -20,11 +20,13 @@ const port = vi.hoisted(() => ({
 vi.mock("./port.ts", () => ({ processPort: () => port }));
 
 it.each([
-  { timeout: 900, outcome: "background" },
+  { timeout: 900, outcome: "manual move" },
+  { timeout: 900, outcome: "steer" },
+  { timeout: 900, outcome: "steer before readiness" },
   { timeout: 600, outcome: "timeout" },
   { timeout: 900, outcome: "exit" },
 ])(
-  "settles as $outcome at the foreground limit with a $timeout s timeout",
+  "keeps the command in the foreground until $outcome with a $timeout s timeout",
   async ({ timeout, outcome }) => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pi-foreground-"));
     vi.stubEnv("T3_PI_BASH_LOG_ROOT", root);
@@ -47,7 +49,11 @@ it.each([
     try {
       const result = runForeground(
         "build",
-        { command: "build", timeout },
+        {
+          command: "build",
+          timeout,
+          ...(outcome === "steer before readiness" ? { waitFor: "ready" } : {}),
+        },
         controller.signal,
         undefined,
         ctx,
@@ -74,24 +80,42 @@ it.each([
       if (outcome === "exit")
         NodeFS.appendFileSync(logPath, markerNeedle(nonce).toString() + "0\n");
       await vi.advanceTimersByTimeAsync(1);
-      if (outcome === "background") {
+      if (outcome === "manual move" || outcome.startsWith("steer")) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(settled).toBe(false);
+        expect(getRegistry().tasks.size).toBe(0);
+        expect(
+          [...getRegistry().foreground][0]?.promote(
+            outcome.startsWith("steer") ? "steer" : "action",
+          ),
+        ).toBe(true);
         const [task] = [...getRegistry().tasks.values()];
         if (task === undefined) throw new Error("Expected a background task");
         expect(task).toMatchObject({
           pid: 123,
           state: "running",
-          awaited: true,
           logPath,
           toolCallId: "build",
         });
         expect(task.deadline).toBe(task.startedAt + timeout * 1000);
+        expect(task.awaited === true).toBe(outcome === "steer");
         controller.abort();
         expect(port.launch).toHaveBeenCalledTimes(1);
         expect(port.signalGroup).not.toHaveBeenCalled();
         expect(await result).toMatchObject({
           value: {
             content: [
-              { type: "text", text: expect.stringContaining("10-minute foreground limit") },
+              {
+                type: "text",
+                text:
+                  outcome === "steer"
+                    ? expect.stringContaining("It is marked as waited on")
+                    : outcome === "steer before readiness"
+                      ? expect.stringContaining("It is not marked as waited on")
+                      : expect.stringMatching(
+                          new RegExp(`^The user moved this command.*taskIds: \\["${task.id}"\\]`),
+                        ),
+              },
             ],
             structuredContent: {
               t3_background: true,

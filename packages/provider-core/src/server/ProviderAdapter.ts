@@ -944,6 +944,8 @@ export interface ProviderAdapterSessionRuntime {
    * release waits for them: they are not work, so a thread can still settle or detach.
    */
   readonly holdsSkillHooks?: Effect.Effect<boolean>;
+  /** A command has exited but its native completion turn has not been adopted yet. */
+  readonly hasPendingCommandWake?: Effect.Effect<boolean>;
   /** A command can still report its exit after its wait expires. */
   readonly hasRunningDetachedCommand?: Effect.Effect<boolean>;
   /** Defers idle release. Process-bound work survives the silent-pin limit. Explicit Stop and replacement still close the process. */

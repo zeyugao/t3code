@@ -1,6 +1,6 @@
 import * as NodeNet from "node:net";
 import * as NodeReadline from "node:readline";
-import { decodePiBashRequest } from "./backgroundBash/protocol.ts";
+import { PI_BASH_HANDOFF_WIDGET, decodePiBashRequest } from "./backgroundBash/protocol.ts";
 import type {
   AgentSettledEvent,
   ExtensionAPI,
@@ -499,7 +499,7 @@ describe("PiAdapter", () => {
       ),
   );
 
-  it.effect.each(["wait", "settle", "stop-all", "foreground-stop", "recovery-restart"] as const)(
+  it.effect.each(["steer", "wait", "settle", "stop-all", "stop", "restart"] as const)(
     "handles detached Bash work during %s",
     (operation) =>
       Effect.gen(function* () {
@@ -513,7 +513,7 @@ describe("PiAdapter", () => {
             seen.add(e);
             return pred(e);
           });
-        yield* thread.startTurn("Hello");
+        const initialTurn = yield* thread.startTurn("Hello");
         yield* fake.emit({ type: "agent_start" });
         const env = fake.lastSpawn().env;
         const port = Number(env.T3_PI_BASH_ENDPOINT);
@@ -553,7 +553,7 @@ describe("PiAdapter", () => {
           id: "bg-1",
           startedAt: 1000,
           keepAlive: true,
-          awaited: operation === "wait",
+          awaited: operation === "wait" || operation === "settle",
         };
         let threadWithRunningBash = providerThread;
         for (const current of operation === "stop-all" || operation === "wait"
@@ -567,6 +567,28 @@ describe("PiAdapter", () => {
             args: { command: "build" },
           });
           assert.propertyVal(yield* takeCommand("running"), "sessionScoped", true);
+          if (operation === "steer") {
+            yield* send({ type: "foreground", toolCallId });
+            yield* takeCommand("running");
+            const promoted = Promise.withResolvers<void>();
+            NodeReadline.createInterface({ input: socket }).on("line", (line) => {
+              const request = decodePiBashRequest(JSON.parse(line));
+              if (
+                request?.type !== "promote" ||
+                !request.forSteer ||
+                request.toolCallId !== toolCallId
+              )
+                return;
+              socket.write(
+                JSON.stringify({ type: "response", requestId: request.requestId, ok: true }) + "\n",
+              );
+              promoted.resolve();
+            });
+            fake.setStreaming(true);
+            yield* initialTurn.steer("Check progress");
+            yield* Effect.promise(() => promoted.promise);
+            return;
+          }
           yield* fake.emit({
             type: "tool_execution_end",
             toolCallId,
@@ -666,11 +688,11 @@ describe("PiAdapter", () => {
           assert.deepEqual(yield* mark(true), { matched: [], unmatchedKind: "finished" });
           return;
         }
-        if (operation === "foreground-stop" || operation === "recovery-restart") {
+        if (operation === "stop" || operation === "restart") {
           yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
           yield* fake.emit({ type: "agent_settled" });
           yield* takeEvent((event) => event.type === "turn.terminal");
-          yield* thread.startTurn("Next task");
+          const next = yield* thread.startTurn("Next task");
           const active = yield* takeEvent(
             (event) =>
               event.type === "provider_turn.updated" && event.providerTurn.status === "running",
@@ -681,14 +703,28 @@ describe("PiAdapter", () => {
           if (itemId === undefined) return yield* Effect.die("Missing background command");
           assert.isTrue(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
           yield* fake.emit({ type: "agent_start" });
+          if (operation === "stop") {
+            fake.setStreaming(true);
+            yield* fake.emit({
+              type: "tool_execution_start",
+              toolCallId: "blocked",
+              toolName: "bash",
+              args: { command: "build" },
+            });
+            yield* takeCommand("running");
+            yield* next.steer("Check progress");
+            yield* takeEvent(
+              (event) => event.type === "steer.updated" && event.status === "pending",
+            );
+          }
           yield* runtime.interruptTurn({
             providerThread,
             providerTurnId: active.providerTurn.id,
             requestRuntimeRestart: true,
-            ...(operation === "foreground-stop" ? { preserveBackgroundTasks: true } : {}),
+            ...(operation === "stop" ? { preserveBackgroundTasks: true } : {}),
           });
           yield* fake.takeRequest("abort");
-          if (operation === "recovery-restart") {
+          if (operation === "restart") {
             yield* takeEvent(
               (event) =>
                 event.type === "provider_session.updated" &&
@@ -697,6 +733,30 @@ describe("PiAdapter", () => {
             assert.isFalse(yield* runtime.isBackgroundCommandRunning!(providerThread, itemId));
             return;
           }
+          // A foreground announcement can arrive while Stop drains the native queue.
+          const controls: string[] = [];
+          NodeReadline.createInterface({ input: socket }).on("line", (line) => {
+            const request = decodePiBashRequest(JSON.parse(line));
+            if (!request) return;
+            controls.push(request.type);
+            socket.write(
+              JSON.stringify({ type: "response", requestId: request.requestId, ok: true }) + "\n",
+            );
+          });
+          yield* send({ type: "foreground", toolCallId: "blocked" });
+          yield* takeCommand("running");
+          yield* runtime.awaitBackgroundTasks!({
+            providerThread,
+            taskIds: [task.id],
+            awaited: false,
+          });
+          assert.deepEqual(controls, ["await"]);
+          yield* fake.emit({
+            type: "tool_execution_end",
+            toolCallId: "blocked",
+            toolName: "bash",
+            isError: true,
+          });
           yield* fake.emit({ type: "agent_settled", aborted: true });
           const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
           assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "interrupted");
@@ -753,22 +813,32 @@ describe("PiAdapter", () => {
         }
         yield* send({
           type: "task",
-          task: { ...task, state: "exited", groupActive: false, exitCode: 7, tail: "done" },
+          task: {
+            ...task,
+            state: "exited",
+            wakePending: true,
+            needsUserAction: true,
+            groupActive: true,
+            exitCode: 7,
+            tail: "done",
+          },
         });
-        const settled = yield* takeCommand("failed");
-        assert.isFalse(yield* runtime.hasRunningDetachedCommand!);
-        assert.isFalse(yield* runtime.hasIdleReleaseHold!);
-        assert.propertyVal(settled, "sessionScoped", true);
-        assert.isTrue(settled.type === "turn_item.updated");
-        if (settled.type === "turn_item.updated")
-          assert.deepInclude(settled.turnItem, { exitCode: 7, output: "done" });
-        yield* takeEvent(
+        yield* takeCommand("running");
+        assert.isTrue(yield* runtime.hasRunningDetachedCommand!);
+        const handoff = yield* takeEvent(
           (event) =>
-            event.type === "provider_thread.updated" &&
-            event.providerThread.pendingBackgroundTasks?.length === 0,
+            event.type === "provider_thread.updated" && event.pendingBackgroundTasksOnly === true,
         );
+        if (handoff.type === "provider_thread.updated") {
+          const waiting = handoff.providerThread.pendingBackgroundTasks?.[0];
+          assert.isTrue(waiting?.awaited);
+          assert.isUndefined(waiting?.canChangeWait);
+          assert.isUndefined(waiting?.needsUserAction);
+        }
+        assert.isTrue(yield* runtime.hasPendingCommandWake!);
         yield* fake.emit({ type: "agent_start" });
         yield* Queue.take(offers);
+        assert.isTrue(yield* runtime.hasPendingCommandWake!);
         assert.deepEqual(
           yield* runtime.awaitBackgroundTasks!({
             providerThread,
@@ -777,15 +847,36 @@ describe("PiAdapter", () => {
           }),
           { matched: [], unmatchedKind: "finished" },
         );
+        yield* fake.emit({
+          type: "extension_ui_request",
+          method: "setWidget",
+          widgetKey: PI_BASH_HANDOFF_WIDGET,
+          widgetLines: ["native-pi-session", task.toolCallId],
+        });
+        // The wrapper can be reaped while stdout's handoff is still buffered.
+        yield* send({
+          type: "task",
+          task: { ...task, state: "exited", groupActive: false, exitCode: 7, tail: "done" },
+        });
+        const settled = yield* takeCommand("failed");
+        assert.isFalse(yield* runtime.hasRunningDetachedCommand!);
+        assert.equal(yield* runtime.hasIdleReleaseHold!, "process-bound");
+        assert.propertyVal(settled, "sessionScoped", true);
+        assert.isTrue(settled.type === "turn_item.updated");
+        if (settled.type === "turn_item.updated")
+          assert.deepInclude(settled.turnItem, { exitCode: 7, output: "done" });
         yield* thread.startTurn("Synthetic wake", CONTINUATION);
-        const continuation = yield* takeEvent(
+        yield* takeEvent(
           (event) =>
-            event.type === "provider_thread.updated" && event.providerThread.status === "active",
+            event.type === "provider_turn.updated" && event.providerTurn.status === "running",
         );
-        assert.equal(continuation.type, "provider_thread.updated");
-        if (continuation.type === "provider_thread.updated") {
-          assert.isUndefined(continuation.providerThread.pendingBackgroundTasks);
-        }
+        yield* takeEvent(
+          (event) =>
+            event.type === "provider_thread.updated" &&
+            event.providerThread.pendingBackgroundTasks?.length === 0,
+        );
+        assert.isFalse(yield* runtime.hasPendingCommandWake!);
+        assert.isFalse(yield* runtime.hasIdleReleaseHold!);
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
   piTest(
@@ -1175,19 +1266,28 @@ describe("PiAdapter", () => {
   );
 
   piEach(
-    ["archive", "stop", "transport death"] as const,
+    ["archive", "stop", "transport death", "cancel before start"] as const,
     "retiring a wake by %s cancels visible dialogs and invalidates its offer",
     (retirement) =>
       Effect.gen(function* () {
         const { fake, harness, thread, offers } = yield* openPi({ withOffers: true });
+        yield* fake.emit({
+          type: "extension_ui_request",
+          method: "setWidget",
+          widgetKey: COMPLETION_TRIGGER_WIDGET,
+          widgetLines: ["monitor"],
+        });
         yield* fake.emit(pi.agentStart);
         const offer = yield* Queue.take(offers);
+        assert.equal(offer.notification?.source.kind, "monitor");
+        assert.equal(offer.notification?.outcome, "updated");
         yield* fake.emit(pi.confirm("wake-dialog", "Continue background work?"));
         const dialog = yield* harness.awaitRequest();
         assert.isNull(dialog.providerTurnId);
 
         const fresh = afterEvents(harness);
-        if (retirement === "archive") yield* offer.clearIfCurrent!();
+        if (retirement === "cancel before start") yield* offer.onRunEndedWithoutStarting!();
+        else if (retirement === "archive") yield* offer.clearIfCurrent!();
         else if (retirement === "stop") {
           yield* harness.session.interruptTurn({
             providerThread: thread.currentProviderThread(),

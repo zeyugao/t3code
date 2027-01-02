@@ -14,6 +14,7 @@ import {
 import { removeHold } from "./holds.ts";
 import {
   decodePiBashRequest,
+  PI_BASH_HANDOFF_WIDGET,
   PI_BASH_ENDPOINT,
   PI_BASH_MAX_FRAME,
   PI_BASH_TOKEN,
@@ -62,6 +63,7 @@ export function openBashBridge(sessionId: string) {
   const peer = NodeNet.connect({ host: "127.0.0.1", port: Number(endpoint) });
   const seen = new Map<string, string>();
   const foreground = new Set<string>();
+  const waking = new WeakSet<Task>();
   const reportedStops = new WeakSet<Task>();
   const cursors = registry.liveLogCursors;
   let live: ReturnType<typeof setTimeout> | undefined;
@@ -93,7 +95,18 @@ export function openBashBridge(sessionId: string) {
         const toolCallId = task.toolCallId;
         if (toolCallId === undefined || task.ownerSessionId !== sessionId) continue;
         const active = !ending && taskGroupActive(task, registry);
-        hasWork ||= active;
+        // The exit is published before notifyOnce queues the completion in Pi.
+        const wakePending =
+          !ending &&
+          task.state !== "running" &&
+          !registry.completionWakesPaused &&
+          (!task.notified || task.keepAliveUntil !== undefined);
+        hasWork ||= active || wakePending;
+        if (wakePending) waking.add(task);
+        else if (waking.delete(task)) {
+          // The socket can overtake agent_start. Acknowledge on the same stdout stream as the wake.
+          registry.ctx?.ui?.setWidget(PI_BASH_HANDOFF_WIDGET, [sessionId, toolCallId]);
+        }
         const state = ending && task.state === "running" ? "session-ended" : task.state;
         const detail = {
           toolCallId,
@@ -142,6 +155,7 @@ export function openBashBridge(sessionId: string) {
             type: "task",
             task: {
               ...detail,
+              ...(wakePending ? { wakePending: true } : {}),
               ...(tail === undefined ? {} : { tail }),
               archive,
             },
@@ -209,7 +223,8 @@ export function openBashBridge(sessionId: string) {
       throw new Error("Pi session changed.");
     if (request.type === "promote") {
       const call = [...registry.foreground].find((item) => item.toolCallId === request.toolCallId);
-      if (!call?.promote()) throw new Error("The command is no longer running in the foreground.");
+      if (!call?.promote(request.forSteer ? "steer" : "action"))
+        throw new Error("The command is no longer running in the foreground.");
       return;
     }
     const task = registry.tasks.get(request.id);

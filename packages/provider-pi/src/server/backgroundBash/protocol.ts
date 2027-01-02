@@ -1,3 +1,4 @@
+export const PI_BASH_HANDOFF_WIDGET = "t3:pi-bash-handoff:v1";
 export const PI_BASH_ENDPOINT = "T3_PI_BASH_ENDPOINT";
 export const PI_BASH_TOKEN = "T3_PI_BASH_TOKEN";
 export const PI_BASH_LOG_ROOT = "T3_PI_BASH_LOG_ROOT";
@@ -16,6 +17,7 @@ export type PiBashTask = {
   readonly awaited: boolean;
   readonly needsUserAction?: boolean;
   readonly keepAlive: boolean;
+  readonly wakePending?: boolean;
   readonly groupActive: boolean;
   readonly tail?: string;
   readonly archive?: {
@@ -28,7 +30,7 @@ export type PiBashTask = {
 
 export type PiBashCommand =
   | { readonly type: "stop"; readonly id: string; readonly report?: true }
-  | { readonly type: "promote"; readonly toolCallId: string }
+  | { readonly type: "promote"; readonly toolCallId: string; readonly forSteer?: true }
   | {
       readonly type: "await";
       readonly id: string;
@@ -118,6 +120,7 @@ export function decodePiBashEvent(value: unknown): PiBashEvent | undefined {
         (task.tail === undefined || typeof task.tail === "string") &&
         typeof task.awaited === "boolean" &&
         (task.needsUserAction === undefined || typeof task.needsUserAction === "boolean") &&
+        (task.wakePending === undefined || typeof task.wakePending === "boolean") &&
         typeof task.keepAlive === "boolean" &&
         typeof task.groupActive === "boolean"
       )
@@ -139,7 +142,12 @@ export function decodePiBashEvent(value: unknown): PiBashEvent | undefined {
 export function decodePiBashRequest(value: unknown): PiBashRequest | undefined {
   const data = record(value);
   if (data === undefined || !id(data.sessionId) || !id(data.requestId)) return;
-  if (data.type === "promote" && id(data.toolCallId)) return data as PiBashRequest;
+  if (
+    data.type === "promote" &&
+    id(data.toolCallId) &&
+    (data.forSteer === undefined || data.forSteer === true)
+  )
+    return data as PiBashRequest;
   if (!id(data.id)) return;
   if (data.type === "stop" && (data.report === undefined || data.report === true))
     return data as PiBashRequest;

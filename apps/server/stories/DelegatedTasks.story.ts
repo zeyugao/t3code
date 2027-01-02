@@ -954,6 +954,68 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
     },
   );
 
+  it.effect(
+    "a detached command wakes its child without assigning the parent a second result",
+    () => {
+      let handingOff = true;
+      const wakeStory = Story.make({
+        name: "detached-command-wake",
+        providers: {
+          codex: {
+            driver: "pi",
+            capabilities: { sessions: { supportsMultipleProviderThreadsPerSession: false } },
+            backgroundTasksEndWithProcess: true,
+            hasPendingCommandWake: Effect.sync(() => handingOff),
+          },
+        },
+      });
+      const parent = Thread.ref("command-parent");
+      const child = Thread.ref("command-child");
+      return wakeStory(
+        Story.runningTurn(parent, "delegate a build"),
+        Story.when(Thread.delegate(parent, "start build", { as: child, completionWake: "always" })),
+        Story.turnStarts(child, /start build/),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.emit(Provider.assistantMessage(child, "STARTED")),
+        Story.emit(Provider.turnCompleted(child)),
+        Story.turnStarts(parent, /STARTED/),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.when(Thread.autoSettle(parent)),
+        Story.rejected("OrchestratorDispatchError", /still has a running background command/),
+        Story.projection(parent, (p) => assert.lengthOf(p.providerSessions, 1)),
+        Story.when(Thread.autoSettle(child)),
+        Story.rejected("OrchestratorDispatchError", /still has a running background command/),
+        Story.projection(child, (p) => assert.lengthOf(p.providerSessions, 1)),
+        Story.when(
+          Thread.queue(child, "build finished", {
+            createdBy: "agent",
+            creationSource: "provider",
+            notification: {
+              source: { kind: "command", commandCount: 1 },
+              outcome: "completed",
+              summary: "build finished",
+            },
+          }),
+        ),
+        Story.turnStarts(child, /build finished/),
+        Story.projection(child, () => {
+          handingOff = false;
+        }),
+        Story.emit(Provider.assistantMessage(child, "VERIFIED")),
+        Story.emit(Provider.turnCompleted(child)),
+        Story.projection(parent, (p) =>
+          assert.deepEqual(
+            p.subagents.map((t) => t.result),
+            ["STARTED"],
+          ),
+        ),
+        Story.runs(parent, ["completed", "completed"]),
+        Story.when(Thread.autoSettle(child)),
+        Story.projection(child, (p) => assert.isNotNull(p.thread.settledAt)),
+      );
+    },
+  );
+
   it.effect("keeps a finished delegate's session until its detached command ends", () => {
     let commandRunning = true;
     const detachedCommandStory = Story.make({

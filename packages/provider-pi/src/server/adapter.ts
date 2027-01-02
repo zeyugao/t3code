@@ -115,6 +115,7 @@ import {
 } from "./mcpExtensionSource.ts";
 import { openPiBashHost } from "./backgroundBashHost.ts";
 import { materializePiBash } from "./backgroundBashAssets.ts";
+import { PI_BASH_HANDOFF_WIDGET } from "./backgroundBash/protocol.ts";
 import { COMPLETION_TRIGGER_WIDGET } from "./backgroundBash/keepalive.ts";
 import type { PiBashCommand, PiBashTask } from "./backgroundBash/protocol.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
@@ -370,7 +371,7 @@ interface ActivePiTurn {
   failure: ReturnType<typeof makeProviderFailure> | null;
   rejectedPromptFailure: ReturnType<typeof makeProviderFailure> | null;
   /** Steers Pi queued in send order; it reads them at a step boundary, after running tools return. */
-  readonly unreadSteers: Array<MessageId>;
+  readonly unreadSteers: Array<{ messageId: MessageId; direct: boolean }>;
   stopTreeRefs?: PiTurnTreeRefs | null;
   /** The provider/model Pi reported on its latest assistant message. */
   reportedModel?: string;
@@ -690,6 +691,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       type CommandItem = Extract<OrchestrationV2TurnItem, { type: "command_execution" }>;
       const bashItems = new Map<string, CommandItem>();
       const bashTasks = new Map<string, PiBashTask>();
+      const earlyBashHandoffs = new Map<string, string>();
       const promotableBash = new Set<string>();
       let bashSessionId: string | undefined;
       // The launch snapshot arrives before the tool result that names its run.
@@ -1543,12 +1545,14 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           });
         });
 
+      const hasBashWake = () => [...bashTasks.values()].some((task) => task.wakePending);
       const publishBashRoster = Effect.fnUntraced(function* () {
         const state = threadState;
         if (state === null) return;
         const roster: OrchestrationV2PendingBackgroundTask[] = [];
         for (const task of bashTasks.values()) {
-          if (task.state !== "running" && !task.groupActive) continue;
+          const waking = task.wakePending;
+          if (task.state !== "running" && !task.groupActive && !waking) continue;
           const item = bashItems.get(task.toolCallId);
           if (!item || item.providerThreadId !== state.providerThread.id) continue;
           roster.push({
@@ -1560,8 +1564,13 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             ...(item.runId === null ? {} : { runId: item.runId }),
             command: item.input,
             ...(task.state === "running" ? { canChangeWait: true as const } : {}),
-            ...(task.state === "running" && task.awaited
-              ? { awaited: true, ...(task.needsUserAction ? { needsUserAction: true } : {}) }
+            ...(task.awaited && (task.state === "running" || waking)
+              ? {
+                  awaited: true,
+                  ...(task.state === "running" && task.needsUserAction
+                    ? { needsUserAction: true }
+                    : {}),
+                }
               : {}),
           });
         }
@@ -1630,6 +1639,30 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           : backgroundBash.bridge
               .request(command)
               .pipe(Effect.mapError((error) => protocolError(error.message)));
+
+      const moveForSteer = Effect.fnUntraced(function* (turn: ActivePiTurn, toolCallId: string) {
+        if (turn.unreadSteers.length === 0 || !promotableBash.has(toolCallId)) return;
+        const started = turn.toolStartedAt.get(toolCallId);
+        if (!started) return;
+        const delay = turn.unreadSteers.some((s) => s.direct)
+          ? 0
+          : DateTime.toEpochMillis(started) + 3000 - DateTime.toEpochMillis(yield* DateTime.now);
+        yield* Effect.gen(function* () {
+          if (delay > 0) yield* Effect.sleep(delay);
+          if (
+            closed ||
+            stopRequested ||
+            turn.interrupted ||
+            threadState?.activeTurn !== turn ||
+            turn.unreadSteers.length === 0 ||
+            !promotableBash.has(toolCallId) ||
+            openTools.get(toolCallId) !== turn
+          )
+            return;
+          // The command may exit between the queued prompt ACK and this control request.
+          yield* requestBash({ type: "promote", toolCallId, forSteer: true }).pipe(Effect.ignore);
+        }).pipe(Effect.forkIn(scope));
+      });
 
       const emitToolItem = Effect.fnUntraced(function* (
         turn: ActivePiTurn,
@@ -1711,6 +1744,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             if (!completed || detached || task !== undefined) bashItems.set(toolCallId, item);
             else bashItems.delete(toolCallId);
             if (completed) promotableBash.delete(toolCallId);
+            else if (phase === "start") yield* moveForSteer(turn, toolCallId);
           }
           if (task !== undefined) yield* publishBashTask(task);
           else
@@ -2480,7 +2514,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         }
         yield* cancelPendingPrompts(completedAt);
         // Stop or process exit drops Pi's queue, so an unread steer was lost; otherwise Pi read it before settling.
-        for (const messageId of turn.unreadSteers.splice(0)) {
+        for (const { messageId } of turn.unreadSteers.splice(0)) {
           yield* emitSteerStatus(
             turn,
             messageId,
@@ -2691,7 +2725,15 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         ) {
           bashCompletionTrigger = null;
           const lines = event["widgetLines"];
-          if (!Array.isArray(lines) || lines.length !== 4) return;
+          if (!Array.isArray(lines)) return;
+          if (lines.length === 1 && lines[0] === "monitor") {
+            bashCompletionTrigger = {
+              detail: null,
+              notification: backgroundWorkNotification([{ kind: "monitor", outcome: "updated" }]),
+            };
+            return;
+          }
+          if (lines.length !== 4) return;
           const [state, code, label, detail] = lines;
           if (typeof code !== "string" || typeof label !== "string" || typeof detail !== "string")
             return;
@@ -2759,6 +2801,25 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           if (event["type"] === "agent_settled") yield* updateProviderSession("ready", null);
           return;
         }
+        // Buffered wake events reach here only after their turn has a T3 owner.
+        if (
+          event["type"] === "extension_ui_request" &&
+          event["method"] === "setWidget" &&
+          event["widgetKey"] === PI_BASH_HANDOFF_WIDGET
+        ) {
+          const lines = event["widgetLines"];
+          if (!Array.isArray(lines) || typeof lines[0] !== "string" || typeof lines[1] !== "string")
+            return;
+          const toolCallId = lines[1];
+          const task = bashTasks.get(toolCallId);
+          if (lines[0] !== bashSessionId || !task || task.state === "running")
+            earlyBashHandoffs.set(toolCallId, lines[0]);
+          else if (task.wakePending) {
+            bashTasks.set(toolCallId, { ...task, wakePending: false });
+            yield* publishBashRoster();
+          }
+          return;
+        }
         const state = threadState;
         const turn = state?.activeTurn ?? null;
         switch (event["type"]) {
@@ -2777,6 +2838,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 return;
               }
               yield* updateProviderSession("running", null);
+              const retire = () => sessionEventPermit.withPermits(1)(stopPendingWake(wake));
               yield* continuationRequests
                 .offer({
                   threadId: state.providerThread.appThreadId,
@@ -2798,7 +2860,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                           : Effect.succeedNone,
                       ),
                     ),
-                  clearIfCurrent: () => sessionEventPermit.withPermits(1)(stopPendingWake(wake)),
+                  clearIfCurrent: retire,
+                  onRunEndedWithoutStarting: retire,
                 })
                 .pipe(Effect.tapError(() => stopPendingWake(wake)));
               return;
@@ -2822,7 +2885,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             }
             const readSteer = role === "user" ? turn?.unreadSteers.shift() : undefined;
             if (turn !== null && readSteer !== undefined) {
-              yield* emitSteerStatus(turn, readSteer, "completed", true);
+              yield* emitSteerStatus(turn, readSteer.messageId, "completed", true);
             }
             return;
           }
@@ -3244,7 +3307,17 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             if (event["success"] === true) {
               if (pendingPrompt?.steer !== undefined && responseTurn !== null) {
                 const queued = disposition === "queued";
-                if (queued) responseTurn.unreadSteers.push(pendingPrompt.steer.messageId);
+                if (queued) {
+                  const steer = pendingPrompt.steer;
+                  responseTurn.unreadSteers.push({
+                    messageId: steer.messageId,
+                    direct:
+                      steer.scheduledTaskId === undefined &&
+                      steer.createdBy === "user" &&
+                      (steer.creationSource === "web" || steer.creationSource === "mobile"),
+                  });
+                  for (const id of promotableBash) yield* moveForSteer(responseTurn, id);
+                }
                 yield* emitSteerStatus(
                   responseTurn,
                   pendingPrompt.steer.messageId,
@@ -3393,6 +3466,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                         });
                       }
                     }
+                    for (const [id, session] of earlyBashHandoffs) {
+                      if (session !== event.sessionId) earlyBashHandoffs.delete(id);
+                    }
                     bashTasks.clear();
                     bashItems.clear();
                     promotableBash.clear();
@@ -3403,6 +3479,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                   event.confirm();
                 } else if (event.type === "foreground") {
                   promotableBash.add(event.toolCallId);
+                  const owner = openTools.get(event.toolCallId);
+                  if (owner) yield* moveForSteer(owner, event.toolCallId);
                   const item = bashItems.get(event.toolCallId);
                   if (item?.status === "running" && !item.background) {
                     const updated = { ...item, commandControl: "promote" as const };
@@ -3415,8 +3493,25 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     });
                   }
                 } else if (event.type === "task") {
-                  bashTasks.set(event.task.toolCallId, event.task);
-                  yield* publishBashTask(event.task);
+                  // stdout can also beat the first socket snapshot, including the session hello.
+                  const { toolCallId } = event.task;
+                  const previous = bashTasks.get(toolCallId);
+                  // A later process-group snapshot can update the command, but only
+                  // the ordered stdout acknowledgement can end a pending handoff.
+                  const acknowledged =
+                    bashSessionId !== undefined &&
+                    earlyBashHandoffs.get(toolCallId) === bashSessionId;
+                  let task = event.task;
+                  if (task.state !== "running") {
+                    earlyBashHandoffs.delete(toolCallId);
+                    const wakePending = acknowledged
+                      ? false
+                      : (previous?.wakePending ?? task.wakePending);
+                    if (wakePending !== undefined && wakePending !== task.wakePending)
+                      task = { ...task, wakePending };
+                  }
+                  bashTasks.set(task.toolCallId, task);
+                  yield* publishBashTask(task);
                 } else {
                   const item = bashItems.get(event.toolCallId);
                   if (item !== undefined)
@@ -4533,9 +4628,13 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         hasPendingBackgroundWork: Effect.sync(
           () =>
             pendingWake !== null ||
+            hasBashWake() ||
             piAsyncRuns.size > 0 ||
             asyncCompletionWakeHolds.size > 0 ||
             hasOutlivedOpenTools(),
+        ),
+        hasPendingCommandWake: Effect.sync(
+          () => !closed && (pendingWake !== null || hasBashWake()),
         ),
         hasRunningDetachedCommand: Effect.sync(
           () =>
@@ -4546,7 +4645,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           if (closed) return false;
           if (
             [...bashTasks.values()].some(
-              (task) => task.keepAlive && (task.state === "running" || task.groupActive),
+              (task) =>
+                task.keepAlive &&
+                (task.state === "running" || task.groupActive || task.wakePending),
             )
           )
             return "process-bound" as const;
@@ -4556,6 +4657,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           Effect.sync(
             () =>
               (pendingWake !== null && pendingWake.state.providerThread.id === providerThread.id) ||
+              (threadState?.providerThread.id === providerThread.id && hasBashWake()) ||
               hasOutlivedOpenTools(providerThread.id) ||
               (probe?.includeSubagents === true &&
                 ([...piAsyncRuns.values()].some(

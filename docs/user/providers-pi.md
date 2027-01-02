@@ -19,6 +19,12 @@ Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) install
 - **Skills & extensions**: Pi user and trusted project skills appear in `$`. Extension `select`, `confirm`, `input`, and `editor` dialogs render in the composer, notifications appear in the activity log, and status text appears near the composer.
 - **Subagents**: T3 Code's `delegate_task` creates full child threads; Pi's example `subagent` extension also displays task progress/results (read-only).
 
+## Background commands
+
+A long command stays in the foreground until it finishes or reaches its timeout. If you **Steer** while a command blocks your message, Pi can move the command to the background and keep the thread working until it handles the result. For commands that use `waitFor` to detect readiness, like a dev server, Steer leaves the command running without waiting for it to exit.
+
+**Move to background** lets Pi continue without waiting. If you need the result before the thread finishes, ask Pi to wait for that command. Moving a command keeps its original timeout.
+
 ## Permission modes
 
 - **Supervised**: Asks before commands, file edits, and extension tools (reads proceed).

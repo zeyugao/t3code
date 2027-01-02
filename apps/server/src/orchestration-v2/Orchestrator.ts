@@ -2307,6 +2307,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (options?.includeDetachedCommands && runtime.hasRunningDetachedCommand !== undefined) {
       probes.push(runtime.hasRunningDetachedCommand);
     }
+    if (options?.includeDetachedCommands && runtime.hasPendingCommandWake !== undefined) {
+      probes.push(runtime.hasPendingCommandWake);
+    }
     for (const probe of probes) {
       // A failed probe cannot confirm that the work ended.
       if (yield* probe.pipe(Effect.catchCause(() => Effect.succeed(true)))) return true;
@@ -2330,13 +2333,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         item.status === "running" &&
         item.providerThreadId === owner.id,
     );
-    if (!running) return false;
     const runtime = Option.getOrUndefined(
       yield* providerSessions.get(owner.providerSessionId, { touchActivity: false }),
     );
     if (
       runtime?.backgroundTasksEndWithProcess !== true ||
-      runtime.providerSession.capabilities.sessions.supportsMultipleProviderThreadsPerSession ||
+      runtime.providerSession.capabilities.sessions.supportsMultipleProviderThreadsPerSession
+    )
+      return false;
+    if (runtime.hasPendingCommandWake && (yield* runtime.hasPendingCommandWake)) return true;
+    if (
+      !running ||
       runtime.idleTimeoutMs === undefined ||
       runtime.hasRunningDetachedCommand === undefined
     )
@@ -12553,6 +12560,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .pipe(mapDispatchError(command));
     const now = message.createdAt;
     const adapter = yield* providerAdapters.get(run.providerInstanceId);
+    // A detached command wakes its owner. Once the parent has its result there
+    // is no new delegation to announce for the provider's completion turn.
+    if (
+      adapter.driver === "pi" &&
+      command.creationSource === "provider" &&
+      command.notification?.source.kind === "command"
+    )
+      return;
     const taskId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId });
     const task: OrchestrationV2Subagent = {
       ...original,

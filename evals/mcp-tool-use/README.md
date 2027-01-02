@@ -34,6 +34,14 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
+## Pi cases
+
+Cases with `setup.harness: "pi"` run on Claude models with the background Bash tools, results and instructions T3 gives Pi, built from source in `pi.ts`. Pi's own prompt, its other tools and `tool_search` are left out. List each task ID a case can start in `world.backgroundTasks`; Pi commands take them in order.
+
+```sh
+pnpm mcp-tool-use --case pi-delegate-needs-build-result,pi-user-moved-build-still-needed,pi-waitfor-dev-server-unmarked,pi-stop-waiting-keeps-command,pi-long-foreground-stays-foreground,pi-steer-moved-build,pi-steer-before-readiness --out runs/pi
+```
+
 ## Pull request diff cases
 
 `cases/pull-request-diffs.ndjson` checks that an agent finds what matters in a PR's diff through `pull_request_read`, without paying for the whole patch. Compare designs with `--diff-design`: `current` is this checkout's, `inline` returns the whole patch, `files` only the changed files, and `file` always saves the patch to a file.

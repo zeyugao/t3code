@@ -35,18 +35,28 @@ import {
 } from "./registry.ts";
 import { sanitize } from "./sanitize.ts";
 
-/** Told whenever a command goes on as a task, so the model ends its turn instead of sleeping to wait. */
-export const COMPLETION_TEXT =
-  "Its completion is reported automatically and starts your next turn: if nothing else is left to do, end your turn now instead of sleeping or polling.";
+/**
+ * Told whenever a command goes on as a task. An unmarked task does not keep the thread Working,
+ * so a delegated child that ends its turn on one hands its parent an unfinished result.
+ */
+function backgroundText(id: string, held: boolean): string {
+  return (
+    "Its exit is reported automatically and wakes you if your turn has ended, so do not sleep or poll. " +
+    (held
+      ? "It is marked as waited on: once nothing else is left to do, end your turn."
+      : `It is not marked as waited on. If your work needs its result, call \`t3_background_wait\` with \`taskIds: ["${id}"]\` before you end your turn. Leave dev servers and other services unmarked.`)
+  );
+}
 
-export const FOREGROUND_LIMIT_MINUTES = 10;
-const FOREGROUND_LIMIT_MS = FOREGROUND_LIMIT_MINUTES * 60 * 1000;
 const LOG_POLL_MS = 50;
 const LATE_GRACE_MS = 100;
 const OUTPUT_CHUNK_BYTES = 256 * 1024;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-type PromotionReason = "action" | "waitFor" | "foreground-limit";
+type PromotionReason = "action" | "steer" | "waitFor";
+
+const waitForExit = (reason: PromotionReason, waitFor: string | undefined) =>
+  reason === "steer" && waitFor === undefined;
 
 /** A foreground call in flight that the bridge can promote. */
 export type ForegroundRun = {
@@ -54,7 +64,7 @@ export type ForegroundRun = {
   command: string;
   /** When the command started, in `Date.now()` terms. */
   startedAt: number;
-  promote(): boolean;
+  promote(reason?: "steer" | "action"): boolean;
 };
 
 /** Pi's `resolveTimeoutMs`: the same bounds and the same error text. */
@@ -164,7 +174,7 @@ function operations(ctx: ExtensionContext, run: Run, toolCallId: string) {
         const handle: ForegroundRun = {
           command,
           startedAt,
-          promote: () => check("action"),
+          promote: (reason = "action") => check(reason),
           toolCallId,
         };
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -189,7 +199,7 @@ function operations(ctx: ExtensionContext, run: Run, toolCallId: string) {
             release(reservation);
             settle();
           });
-        function check(requested?: "action"): boolean {
+        function check(requested?: "action" | "steer"): boolean {
           if (done) return false;
           try {
             if (overLogLimit(task)) {
@@ -221,8 +231,7 @@ function operations(ctx: ExtensionContext, run: Run, toolCallId: string) {
                 stop(new Error(`timeout:${timeout}`));
                 return false;
               }
-              const automatic = elapsedMs >= FOREGROUND_LIMIT_MS ? "foreground-limit" : undefined;
-              const reason = run.matched ? "waitFor" : (requested ?? automatic);
+              const reason = run.matched ? "waitFor" : requested;
               if (reason !== undefined && getRegistry().groups.has(pid)) {
                 return promote(reason, elapsedMs);
               }
@@ -268,13 +277,8 @@ function operations(ctx: ExtensionContext, run: Run, toolCallId: string) {
             // The call shows the output up to here; `bash_output` goes on after it.
             task.readPosition = position;
             task.promotedLogOffset = position;
-            // Automatic promotion preserves the deadline; explicit moves retain their existing semantics.
-            if (
-              timeoutMs !== undefined &&
-              (reason === "foreground-limit" || run.waitFor !== undefined)
-            )
-              task.deadline = startedAt + timeoutMs;
-            if (reason === "foreground-limit") task.awaited = true;
+            if (timeoutMs !== undefined) task.deadline = startedAt + timeoutMs;
+            if (waitForExit(reason, run.waitFor)) task.awaited = true;
             task.toolCallId = toolCallId;
             run.promotion = { task: adopt(task), elapsedMs, reason };
             resolve({ exitCode: 0 });
@@ -301,21 +305,33 @@ function retarget(text: string, piFile: string, task: Task): string {
   );
 }
 
+/** The text a `background: true` call answers with. */
+export function startedText(id: string, held: boolean): string {
+  return `Started background task ${id}. ${backgroundText(id, held)}`;
+}
+
 /** The text a promoted call answers with. */
-function promotedText(promotion: Promotion, run: Run, output: string): string {
+export function promotedText(
+  promotion: Pick<Promotion, "elapsedMs" | "reason"> & {
+    readonly task: Pick<Task, "id" | "deadline">;
+  },
+  run: Pick<Run, "waitFor" | "matched">,
+  output: string,
+): string {
   const { elapsedMs, reason, task } = promotion;
   const seconds = Math.round(elapsedMs / 100) / 10;
   const explanation = {
     waitFor: `"${run.waitFor}" appeared after ${seconds} s`,
+    steer: `A queued message moved this command to the background after ${seconds} s`,
     action: `The user moved this command to the background after ${seconds} s`,
-    "foreground-limit": `This command reached the ${FOREGROUND_LIMIT_MINUTES}-minute foreground limit and T3 moved it to the background automatically`,
   }[reason];
   return (
     `${explanation}. The command is still running as background task ${task.id}. ` +
+    (task.deadline === undefined ? "" : "The original timeout still applies. ") +
     "Do not run it again or start a sleep in its place. " +
-    COMPLETION_TEXT +
+    backgroundText(task.id, waitForExit(reason, run.waitFor)) +
     (run.waitFor !== undefined && !run.matched
-      ? ` "${run.waitFor}" never appeared in the output.`
+      ? ` "${run.waitFor}" has not appeared in the output so far.`
       : "") +
     "\n\n" +
     `Output so far:\n${output === "(no output)" ? "" : output}`
